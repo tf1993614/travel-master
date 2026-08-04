@@ -1,0 +1,276 @@
+{
+  "trip": {
+    "title": "Guangzhou to Guilin sample travel plan",
+    "origin": "Guangzhou",
+    "destination": "Guilin",
+    "start_date": "2026-10-01",
+    "end_date": "2026-10-02",
+    "days": 2,
+    "travelers": 2,
+    "rooms": 1,
+    "currency": "CNY",
+    "preferences": {
+      "budget_tier": "comfort",
+      "compare_modes": ["self_drive", "hsr", "hybrid"]
+    }
+  },
+  "vehicle": {
+    "model": "Sample gasoline SUV",
+    "energy_type": "gasoline",
+    "usable_range_km": 650,
+    "reserve_ratio": 0.2,
+    "fuel_consumption_l_per_100km": 7.2,
+    "fuel_price_cny_per_l": 7.8
+  },
+  "cost_inputs": {
+    "parking_cny_per_day": 40,
+    "rental_cny_per_day": 260,
+    "rental_days": 1,
+    "local_transit_cny_per_day": 120,
+    "meal_cny_per_person_day": 180,
+    "misc_cny": 100
+  },
+  "routes": [
+    {
+      "id": "route-gz-gl-self",
+      "option_ids": ["self_drive"],
+      "mode": "driving",
+      "origin": "Guangzhou",
+      "destination": "Guilin",
+      "distance_km": 470,
+      "duration_min": 360,
+      "toll_cny": 220,
+      "source_id": "src-amap-driving-gz-gl"
+    },
+    {
+      "id": "route-gl-yangshuo-hybrid",
+      "option_ids": ["hybrid"],
+      "mode": "rental_car",
+      "origin": "Guilin",
+      "destination": "Yangshuo",
+      "distance_km": 85,
+      "duration_min": 95,
+      "toll_cny": 35,
+      "source_id": "src-amap-driving-gl-yangshuo"
+    }
+  ],
+  "tickets": [
+    {
+      "id": "ticket-gz-gl-out",
+      "option_ids": ["hsr", "hybrid"],
+      "provider": "12306",
+      "train_no": "G2906",
+      "from_station": "Guangzhou South",
+      "to_station": "Guilin North",
+      "depart_time": "08:00",
+      "arrive_time": "10:52",
+      "duration_min": 172,
+      "seat_class": "second",
+      "price_cny": 165,
+      "count": 2,
+      "source_id": "src-12306-gz-gl-out"
+    },
+    {
+      "id": "ticket-gl-gz-return",
+      "option_ids": ["hsr", "hybrid"],
+      "provider": "12306",
+      "train_no": "G2961",
+      "from_station": "Guilin North",
+      "to_station": "Guangzhou South",
+      "depart_time": "17:00",
+      "arrive_time": "19:50",
+      "duration_min": 170,
+      "seat_class": "second",
+      "price_cny": 165,
+      "count": 2,
+      "source_id": "src-12306-gl-gz-return"
+    }
+  ],
+  "hotels": [
+    {
+      "id": "hotel-gl-001",
+      "city": "Guilin",
+      "name": "Riverside Guilin Hotel",
+      "address": "Near Two Rivers and Four Lakes",
+      "check_in": "2026-10-01",
+      "check_out": "2026-10-02",
+      "nights": 1,
+      "rooms": 1,
+      "nightly_rate_cny": 420,
+      "rating": 4.6,
+      "amap_source_id": "src-amap-hotel-gl-001",
+      "source_id": "src-tripcom-hotel-gl-001"
+    }
+  ],
+  "energy_pois": [
+    {
+      "name": "Wuzhou Service Area Gas Station",
+      "route_id": "route-gz-gl-self",
+      "km_marker": 260,
+      "source_id": "src-amap-energy-wuzhou"
+    }
+  ],
+  "daily_plans": [
+    {
+      "day_index": 1,
+      "date": "2026-10-01",
+      "location": "Guilin",
+      "weather": {
+        "summary": "Cloudy, 23-30 C",
+        "source_id": "src-amap-weather-gl-day1"
+      },
+      "driving": {
+        "summary": "Guangzhou to Guilin, 470 km, about 6 hours.",
+        "route_id": "route-gz-gl-self"
+      },
+      "lodging": {
+        "name": "Riverside Guilin Hotel",
+        "source_id": "src-tripcom-hotel-gl-001"
+      },
+      "energy": {
+        "conclusion": "Optional fuel stop near Wuzhou Service Area; no mandatory stop based on range reserve.",
+        "source_ids": ["src-amap-energy-wuzhou"]
+      },
+      "timeline": [
+        {
+          "time": "08:00",
+          "activity": "Depart Guangzhou or take morning HSR from Guangzhou South.",
+          "source_id": "src-amap-driving-gz-gl"
+        },
+        {
+          "time": "15:00",
+          "activity": "Check in near Two Rivers and Four Lakes.",
+          "source_id": "src-tripcom-hotel-gl-001"
+        }
+      ],
+      "notes": ["Keep a buffer for holiday traffic and hotel check-in."]
+    },
+    {
+      "day_index": 2,
+      "date": "2026-10-02",
+      "location": "Yangshuo and Guilin",
+      "weather": {
+        "summary": "Light rain possible, 22-29 C",
+        "source_id": "src-amap-weather-gl-day2"
+      },
+      "driving": {
+        "summary": "Guilin to Yangshuo rental-car segment, 85 km, about 95 minutes.",
+        "route_id": "route-gl-yangshuo-hybrid"
+      },
+      "lodging": {
+        "name": "No overnight stay; return trip in evening.",
+        "source_id": "src-12306-gl-gz-return"
+      },
+      "energy": {
+        "conclusion": "No mandatory rental-car energy stop for the 85 km segment.",
+        "source_ids": ["src-amap-driving-gl-yangshuo"]
+      },
+      "timeline": [
+        {
+          "time": "09:00",
+          "activity": "Drive or transfer toward Yangshuo scenic area.",
+          "source_id": "src-amap-driving-gl-yangshuo"
+        },
+        {
+          "time": "17:00",
+          "activity": "Return by high-speed rail from Guilin North.",
+          "source_id": "src-12306-gl-gz-return"
+        }
+      ],
+      "notes": ["Rain can affect river activities; keep an indoor backup."]
+    }
+  ],
+  "risks": [
+    {
+      "option_id": "self_drive",
+      "title": "Self-drive fatigue",
+      "details": "The full drive has holiday congestion and a long first-day segment."
+    },
+    {
+      "option_id": "hsr",
+      "title": "HSR local mobility",
+      "details": "All-HSR requires more taxi or local transit time around scenic areas."
+    }
+  ],
+  "inspiration_notes": [
+    {
+      "id": "xhs-gl-001",
+      "theme": "Scenic route inspiration",
+      "summary": "Xiaohongshu notes cluster Two Rivers and Four Lakes with a Yangshuo day route; factual route distances are verified with Amap sources.",
+      "source_id": "src-xhs-guilin-route-notes",
+      "verified_source_ids": ["src-amap-driving-gl-yangshuo"]
+    }
+  ],
+  "sources": [
+    {
+      "id": "src-amap-driving-gz-gl",
+      "provider": "Amap MCP",
+      "label": "Driving route: Guangzhou to Guilin",
+      "retrieved_at": "2026-08-04T12:00:00+08:00",
+      "details": "470 km, 360 min, toll 220 CNY"
+    },
+    {
+      "id": "src-amap-driving-gl-yangshuo",
+      "provider": "Amap MCP",
+      "label": "Driving route: Guilin to Yangshuo",
+      "retrieved_at": "2026-08-04T12:05:00+08:00",
+      "details": "85 km, 95 min, toll 35 CNY"
+    },
+    {
+      "id": "src-amap-energy-wuzhou",
+      "provider": "Amap MCP",
+      "label": "Energy POI: Wuzhou Service Area Gas Station",
+      "retrieved_at": "2026-08-04T12:10:00+08:00",
+      "details": "Gas station near the self-drive route"
+    },
+    {
+      "id": "src-12306-gz-gl-out",
+      "provider": "12306 MCP",
+      "label": "HSR Guangzhou South to Guilin North",
+      "retrieved_at": "2026-08-04T12:15:00+08:00",
+      "details": "G2906, 172 min, second-class seat 165 CNY"
+    },
+    {
+      "id": "src-12306-gl-gz-return",
+      "provider": "12306 MCP",
+      "label": "HSR Guilin North to Guangzhou South",
+      "retrieved_at": "2026-08-04T12:20:00+08:00",
+      "details": "G2961, 170 min, second-class seat 165 CNY"
+    },
+    {
+      "id": "src-tripcom-hotel-gl-001",
+      "provider": "Trip.com snapshot",
+      "label": "Riverside Guilin Hotel quote",
+      "retrieved_at": "2026-08-04T12:25:00+08:00",
+      "details": "420 CNY/night, rating 4.6"
+    },
+    {
+      "id": "src-amap-hotel-gl-001",
+      "provider": "Amap MCP",
+      "label": "Amap lodging POI: Riverside Guilin Hotel",
+      "retrieved_at": "2026-08-04T12:26:00+08:00",
+      "details": "Hotel POI near Two Rivers and Four Lakes"
+    },
+    {
+      "id": "src-amap-weather-gl-day1",
+      "provider": "Amap MCP",
+      "label": "Guilin weather 2026-10-01",
+      "retrieved_at": "2026-08-04T12:30:00+08:00",
+      "details": "Cloudy, 23-30 C"
+    },
+    {
+      "id": "src-amap-weather-gl-day2",
+      "provider": "Amap MCP",
+      "label": "Guilin weather 2026-10-02",
+      "retrieved_at": "2026-08-04T12:30:00+08:00",
+      "details": "Light rain possible, 22-29 C"
+    },
+    {
+      "id": "src-xhs-guilin-route-notes",
+      "provider": "Xiaohongshu MCP",
+      "label": "Guilin route inspiration notes",
+      "retrieved_at": "2026-08-04T12:35:00+08:00",
+      "details": "Scenic cluster notes used for inspiration; factual route data verified by Amap"
+    }
+  ]
+}

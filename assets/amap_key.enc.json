@@ -1,0 +1,11 @@
+{
+  "aad": "dHJhdmVsLW1hc3Rlci1hbWFwLWtleS12MQ",
+  "cipher": "AES-256-GCM",
+  "ciphertext": "KtP2phzrWGuX25Fcckc5hlPAEsOQLgGZKTTwpQ9AuDND-Op2ep780GvP02Ru1JRrpAeI7QWCl7bdWG4q59mkXHzwl2KFEigJJkS3WmHtmFQWYIbFd1nGU0wFyLjKXxs_ygzHtAKZpQnKGMfkEM8t4ygT",
+  "kdf": "PBKDF2-HMAC-SHA256",
+  "nonce": "g6ZvFCR20t3vLgxP",
+  "register_url": "https://lbs.amap.com/",
+  "salt": "MQuluqjTlXtwdNNswTQaPw",
+  "schema": "travel-master.amap-key.v1",
+  "scope": "local-machine-user"
+}

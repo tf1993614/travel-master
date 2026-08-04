@@ -1,0 +1,22 @@
+interface:
+  display_name: "Travel Master"
+  short_description: "PDF travel itinerary and cost planner"
+  default_prompt: "Use $travel-master to create a source-indexed PDF travel plan."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "amap-maps"
+      description: "Amap MCP for geocoding, routes, POI search, weather, gas stations, and charging stations"
+      transport: "stdio"
+    - type: "mcp"
+      value: "12306-mcp"
+      description: "12306 MCP for high-speed-rail ticket and train queries"
+      transport: "stdio"
+    - type: "mcp"
+      value: "xiaohongshu-mcp"
+      description: "Xiaohongshu MCP for itinerary inspiration and scenic recommendation search"
+      transport: "streamable_http"
+      url: "http://localhost:18060/mcp"
+policy:
+  allow_implicit_invocation: true
+

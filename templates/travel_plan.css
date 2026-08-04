@@ -1,0 +1,69 @@
+@page {
+  size: A4;
+  margin: 16mm;
+}
+
+:root {
+  --ink: #1f2933;
+  --muted: #52606d;
+  --line: #d9e2ec;
+  --panel: #f5f7fa;
+  --accent: #0f766e;
+  --warn: #b45309;
+}
+
+body {
+  color: var(--ink);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.page {
+  break-after: page;
+}
+
+h1, h2, h3 {
+  margin: 0 0 8px;
+}
+
+h1 {
+  font-size: 28px;
+}
+
+h2 {
+  border-bottom: 1px solid var(--line);
+  font-size: 20px;
+  padding-bottom: 6px;
+}
+
+table {
+  border-collapse: collapse;
+  margin: 8px 0 12px;
+  width: 100%;
+}
+
+th, td {
+  border: 1px solid var(--line);
+  padding: 6px;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: var(--panel);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.badge {
+  color: var(--accent);
+  font-weight: bold;
+}
+
+.warning {
+  color: var(--warn);
+}
+

@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.travel-master-git/
+.mcp.json
+.cursor/
+.vscode/
+out/
+dist/
+build/
+*.pdf
+*.html

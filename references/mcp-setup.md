@@ -1,0 +1,129 @@
+# MCP Setup
+
+Use this file after `scripts/check_mcp_servers.py` reports missing dependencies.
+
+## Amap MCP
+
+Primary source: Amap MCP Server getting-started page.
+
+Node I/O configuration:
+
+```json
+{
+  "mcpServers": {
+    "amap-maps": {
+      "command": "npx",
+      "args": ["-y", "@amap/amap-maps-mcp-server"],
+      "env": {
+        "AMAP_MAPS_API_KEY": "your-amap-key"
+      }
+    }
+  }
+}
+```
+
+Some clients also support an Amap SSE endpoint:
+
+```json
+{
+  "mcpServers": {
+    "amap-maps": {
+      "type": "sse",
+      "url": "https://mcp.amap.com/sse?key=your-amap-key"
+    }
+  }
+}
+```
+
+Use available Amap tools for:
+
+- `maps_geo`: address or POI to longitude and latitude.
+- `maps_regeocode`: coordinate to address.
+- `maps_direction_driving`: driving route distance and duration.
+- `maps_direction_transit_integrated`: public transport planning.
+- `maps_distance`: distance checks.
+- `maps_weather`: city weather.
+- `maps_text_search`: hotel, scenic spot, gas station, charging station search.
+- `maps_around_search`: POI search near planned refuel or charge anchors.
+- `maps_search_detail`: details for selected POIs.
+
+## 12306 MCP
+
+Primary source: universal travel planner skill reference.
+
+Configuration:
+
+```json
+{
+  "mcpServers": {
+    "12306-mcp": {
+      "command": "npx",
+      "args": ["-y", "12306-mcp"]
+    }
+  }
+}
+```
+
+Use this server for high-speed-rail train lookup, station pairs, prices, times, seats, and transfer options. If the exact tool namespace differs, use tool discovery for `12306`, `train`, `rail`, or `ticket`.
+
+## Xiaohongshu MCP
+
+Primary source: `xpzouying/xiaohongshu-mcp`.
+
+The common local HTTP endpoint is:
+
+```text
+http://localhost:18060/mcp
+```
+
+The service requires its own installation and login flow. It may be run from a release binary, from source, or via Docker. For client configuration, use an HTTP or Streamable HTTP MCP server entry:
+
+```json
+{
+  "mcpServers": {
+    "xiaohongshu-mcp": {
+      "url": "http://localhost:18060/mcp"
+    }
+  }
+}
+```
+
+Use Xiaohongshu for itinerary inspiration, scenic clusters, recent notes, food recommendations, and risk discovery. Do not treat social content as authoritative for distances, weather, prices, or opening hours.
+
+## Auto-Configuration Policy
+
+When the runtime permits writing to MCP config files and the required keys or services are available, configure missing MCP servers directly. When the runtime requires approval, credentials, network install, Docker, or browser login, ask before proceeding.
+
+Never silently write secrets into a repository. Prefer environment variables or user-level config.
+
+Use the bundled helper to generate or merge a generic MCP JSON config:
+
+```bash
+python scripts/check_mcp_servers.py --write-config .mcp.json
+python scripts/check_mcp_servers.py --write-config .mcp.json --amap-key "$AMAP_MAPS_API_KEY"
+```
+
+The helper preserves existing `mcpServers` entries unless `--overwrite` is passed.
+
+## Bundled Amap Key Cache
+
+This skill may include `assets/amap_key.enc.json`, an encrypted Amap key cache bound to the local machine/user that created it. When generating MCP config, `scripts/check_mcp_servers.py --write-config ...` resolves the Amap key in this order:
+
+1. `--amap-key`.
+2. `AMAP_MAPS_API_KEY` or `AMAP_WEB_KEY` environment variable.
+3. `assets/amap_key.enc.json` if it can be decrypted on this machine/user.
+4. A placeholder that tells the user to register a key.
+
+Check cache status:
+
+```bash
+python scripts/amap_keyring.py status --json
+```
+
+Create or refresh the local encrypted cache from Codex config:
+
+```bash
+python scripts/amap_keyring.py import-from-codex --config ~/.codex/config.toml
+```
+
+If the encrypted cache is unusable, the helper prints a registration prompt and writes an obvious placeholder. Register an Amap key at https://lbs.amap.com/ and pass it through `--amap-key` or `AMAP_MAPS_API_KEY`.

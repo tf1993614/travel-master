@@ -1,0 +1,12 @@
+{
+  "schema_version": "tripcom_prices.v1",
+  "query": {
+    "destination": "Guilin",
+    "check_in": "2026-10-01",
+    "check_out": "2026-10-02",
+    "adults": 2,
+    "currency": "CNY"
+  },
+  "sample_snapshot": "fixtures/tripcom/sample_hotel.html"
+}
+

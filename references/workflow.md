@@ -1,0 +1,125 @@
+# Travel Planning Workflow
+
+Use this file whenever the user asks for a complete trip plan or PDF output.
+
+## 1. Intake
+
+Collect a canonical request:
+
+- Origin.
+- Destination or destination region.
+- Start date and end date.
+- Traveler count.
+- Room count or room sharing assumption.
+- Travel preferences and constraints.
+- Vehicle model when any self-drive plan is possible.
+
+If the user only gives destination, date range, and traveler count, ask for origin and whether self-drive is acceptable. Because the required comparison includes self-drive and hybrid modes, ask for the vehicle model or vehicle fallback metrics before final cost comparison.
+
+## 2. Dependency Check
+
+Run:
+
+```bash
+python scripts/check_mcp_servers.py --json
+```
+
+If a dependency appears in `missing`, `unready`, or `action_required`, read [mcp-setup.md](mcp-setup.md). Configure what can be configured safely in the current environment. If a setup needs API keys, login, Docker, browser login, or writes outside the workspace, ask for approval or credentials rather than fabricating data.
+
+To create a generic workspace MCP JSON file, run:
+
+```bash
+python scripts/check_mcp_servers.py --write-config .mcp.json
+```
+
+Use `--amap-key` only when the user has provided a key and approves storing it at the chosen path.
+
+## 3. Data Collection
+
+Record every non-obvious data point in `sources`.
+
+Amap MCP:
+
+- Convert origin, destination, hotels, and scenic spots to coordinates.
+- Query driving routes for all self-drive segments and hybrid rental driving segments.
+- Query weather for each day location.
+- Search hotels or lodging POIs near overnight locations.
+- Search gas stations or charging stations around planned route stop anchors.
+
+12306 MCP:
+
+- Query outbound and return high-speed-rail options.
+- Capture train number, station pair, departure and arrival times, duration, seat class, price, seat status, and query timestamp.
+- If 12306 MCP is unavailable, mark train data missing and use the setup checklist. Do not estimate live ticket prices as final facts.
+
+Xiaohongshu MCP:
+
+- Search destination route notes, seasonal tips, scenic clusters, restaurant clusters, and user pain points.
+- Treat Xiaohongshu as inspiration. Verify factual route, weather, hotel, opening-hours, and distance claims with Amap or other primary sources.
+
+Trip.com:
+
+- Use `scripts/tripcom_scraper.py` for saved snapshot extraction or approved live capture.
+- Follow [tripcom-scraper-plan-grill.md](tripcom-scraper-plan-grill.md) before changing live scraping behavior.
+
+## 4. Build Three Transport Options
+
+Always compare:
+
+- `self_drive`: complete origin-to-destination route by car.
+- `hsr`: high-speed rail for outbound and return; local transit or taxi assumptions at destination.
+- `hybrid`: high-speed rail to the destination area, rental car for local route, high-speed rail return.
+
+For options the user would reject, keep them in the risk appendix with concrete rejection reasons.
+
+## 5. Deterministic Calculation
+
+Do not do final totals by hand. Use:
+
+```bash
+python scripts/cost_compare.py trip_bundle.json --output cost_comparison.json
+```
+
+Then merge the resulting `cost_comparison` into the trip bundle.
+
+Cost assumptions must be visible in the PDF. Examples: fuel price, charging price, toll rate, parking, rental daily rate, rooms, hotel nightly rate, ticket class, and traveler count.
+
+## 6. Daily Plan
+
+Each daily plan must include:
+
+- Date and day number.
+- Day location or base area.
+- Weather with source.
+- Driving plan when applicable: segment, kilometers, duration, route ID, fatigue risk, departure buffer.
+- Lodging: hotel or overnight area with source.
+- Refueling or charging conclusion when applicable.
+- Detailed timeline.
+- Notes and risks.
+
+Use `scripts/refuel_charge_planner.py` for mandatory stop logic. Use Amap POI data to name real gas or charging stations when available.
+
+## 7. Validate And Render
+
+Validate:
+
+```bash
+python scripts/validate_trip_bundle.py trip_bundle.json
+```
+
+Render:
+
+```bash
+python scripts/render_pdf.py trip_bundle.json final_travel_plan.pdf
+```
+
+The renderer must read `templates/travel_plan.html.j2` and `templates/travel_plan.css` every time. Keep the final PDF page order fixed.
+
+## 8. Final Response
+
+Return the PDF path and a concise summary:
+
+- Recommended option and total cost.
+- Major assumptions.
+- Missing or stale live-data warnings.
+- Source index scope.

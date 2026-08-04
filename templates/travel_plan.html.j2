@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{{ trip.title }}</title>
+  <style>
+  {{ css }}
+  </style>
+</head>
+<body>
+  <section class="page" id="overview">
+    <h1>{{ trip.title }}</h1>
+    <p class="muted">{{ trip.origin }} to {{ trip.destination }} | {{ trip.start_date }} to {{ trip.end_date }} | {{ trip.travelers }} travelers</p>
+    {{ overview }}
+  </section>
+
+  <section class="page" id="costs">
+    <h2>Transportation And Cost Conclusion</h2>
+    {{ costs }}
+  </section>
+
+  {{ daily_pages }}
+
+  <section class="page" id="hotels">
+    <h2>Hotel Overview</h2>
+    {{ hotels }}
+  </section>
+
+  <section class="page" id="risks-sources">
+    <h2>Risk Appendix And Source Index</h2>
+    {{ risks }}
+    {{ sources }}
+  </section>
+</body>
+</html>
+
