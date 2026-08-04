@@ -9,14 +9,16 @@ dependencies:
       description: "Amap MCP for geocoding, routes, POI search, weather, gas stations, and charging stations"
       transport: "stdio"
     - type: "mcp"
-      value: "12306-mcp"
-      description: "12306 MCP for high-speed-rail ticket and train queries"
+      value: "12306"
+      description: "drfccv/mcp-server-12306 MCP for high-speed-rail ticket and train queries"
       transport: "stdio"
     - type: "mcp"
       value: "xiaohongshu-mcp"
       description: "Xiaohongshu MCP for itinerary inspiration and scenic recommendation search"
       transport: "streamable_http"
       url: "http://localhost:18060/mcp"
+      upstream_url: "https://github.com/xpzouying/xiaohongshu-mcp"
+      docker_image: "xpzouying/xiaohongshu-mcp"
+      first_run: "python scripts/bootstrap.py --json"
 policy:
   allow_implicit_invocation: true
-

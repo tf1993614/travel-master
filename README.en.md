@@ -56,6 +56,7 @@ Run local checks:
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python scripts/selftest.py
+python scripts/bootstrap.py --json
 python scripts/check_mcp_servers.py --json
 ```
 
@@ -65,7 +66,11 @@ Generate a generic MCP JSON config:
 python scripts/check_mcp_servers.py --write-config .mcp.json
 ```
 
+Prefer `scripts/bootstrap.py` for first-run setup. It creates or merges `.mcp.json`, configures Xiaohongshu MCP as `xiaohongshu-mcp -> http://localhost:18060/mcp`, and sets 12306 MCP to `uvx --with mcp<2 mcp-server-12306`, from <https://github.com/drfccv/mcp-server-12306>.
+
 If `assets/amap_key.enc.json` can be decrypted on this machine, the helper uses it as the Amap key source. Otherwise it writes a placeholder and tells the user to register a key at <https://lbs.amap.com/>.
+
+The bundled Xiaohongshu MCP dependency comes from <https://github.com/xpzouying/xiaohongshu-mcp>. Travel Master configures the MCP client entry automatically, but the upstream service still needs installation and first login: run the matching `xiaohongshu-login-*` helper once, then start `xiaohongshu-mcp-*`; Docker image `xpzouying/xiaohongshu-mcp` is also supported.
 
 ## Installation And Integration
 
@@ -97,12 +102,23 @@ Most scripts use only the Python standard library. `scripts/amap_keyring.py` req
 python -m pip install cryptography
 ```
 
-Node.js and `npx` are required for MCP servers:
+Node.js and `npx` are required for Amap MCP. The 12306 MCP server runs through `uvx` by default:
 
 ```bash
 node --version
 npx --version
+uvx --version
 ```
+
+If `uvx` is unavailable, install `uv` or use the `pipx` fallback in `references/mcp-setup.md`.
+
+Xiaohongshu MCP is connected through a local HTTP service by default:
+
+```bash
+python scripts/bootstrap.py --json
+```
+
+Upstream `xpzouying/xiaohongshu-mcp` supports release binaries, Docker, and source builds. First use requires interactive login; the upstream login helper stores cookies under `~/.xiaohongshu/cookies.json`.
 
 ### Codex
 
@@ -131,9 +147,9 @@ args = ["-y", "@amap/amap-maps-mcp-server"]
 [mcp_servers.amap-maps.env]
 AMAP_MAPS_API_KEY = "your-amap-key"
 
-[mcp_servers."12306-mcp"]
-command = "npx"
-args = ["-y", "12306-mcp"]
+[mcp_servers."12306"]
+command = "uvx"
+args = ["--with", "mcp<2", "mcp-server-12306"]
 
 [mcp_servers."xiaohongshu-mcp"]
 url = "http://localhost:18060/mcp"
@@ -145,7 +161,7 @@ Use this repository as context and add the MCP servers:
 
 ```bash
 claude mcp add amap-maps --env AMAP_MAPS_API_KEY="$AMAP_MAPS_API_KEY" -- npx -y @amap/amap-maps-mcp-server
-claude mcp add 12306-mcp -- npx -y 12306-mcp
+claude mcp add 12306 -- uvx --with 'mcp<2' mcp-server-12306
 claude mcp add --transport http xiaohongshu-mcp http://localhost:18060/mcp
 claude mcp list
 ```
@@ -178,9 +194,9 @@ Equivalent config shape:
           "AMAP_MAPS_API_KEY": "{env:AMAP_MAPS_API_KEY}"
         }
       },
-      "12306-mcp": {
+      "12306": {
         "type": "local",
-        "command": ["npx", "-y", "12306-mcp"]
+        "command": ["uvx", "--with", "mcp<2", "mcp-server-12306"]
       },
       "xiaohongshu-mcp": {
         "type": "remote",
@@ -221,6 +237,7 @@ travel-master/
 
 - `assets/amap_key.enc.json` is a local-machine/user-bound encrypted cache, not a portable public credential.
 - It may fail after moving the repo to another machine or user.
+- Xiaohongshu login cookies are managed by the upstream service under `~/.xiaohongshu/cookies.json`; do not copy them into this repository or commit them.
 - If unavailable, run:
 
 ```bash

@@ -9,6 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from check_mcp_servers import XIAOHONGSHU_MCP_ENDPOINT, XIAOHONGSHU_MCP_REPO, generated_config
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
@@ -29,12 +31,36 @@ def run(command: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def main() -> int:
+    config, key_source = generated_config("TEST_AMAP_KEY")
+    assert key_source == "cli"
+    assert config["mcpServers"]["12306"] == {"command": "uvx", "args": ["--with", "mcp<2", "mcp-server-12306"]}
+    assert "12306-mcp" not in config["mcpServers"]
+    assert config["mcpServers"]["xiaohongshu-mcp"] == {"url": XIAOHONGSHU_MCP_ENDPOINT}
+
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
+        mcp_config = tmpdir / "mcp.json"
         normalized = tmpdir / "normalized.json"
         tripcom = tmpdir / "tripcom.json"
         cost_bundle = tmpdir / "bundle_with_costs.json"
         pdf = tmpdir / "sample.pdf"
+
+        bootstrap = run(
+            [
+                PY,
+                "scripts/bootstrap.py",
+                "--config",
+                str(mcp_config),
+                "--amap-key",
+                "TEST_AMAP_KEY",
+                "--json",
+            ]
+        )
+        bootstrap_data = json.loads(bootstrap.stdout)
+        assert bootstrap_data["upstream_url"] == XIAOHONGSHU_MCP_REPO
+        assert bootstrap_data["xiaohongshu_mcp"]["endpoint"] == XIAOHONGSHU_MCP_ENDPOINT
+        written_mcp = json.loads(mcp_config.read_text(encoding="utf-8"))
+        assert written_mcp["mcpServers"]["xiaohongshu-mcp"] == {"url": XIAOHONGSHU_MCP_ENDPOINT}
 
         run([PY, "scripts/normalize_trip_request.py", "fixtures/sample_request.json", "--output", str(normalized), "--pretty"])
         normalized_data = json.loads(normalized.read_text(encoding="utf-8"))
@@ -82,4 +108,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

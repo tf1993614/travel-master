@@ -49,16 +49,31 @@ Use available Amap tools for:
 
 ## 12306 MCP
 
-Primary source: universal travel planner skill reference.
+Primary source: `drfccv/mcp-server-12306` at <https://github.com/drfccv/mcp-server-12306>.
 
-Configuration:
+Default stdio configuration:
 
 ```json
 {
   "mcpServers": {
-    "12306-mcp": {
-      "command": "npx",
-      "args": ["-y", "12306-mcp"]
+    "12306": {
+      "command": "uvx",
+      "args": ["--with", "mcp<2", "mcp-server-12306"]
+    }
+  }
+}
+```
+
+The `mcp<2` constraint is intentional: current `mcp-server-12306` releases still use MCP 1.x server APIs, while unconstrained `uvx mcp-server-12306` may resolve to incompatible `mcp` 2.x.
+
+If `uvx` is unavailable, install `uv` or use the upstream `pipx` fallback:
+
+```json
+{
+  "mcpServers": {
+    "12306": {
+      "command": "pipx",
+      "args": ["run", "--no-cache", "mcp-server-12306"]
     }
   }
 }
@@ -68,7 +83,15 @@ Use this server for high-speed-rail train lookup, station pairs, prices, times, 
 
 ## Xiaohongshu MCP
 
-Primary source: `xpzouying/xiaohongshu-mcp`.
+Primary source: `xpzouying/xiaohongshu-mcp` at <https://github.com/xpzouying/xiaohongshu-mcp>.
+
+Travel Master treats this upstream MCP server as a skill dependency. On first run, initialize the workspace config:
+
+```bash
+python scripts/bootstrap.py --json
+```
+
+This writes or merges `.mcp.json` and configures the MCP client entry below. It does not download binaries, run Docker, open a browser, ask for new secrets, or perform the interactive Xiaohongshu login.
 
 The common local HTTP endpoint is:
 
@@ -88,6 +111,14 @@ The service requires its own installation and login flow. It may be run from a r
 }
 ```
 
+Upstream-supported runtime options:
+
+- Release binaries from <https://github.com/xpzouying/xiaohongshu-mcp/releases>: `xiaohongshu-login-*` for first login, then `xiaohongshu-mcp-*` for the local MCP service.
+- Docker image: `xpzouying/xiaohongshu-mcp`, which exposes port `18060`.
+- Source build: clone the upstream repository and run the Go service as documented there.
+
+The upstream service requires one interactive login before use. Binary login stores cookies under `~/.xiaohongshu/cookies.json`. Once the service is running, `scripts/check_mcp_servers.py --json` should show `xiaohongshu-mcp` as configured and reachable.
+
 Use Xiaohongshu for itinerary inspiration, scenic clusters, recent notes, food recommendations, and risk discovery. Do not treat social content as authoritative for distances, weather, prices, or opening hours.
 
 ## Auto-Configuration Policy
@@ -96,7 +127,14 @@ When the runtime permits writing to MCP config files and the required keys or se
 
 Never silently write secrets into a repository. Prefer environment variables or user-level config.
 
-Use the bundled helper to generate or merge a generic MCP JSON config:
+Use the first-run bootstrap to generate or merge a generic MCP JSON config:
+
+```bash
+python scripts/bootstrap.py --json
+python scripts/bootstrap.py --config .mcp.json --amap-key "$AMAP_MAPS_API_KEY"
+```
+
+The lower-level helper remains available:
 
 ```bash
 python scripts/check_mcp_servers.py --write-config .mcp.json

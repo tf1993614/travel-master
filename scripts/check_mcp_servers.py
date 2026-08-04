@@ -6,11 +6,18 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socket
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from amap_keyring import AMAP_REGISTER_URL, decrypt_value, status as amap_key_status
+
+
+XIAOHONGSHU_MCP_REPO = "https://github.com/xpzouying/xiaohongshu-mcp"
+XIAOHONGSHU_MCP_ENDPOINT = os.environ.get("TRAVEL_MASTER_XHS_MCP_URL", "http://localhost:18060/mcp")
+XIAOHONGSHU_COOKIE_PATH = Path.home() / ".xiaohongshu" / "cookies.json"
 
 
 DEPENDENCIES = {
@@ -24,17 +31,25 @@ DEPENDENCIES = {
             "env": {"AMAP_MAPS_API_KEY": "your-amap-key"},
         },
     },
-    "12306-mcp": {
-        "aliases": ["12306-mcp", "12306_mcp", "\"12306\"", "'12306'"],
+    "12306": {
+        "aliases": [
+            "12306",
+            "12306-mcp",
+            "12306_mcp",
+            "mcp-server-12306",
+            "drfccv/mcp-server-12306",
+            "github.com/drfccv/mcp-server-12306",
+        ],
         "env_any": [],
         "purpose": "High-speed-rail train, ticket, seat, and transfer queries",
-        "snippet": {"command": "npx", "args": ["-y", "12306-mcp"]},
+        "snippet": {"command": "uvx", "args": ["--with", "mcp<2", "mcp-server-12306"]},
     },
     "xiaohongshu-mcp": {
         "aliases": ["xiaohongshu-mcp", "xhs-mcp", "xiaohongshu", "localhost:18060/mcp"],
         "env_any": [],
         "purpose": "Xiaohongshu itinerary inspiration and scenic recommendation search",
-        "snippet": {"url": "http://localhost:18060/mcp"},
+        "upstream_url": XIAOHONGSHU_MCP_REPO,
+        "snippet": {"url": XIAOHONGSHU_MCP_ENDPOINT},
     },
 }
 
@@ -65,11 +80,45 @@ def read_configs() -> list[dict[str, str]]:
     return configs
 
 
+def endpoint_reachable(url: str, timeout: float = 0.35) -> bool:
+    parsed = urlparse(url)
+    host = parsed.hostname
+    if not host:
+        return False
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def xiaohongshu_status() -> dict[str, Any]:
+    parsed = urlparse(XIAOHONGSHU_MCP_ENDPOINT)
+    local_hosts = {"localhost", "127.0.0.1", "::1"}
+    is_local = parsed.hostname in local_hosts
+    return {
+        "endpoint": XIAOHONGSHU_MCP_ENDPOINT,
+        "upstream_url": XIAOHONGSHU_MCP_REPO,
+        "docker_image": "xpzouying/xiaohongshu-mcp",
+        "cookie_path": str(XIAOHONGSHU_COOKIE_PATH),
+        "cookie_present": XIAOHONGSHU_COOKIE_PATH.exists(),
+        "local_endpoint": is_local,
+        "service_reachable": endpoint_reachable(XIAOHONGSHU_MCP_ENDPOINT) if is_local else None,
+        "notes": [
+            "Travel Master can configure the MCP client entry automatically.",
+            "The Xiaohongshu service itself still needs an installed binary, source checkout, or Docker container.",
+            "First login is interactive and stores cookies under ~/.xiaohongshu/cookies.json.",
+        ],
+    }
+
+
 def check() -> dict[str, Any]:
     configs = read_configs()
     results = []
     all_text = "\n".join(item["text"].lower() for item in configs)
     bundled_amap = amap_key_status()
+    xhs_status = xiaohongshu_status()
     for name, meta in DEPENDENCIES.items():
         matched_aliases = [alias for alias in meta["aliases"] if alias.lower() in all_text]
         matched_paths = [
@@ -80,7 +129,11 @@ def check() -> dict[str, Any]:
         env_present = [key for key in meta["env_any"] if os.environ.get(key)]
         configured = bool(matched_aliases)
         has_required_key = bool(env_present) or (name == "amap-maps" and bundled_amap["usable"])
-        ready = configured and (not meta["env_any"] or has_required_key or name != "amap-maps")
+        if name == "xiaohongshu-mcp":
+            service_reachable = xhs_status["service_reachable"]
+            ready = configured and (bool(service_reachable) if service_reachable is not None else True)
+        else:
+            ready = configured and (not meta["env_any"] or has_required_key or name != "amap-maps")
         results.append(
             {
                 "name": name,
@@ -91,7 +144,9 @@ def check() -> dict[str, Any]:
                 "env_present": env_present,
                 "bundled_key_available": bool(name == "amap-maps" and bundled_amap["usable"]),
                 "purpose": meta["purpose"],
+                "upstream_url": meta.get("upstream_url"),
                 "suggested_config": meta["snippet"],
+                "runtime": xhs_status if name == "xiaohongshu-mcp" else None,
             }
         )
     return {
@@ -105,9 +160,10 @@ def check() -> dict[str, Any]:
             "This checker can only inspect visible config files and environment variables.",
             "Use tool discovery in the active client to confirm that tools are actually callable.",
             f"Amap needs an API key. If the bundled encrypted key is unusable, register your own key at {AMAP_REGISTER_URL}.",
-            "Xiaohongshu usually needs its local service and login flow.",
+            f"Xiaohongshu MCP comes from {XIAOHONGSHU_MCP_REPO} and needs its local service plus login flow.",
         ],
         "bundled_amap_key": bundled_amap,
+        "xiaohongshu_mcp": xhs_status,
     }
 
 
@@ -135,12 +191,12 @@ def generated_config(amap_key: str | None) -> tuple[dict[str, Any], str]:
                 "args": ["-y", "@amap/amap-maps-mcp-server"],
                 "env": {"AMAP_MAPS_API_KEY": key or "REPLACE_WITH_AMAP_MAPS_API_KEY_FROM_HTTPS_LBS_AMAP_COM"},
             },
-            "12306-mcp": {
-                "command": "npx",
-                "args": ["-y", "12306-mcp"],
+            "12306": {
+                "command": "uvx",
+                "args": ["--with", "mcp<2", "mcp-server-12306"],
             },
             "xiaohongshu-mcp": {
-                "url": "http://localhost:18060/mcp",
+                "url": XIAOHONGSHU_MCP_ENDPOINT,
             },
         }
     }, key_source

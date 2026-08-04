@@ -90,6 +90,7 @@ Travel Master 是一个可复用的 Codex skill 仓库，用来把“我要去�
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python scripts/selftest.py
+python scripts/bootstrap.py --json
 python scripts/check_mcp_servers.py --json
 ```
 
@@ -99,7 +100,11 @@ python scripts/check_mcp_servers.py --json
 python scripts/check_mcp_servers.py --write-config .mcp.json
 ```
 
+首次运行推荐使用 `scripts/bootstrap.py`；它会生成或合并 `.mcp.json`，把小红书 MCP 配为 `xiaohongshu-mcp -> http://localhost:18060/mcp`，并把 12306 MCP 配为 `uvx --with mcp<2 mcp-server-12306`，对应 <https://github.com/drfccv/mcp-server-12306>。
+
 如果本机可解密 `assets/amap_key.enc.json`，上面的命令会优先使用缓存的 Amap key；如果不可用，会写入明显占位符并提示用户去 <https://lbs.amap.com/> 申请自己的 key。
+
+小红书 MCP 作为内置依赖来自 <https://github.com/xpzouying/xiaohongshu-mcp>。Travel Master 会自动配置 MCP 客户端入口，但上游服务本身仍需要用户按官方方式安装并首次登录：下载 `xiaohongshu-login-*` 完成登录，再启动 `xiaohongshu-mcp-*`；也可以使用 Docker 镜像 `xpzouying/xiaohongshu-mcp`。
 
 ## 安装与接入
 
@@ -131,12 +136,23 @@ Python 脚本主要使用标准库；`scripts/amap_keyring.py` 需要 `cryptogra
 python -m pip install cryptography
 ```
 
-Node.js 和 `npx` 用于运行 MCP server：
+Node.js 和 `npx` 用于运行 Amap MCP；12306 MCP 默认通过 `uvx` 运行：
 
 ```bash
 node --version
 npx --version
+uvx --version
 ```
+
+如果本机没有 `uvx`，请安装 `uv`，或参考 `references/mcp-setup.md` 改用 `pipx` 兜底配置。
+
+小红书 MCP 默认通过本地 HTTP 服务接入：
+
+```bash
+python scripts/bootstrap.py --json
+```
+
+上游 `xpzouying/xiaohongshu-mcp` 支持 release 二进制、Docker 和源码运行。首次使用需要交互式登录，登录 cookie 默认保存在 `~/.xiaohongshu/cookies.json`。
 
 ### Codex
 
@@ -165,9 +181,9 @@ args = ["-y", "@amap/amap-maps-mcp-server"]
 [mcp_servers.amap-maps.env]
 AMAP_MAPS_API_KEY = "your-amap-key"
 
-[mcp_servers."12306-mcp"]
-command = "npx"
-args = ["-y", "12306-mcp"]
+[mcp_servers."12306"]
+command = "uvx"
+args = ["--with", "mcp<2", "mcp-server-12306"]
 
 [mcp_servers."xiaohongshu-mcp"]
 url = "http://localhost:18060/mcp"
@@ -179,7 +195,7 @@ Claude Code 不能直接读取 Codex skill 元数据时，可以把本仓库作�
 
 ```bash
 claude mcp add amap-maps --env AMAP_MAPS_API_KEY="$AMAP_MAPS_API_KEY" -- npx -y @amap/amap-maps-mcp-server
-claude mcp add 12306-mcp -- npx -y 12306-mcp
+claude mcp add 12306 -- uvx --with 'mcp<2' mcp-server-12306
 claude mcp add --transport http xiaohongshu-mcp http://localhost:18060/mcp
 claude mcp list
 ```
@@ -212,9 +228,9 @@ opencode mcp list
           "AMAP_MAPS_API_KEY": "{env:AMAP_MAPS_API_KEY}"
         }
       },
-      "12306-mcp": {
+      "12306": {
         "type": "local",
-        "command": ["npx", "-y", "12306-mcp"]
+        "command": ["uvx", "--with", "mcp<2", "mcp-server-12306"]
       },
       "xiaohongshu-mcp": {
         "type": "remote",
@@ -255,6 +271,7 @@ travel-master/
 │   └── workflow.md
 ├── scripts/
 │   ├── amap_keyring.py
+│   ├── bootstrap.py
 │   ├── check_mcp_servers.py
 │   ├── cost_compare.py
 │   ├── normalize_mcp_results.py
@@ -284,6 +301,7 @@ travel-master/
 
 - `assets/amap_key.enc.json` 是本机/当前用户绑定的加密缓存，不是可移植的公共密钥。
 - 换机器、换用户或缺少 `cryptography` 时，加密缓存可能不可用。
+- 小红书登录 cookie 由上游服务保存在用户目录 `~/.xiaohongshu/cookies.json`，不要复制进本仓库或提交到公开仓库。
 - 如果缓存不可用，运行：
 
 ```bash
@@ -302,4 +320,4 @@ python scripts/check_mcp_servers.py --write-config .mcp.json
 - 版式参考：<https://github.com/tf1993614/Know-your-fate>
 - Amap 开放平台：<https://lbs.amap.com/>
 - Xiaohongshu MCP：<https://github.com/xpzouying/xiaohongshu-mcp>
-- 12306 MCP 参考：<https://github.com/chaoliuzhu65-tech/universal-travel-planner-skill/tree/main>
+- 12306 MCP 参考：<https://github.com/drfccv/mcp-server-12306>

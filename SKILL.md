@@ -1,6 +1,6 @@
 ---
 name: travel-master
-description: Create complete source-indexed PDF travel plans when a user provides a destination, travel date range, traveler count, or asks for itinerary planning, route planning, self-drive planning, high-speed-rail comparison, hotel planning, Trip.com price capture, refueling or charging stops, or a reusable travel PDF report. Uses Amap MCP, 12306 MCP, Xiaohongshu MCP, deterministic cost scripts, and the bundled PDF template.
+description: Create complete source-indexed PDF travel plans when a user provides a destination, travel date range, traveler count, or asks for itinerary planning, route planning, self-drive planning, high-speed-rail comparison, hotel planning, Trip.com price capture, refueling or charging stops, or a reusable travel PDF report. Uses Amap MCP, 12306 MCP from drfccv/mcp-server-12306, Xiaohongshu MCP, deterministic cost scripts, and the bundled PDF template.
 ---
 
 # Travel Master
@@ -11,22 +11,23 @@ Produce a complete PDF travel plan from user trip inputs. Do not invent live pri
 
 ## Workflow
 
-1. Read [references/workflow.md](references/workflow.md) for the full procedure.
-2. Read [references/input-schema.md](references/input-schema.md) before normalizing a request or building a trip bundle.
-3. Run `python scripts/check_mcp_servers.py --json` and follow [references/mcp-setup.md](references/mcp-setup.md) if Amap, 12306, or Xiaohongshu appears in `missing`, `unready`, or `action_required`. To generate a generic MCP config, run `python scripts/check_mcp_servers.py --write-config .mcp.json`; this loads the Amap key in priority order: `--amap-key`, environment variables, then the local encrypted key cache at `assets/amap_key.enc.json`. If no Amap key is usable, stop and guide the user to register one at `https://lbs.amap.com/`. Ask before writing user-level config paths or storing new API keys.
-4. Gather data:
+1. On first run in a workspace, run `python scripts/bootstrap.py --json`. This idempotently creates or merges `.mcp.json`, including `xiaohongshu-mcp` at `http://localhost:18060/mcp`, 12306 as `uvx --with mcp<2 mcp-server-12306`, and Amap using the key priority documented below. The bootstrap does not download binaries, run Docker, open a browser, or ask for new secrets.
+2. Read [references/workflow.md](references/workflow.md) for the full procedure.
+3. Read [references/input-schema.md](references/input-schema.md) before normalizing a request or building a trip bundle.
+4. Run `python scripts/check_mcp_servers.py --json` and follow [references/mcp-setup.md](references/mcp-setup.md) if Amap, 12306, or Xiaohongshu appears in `missing`, `unready`, or `action_required`. To generate a generic workspace MCP config manually, run `python scripts/check_mcp_servers.py --write-config .mcp.json`; this configures 12306 as `uvx --with mcp<2 mcp-server-12306` and loads the Amap key in priority order: `--amap-key`, environment variables, then the local encrypted key cache at `assets/amap_key.enc.json`. If no Amap key is usable, stop and guide the user to register one at `https://lbs.amap.com/`. Ask before writing user-level config paths or storing new API keys.
+5. Gather data:
    - Amap MCP: geocoding, route distance and duration, weather, hotels or lodging POIs, gas stations, charging stations.
-   - 12306 MCP: high-speed-rail train options, prices, seats, and transfer facts.
+   - 12306 MCP (`drfccv/mcp-server-12306`): high-speed-rail train options, prices, seats, and transfer facts.
    - Xiaohongshu MCP: route inspiration, scenic spots, food stops, practical warnings. Verify route/weather/hotel facts with Amap or deterministic sources before using them as facts.
    - Trip.com: use `scripts/tripcom_scraper.py` only as described in [references/tripcom-scraper-plan-grill.md](references/tripcom-scraper-plan-grill.md).
-5. Use scripts for deterministic work:
+6. Use scripts for deterministic work:
    - `scripts/normalize_trip_request.py`
    - `scripts/normalize_mcp_results.py`
    - `scripts/cost_compare.py`
    - `scripts/refuel_charge_planner.py`
    - `scripts/validate_trip_bundle.py`
    - `scripts/render_pdf.py`
-6. Render every final PDF through files under `templates/`; do not create one-off report formats.
+7. Render every final PDF through files under `templates/`; do not create one-off report formats.
 
 ## Required Trip Inputs
 

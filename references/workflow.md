@@ -16,7 +16,19 @@ Collect a canonical request:
 
 If the user only gives destination, date range, and traveler count, ask for origin and whether self-drive is acceptable. Because the required comparison includes self-drive and hybrid modes, ask for the vehicle model or vehicle fallback metrics before final cost comparison.
 
-## 2. Dependency Check
+## 2. First-Run Bootstrap
+
+Before the dependency check, run the workspace bootstrap once:
+
+```bash
+python scripts/bootstrap.py --json
+```
+
+The bootstrap safely creates or merges `.mcp.json`. It configures the Xiaohongshu MCP client entry as `xiaohongshu-mcp` with `http://localhost:18060/mcp`, while preserving any existing MCP server entries. It does not download upstream binaries, run Docker, open a browser, or ask for new secrets.
+
+If the bootstrap reports that the Xiaohongshu service is not reachable or no login cookie exists, continue with the dependency setup checklist instead of using Xiaohongshu-derived facts.
+
+## 3. Dependency Check
 
 Run:
 
@@ -32,9 +44,11 @@ To create a generic workspace MCP JSON file, run:
 python scripts/check_mcp_servers.py --write-config .mcp.json
 ```
 
+The generated workspace config uses `uvx --with mcp<2 mcp-server-12306` for the 12306 server from `drfccv/mcp-server-12306`.
+
 Use `--amap-key` only when the user has provided a key and approves storing it at the chosen path.
 
-## 3. Data Collection
+## 4. Data Collection
 
 Record every non-obvious data point in `sources`.
 
@@ -62,7 +76,7 @@ Trip.com:
 - Use `scripts/tripcom_scraper.py` for saved snapshot extraction or approved live capture.
 - Follow [tripcom-scraper-plan-grill.md](tripcom-scraper-plan-grill.md) before changing live scraping behavior.
 
-## 4. Build Three Transport Options
+## 5. Build Three Transport Options
 
 Always compare:
 
@@ -72,7 +86,7 @@ Always compare:
 
 For options the user would reject, keep them in the risk appendix with concrete rejection reasons.
 
-## 5. Deterministic Calculation
+## 6. Deterministic Calculation
 
 Do not do final totals by hand. Use:
 
@@ -84,7 +98,7 @@ Then merge the resulting `cost_comparison` into the trip bundle.
 
 Cost assumptions must be visible in the PDF. Examples: fuel price, charging price, toll rate, parking, rental daily rate, rooms, hotel nightly rate, ticket class, and traveler count.
 
-## 6. Daily Plan
+## 7. Daily Plan
 
 Each daily plan must include:
 
@@ -99,7 +113,7 @@ Each daily plan must include:
 
 Use `scripts/refuel_charge_planner.py` for mandatory stop logic. Use Amap POI data to name real gas or charging stations when available.
 
-## 7. Validate And Render
+## 8. Validate And Render
 
 Validate:
 
@@ -115,7 +129,7 @@ python scripts/render_pdf.py trip_bundle.json final_travel_plan.pdf
 
 The renderer must read `templates/travel_plan.html.j2` and `templates/travel_plan.css` every time. Keep the final PDF page order fixed.
 
-## 8. Final Response
+## 9. Final Response
 
 Return the PDF path and a concise summary:
 
