@@ -15,7 +15,6 @@ from typing import Any
 REQUIRED_OPTIONS = {"self_drive", "hsr", "hybrid"}
 AMAP_LABEL = "amap"
 RAIL_LABEL = "12306"
-XHS_LABELS = ("xiaohongshu", "小红书", "xhs")
 
 
 def parse_date(value: str) -> date:
@@ -252,13 +251,14 @@ def validate(bundle: dict[str, Any]) -> list[str]:
                 errors.append(f"energy_plan[{route_id}].stops[{stop_index}].poi.source_id must point to an Amap source")
 
     inspiration = bundle.get("inspiration_notes") or []
-    if not inspiration and not has_risk(bundle, "xiaohongshu_unavailable"):
-        errors.append("inspiration_notes from Xiaohongshu or xiaohongshu_unavailable risk is required")
     for index, note in enumerate(inspiration, start=1):
         if not note.get("source_id"):
             errors.append(f"inspiration_notes[{index}].source_id is required")
-        elif not provider_matches(source_by_id, note.get("source_id"), XHS_LABELS):
-            errors.append(f"inspiration_notes[{index}].source_id must point to a Xiaohongshu source")
+        elif note.get("source_id") not in source_ids:
+            errors.append(f"inspiration_notes[{index}].source_id is missing from sources")
+        for verified_id in note.get("verified_source_ids") or []:
+            if verified_id not in source_ids:
+                errors.append(f"inspiration_notes[{index}].verified_source_ids contains unknown source: {verified_id}")
 
     return errors
 

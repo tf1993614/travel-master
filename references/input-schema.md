@@ -44,7 +44,7 @@ The final bundle consumed by `validate_trip_bundle.py` and `render_pdf.py` shoul
 - `hotels`: hotel facts and nightly quotes.
 - `daily_plans`: one object per date.
 - `cost_comparison`: output from `scripts/cost_compare.py`.
-- `inspiration_notes`: Xiaohongshu-derived route or scenic inspiration with verification source IDs, or a `xiaohongshu_unavailable` risk.
+- `inspiration_notes`: optional route or scenic inspiration with source IDs and verification source IDs.
 - `risks`: rejected options, stale data, weather, fatigue, ticket, hotel, and scraping risks.
 - `sources`: source index. Every source entry needs `id`, `label`, `provider`, `retrieved_at`, and `details`.
 

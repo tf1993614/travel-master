@@ -13,7 +13,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![Codex Skill](https://img.shields.io/badge/Codex%20Skill-travel--master-0f766e)
-![MCP](https://img.shields.io/badge/MCP-Amap%20%7C%2012306%20%7C%20Xiaohongshu-purple)
+![MCP](https://img.shields.io/badge/MCP-Amap%20%7C%2012306-purple)
 ![PDF](https://img.shields.io/badge/Output-PDF-orange)
 ![Selftest](https://img.shields.io/badge/selftest-passing-brightgreen)
 ![License](https://img.shields.io/badge/license-not%20specified-lightgrey)
@@ -38,7 +38,7 @@ Travel Master 是一个可复用的 Codex skill 仓库，用来把“我要去�
 - **固定格式 PDF 输出**：第一页行程总览，第二页交通与成本结论，第三页起每日计划，倒数第二页酒店总览，最后一页风险附录和来源索引。
 - **每日计划**：包含当日位置、Amap 天气、适用时的自驾路线、住宿、补能结论、时间轴和注意事项。
 - **三类交通成本比较**：全程自驾、全程高铁、高铁到目的地后租车自驾再高铁返程。
-- **MCP 数据来源**：Amap MCP 用于路线、天气、酒店/POI、加油站和充电站；12306 MCP 用于高铁；小红书 MCP 用于路线和景点灵感。
+- **MCP 数据来源**：Amap MCP 用于路线、天气、酒店/POI、加油站和充电站；12306 MCP 用于高铁车次、票价和座席信息。
 - **确定性脚本**：价格解析、成本比较、补能规划、Trip.com 快照解析、bundle 校验和 PDF 渲染都在 `scripts/` 中。
 - **Trip.com 安全策略**：默认只解析本地 HTML/JSON 快照；任何实时抓取都必须先经过计划和 grill checklist。
 
@@ -82,7 +82,7 @@ Travel Master 是一个可复用的 Codex skill 仓库，用来把“我要去�
 
 ```text
 使用 $travel-master 规划成都出发到重庆、武隆的 6 天行程，4 人出行。
-请结合小红书灵感、高德地图景点位置和 12306 车次，安排每天的城市移动、住宿区域和景点顺序。
+请结合公开游记灵感、高德地图景点位置和 12306 车次，安排每天的城市移动、住宿区域和景点顺序。
 需要酒店总览、交通成本表、风险附录和来源索引。
 ```
 
@@ -100,11 +100,9 @@ python scripts/check_mcp_servers.py --json
 python scripts/check_mcp_servers.py --write-config .mcp.json
 ```
 
-首次运行推荐使用 `scripts/bootstrap.py`；它会生成或合并 `.mcp.json`，把小红书 MCP 配为 `xiaohongshu-mcp -> http://localhost:18060/mcp`，并把 12306 MCP 配为 `uvx --with mcp<2 mcp-server-12306`，对应 <https://github.com/drfccv/mcp-server-12306>。
+首次运行推荐使用 `scripts/bootstrap.py`；它会生成或合并 `.mcp.json`，把 12306 MCP 配为 `uvx --with mcp<2 mcp-server-12306`，对应 <https://github.com/drfccv/mcp-server-12306>，并按本地密钥或代理设置配置 Amap MCP。
 
 如果本机可解密 `assets/amap_key.enc.json`，上面的命令会优先使用缓存的 Amap key；如果不可用，会写入明显占位符并提示用户去 <https://lbs.amap.com/> 申请自己的 key。
-
-小红书 MCP 作为内置依赖来自 <https://github.com/xpzouying/xiaohongshu-mcp>。本仓库已内置 `v2.4.3` 的 Linux amd64 主程序和登录程序；首次使用运行 `python scripts/xiaohongshu_mcp.py login`，在弹出的浏览器里输入账号密码，再运行 `python scripts/xiaohongshu_mcp.py start --background` 启动本地 MCP 服务。
 
 ## 安装与接入
 
@@ -128,7 +126,6 @@ PYTHONDONTWRITEBYTECODE=1 python scripts/selftest.py
 - `scripts/`
 - `templates/`
 - `fixtures/`
-- `bin/xiaohongshu-mcp/v2.4.3/`（内置 Linux amd64 小红书 MCP 二进制）
 - `assets/amap_key.enc.json`（可选，本机绑定的 Amap 加密缓存）
 
 Python 脚本主要使用标准库；`scripts/amap_keyring.py` 需要 `cryptography` 才能读写加密 Amap key 缓存：
@@ -146,17 +143,6 @@ uvx --version
 ```
 
 如果本机没有 `uvx`，请安装 `uv`，或参考 `references/mcp-setup.md` 改用 `pipx` 兜底配置。
-
-小红书 MCP 默认通过本地 HTTP 服务接入：
-
-```bash
-python scripts/bootstrap.py --json
-python scripts/xiaohongshu_mcp.py status --json
-python scripts/xiaohongshu_mcp.py login
-python scripts/xiaohongshu_mcp.py start --background
-```
-
-登录程序会打开上游浏览器登录页。Travel Master 不接收、不保存明文账号密码；用户只在浏览器页面内输入。登录 cookie 默认保存在 `~/.travel-master/xiaohongshu/cookies.json`，可用 `TRAVEL_MASTER_XHS_COOKIE_PATH` 覆盖。
 
 ### Codex
 
@@ -188,9 +174,6 @@ AMAP_MAPS_API_KEY = "your-amap-key"
 [mcp_servers."12306"]
 command = "uvx"
 args = ["--with", "mcp<2", "mcp-server-12306"]
-
-[mcp_servers."xiaohongshu-mcp"]
-url = "http://localhost:18060/mcp"
 ```
 
 ### Claude Code
@@ -200,7 +183,6 @@ Claude Code 不能直接读取 Codex skill 元数据时，可以把本仓库作�
 ```bash
 claude mcp add amap-maps --env AMAP_MAPS_API_KEY="$AMAP_MAPS_API_KEY" -- npx -y @amap/amap-maps-mcp-server
 claude mcp add 12306 -- uvx --with 'mcp<2' mcp-server-12306
-claude mcp add --transport http xiaohongshu-mcp http://localhost:18060/mcp
 claude mcp list
 ```
 
@@ -235,10 +217,6 @@ opencode mcp list
       "12306": {
         "type": "local",
         "command": ["uvx", "--with", "mcp<2", "mcp-server-12306"]
-      },
-      "xiaohongshu-mcp": {
-        "type": "remote",
-        "url": "http://localhost:18060/mcp"
       }
     }
   }
@@ -256,8 +234,6 @@ travel-master/
 │   └── openai.yaml
 ├── assets/
 │   └── amap_key.enc.json
-├── bin/
-│   └── xiaohongshu-mcp/v2.4.3/
 ├── fixtures/
 │   ├── sample_mcp_bundle.json
 │   ├── sample_request.json
@@ -286,7 +262,6 @@ travel-master/
 │   ├── render_pdf.py
 │   ├── selftest.py
 │   ├── tripcom_scraper.py
-│   ├── xiaohongshu_mcp.py
 │   └── validate_trip_bundle.py
 └── templates/
     ├── travel_plan.css
@@ -308,7 +283,6 @@ travel-master/
 
 - `assets/amap_key.enc.json` 是本机/当前用户绑定的加密缓存，不是可移植的公共密钥。
 - 换机器、换用户或缺少 `cryptography` 时，加密缓存可能不可用。
-- 小红书登录 cookie 保存在用户目录 `~/.travel-master/xiaohongshu/cookies.json`，不要复制进本仓库或提交到公开仓库。
 - 不要把可被新用户默认解密的共享 Amap key 放进公开 repo；如果需要免 key 使用，部署受控 Amap MCP 代理并设置 `TRAVEL_MASTER_AMAP_MCP_URL`。
 - 如果缓存不可用，运行：
 
@@ -327,5 +301,4 @@ python scripts/check_mcp_servers.py --write-config .mcp.json
 
 - 版式参考：<https://github.com/tf1993614/Know-your-fate>
 - Amap 开放平台：<https://lbs.amap.com/>
-- Xiaohongshu MCP：<https://github.com/xpzouying/xiaohongshu-mcp>
 - 12306 MCP 参考：<https://github.com/drfccv/mcp-server-12306>

@@ -8,7 +8,7 @@ Use this rubric for criticism agents and forward tests.
 - The workflow compares `self_drive`, `hsr`, and `hybrid`.
 - Amap is required for weather, route, hotel or lodging POI, and energy POI facts.
 - 12306 is required for high-speed-rail facts.
-- Xiaohongshu is used only for inspiration unless facts are verified elsewhere.
+- Inspiration notes are used only for planning ideas unless facts are verified elsewhere.
 - Deterministic scripts handle cost calculation and PDF rendering.
 - The PDF page order matches the output spec.
 - The final page contains rejected-option risks and a source index.
@@ -28,4 +28,3 @@ Use this rubric for criticism agents and forward tests.
 
 1. "Use travel-master to plan a 5 day Guangzhou to Guangxi family trip for 3 people, compare self-drive, HSR, and hybrid, and produce the PDF."
 2. "Use travel-master to plan a Shanghai to Hangzhou EV weekend trip for 2 people, with charging stops and high-speed-rail fallback."
-

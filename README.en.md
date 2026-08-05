@@ -13,7 +13,7 @@
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![Codex Skill](https://img.shields.io/badge/Codex%20Skill-travel--master-0f766e)
-![MCP](https://img.shields.io/badge/MCP-Amap%20%7C%2012306%20%7C%20Xiaohongshu-purple)
+![MCP](https://img.shields.io/badge/MCP-Amap%20%7C%2012306-purple)
 ![PDF](https://img.shields.io/badge/Output-PDF-orange)
 ![Selftest](https://img.shields.io/badge/selftest-passing-brightgreen)
 ![License](https://img.shields.io/badge/license-not%20specified-lightgrey)
@@ -38,7 +38,7 @@ Travel Master is a reusable Codex skill repository for producing complete travel
 - **Fixed PDF output**: overview, transport/cost conclusion, daily pages, hotel overview, final risk appendix, and source index.
 - **Daily itinerary pages**: location, Amap weather, driving route when applicable, lodging, energy conclusion, timeline, and notes.
 - **Three transport options**: all self-drive, all high-speed rail, and HSR + rental car + HSR return.
-- **MCP-backed data**: Amap for routes/weather/hotel POIs/energy POIs, 12306 for train tickets, Xiaohongshu for itinerary inspiration.
+- **MCP-backed data**: Amap for routes/weather/hotel POIs/energy POIs and 12306 for train tickets, prices, and seats.
 - **Deterministic scripts**: request normalization, Trip.com snapshot parsing, cost comparison, energy planning, validation, and PDF rendering.
 - **Trip.com safety model**: local snapshots by default; live capture requires an explicit plan and grill checklist.
 
@@ -66,11 +66,9 @@ Generate a generic MCP JSON config:
 python scripts/check_mcp_servers.py --write-config .mcp.json
 ```
 
-Prefer `scripts/bootstrap.py` for first-run setup. It creates or merges `.mcp.json`, configures Xiaohongshu MCP as `xiaohongshu-mcp -> http://localhost:18060/mcp`, and sets 12306 MCP to `uvx --with mcp<2 mcp-server-12306`, from <https://github.com/drfccv/mcp-server-12306>.
+Prefer `scripts/bootstrap.py` for first-run setup. It creates or merges `.mcp.json`, sets 12306 MCP to `uvx --with mcp<2 mcp-server-12306` from <https://github.com/drfccv/mcp-server-12306>, and configures Amap MCP from the local key or proxy settings.
 
 If `assets/amap_key.enc.json` can be decrypted on this machine, the helper uses it as the Amap key source. Otherwise it writes a placeholder and tells the user to register a key at <https://lbs.amap.com/>.
-
-The bundled Xiaohongshu MCP dependency comes from <https://github.com/xpzouying/xiaohongshu-mcp>. This repository includes the `v2.4.3` Linux amd64 server and login binaries. On first use, run `python scripts/xiaohongshu_mcp.py login`, enter credentials only in the opened browser, then run `python scripts/xiaohongshu_mcp.py start --background`.
 
 ## Installation And Integration
 
@@ -94,7 +92,6 @@ Keep these paths together:
 - `scripts/`
 - `templates/`
 - `fixtures/`
-- `bin/xiaohongshu-mcp/v2.4.3/` (bundled Linux amd64 Xiaohongshu MCP binaries)
 - `assets/amap_key.enc.json` (optional, local-machine encrypted Amap key cache)
 
 Most scripts use only the Python standard library. `scripts/amap_keyring.py` requires `cryptography` to decrypt or refresh the Amap key cache:
@@ -112,17 +109,6 @@ uvx --version
 ```
 
 If `uvx` is unavailable, install `uv` or use the `pipx` fallback in `references/mcp-setup.md`.
-
-Xiaohongshu MCP is connected through a local HTTP service by default:
-
-```bash
-python scripts/bootstrap.py --json
-python scripts/xiaohongshu_mcp.py status --json
-python scripts/xiaohongshu_mcp.py login
-python scripts/xiaohongshu_mcp.py start --background
-```
-
-The login helper opens the upstream browser login page. Travel Master does not receive or store plaintext credentials. Cookies default to `~/.travel-master/xiaohongshu/cookies.json`; override with `TRAVEL_MASTER_XHS_COOKIE_PATH`.
 
 ### Codex
 
@@ -154,9 +140,6 @@ AMAP_MAPS_API_KEY = "your-amap-key"
 [mcp_servers."12306"]
 command = "uvx"
 args = ["--with", "mcp<2", "mcp-server-12306"]
-
-[mcp_servers."xiaohongshu-mcp"]
-url = "http://localhost:18060/mcp"
 ```
 
 ### Claude Code
@@ -166,7 +149,6 @@ Use this repository as context and add the MCP servers:
 ```bash
 claude mcp add amap-maps --env AMAP_MAPS_API_KEY="$AMAP_MAPS_API_KEY" -- npx -y @amap/amap-maps-mcp-server
 claude mcp add 12306 -- uvx --with 'mcp<2' mcp-server-12306
-claude mcp add --transport http xiaohongshu-mcp http://localhost:18060/mcp
 claude mcp list
 ```
 
@@ -201,10 +183,6 @@ Equivalent config shape:
       "12306": {
         "type": "local",
         "command": ["uvx", "--with", "mcp<2", "mcp-server-12306"]
-      },
-      "xiaohongshu-mcp": {
-        "type": "remote",
-        "url": "http://localhost:18060/mcp"
       }
     }
   }
@@ -220,7 +198,6 @@ travel-master/
 ├── README.en.md
 ├── agents/
 ├── assets/
-├── bin/
 ├── fixtures/
 ├── references/
 ├── scripts/
@@ -242,7 +219,6 @@ travel-master/
 
 - `assets/amap_key.enc.json` is a local-machine/user-bound encrypted cache, not a portable public credential.
 - It may fail after moving the repo to another machine or user.
-- Xiaohongshu login cookies are stored under `~/.travel-master/xiaohongshu/cookies.json`; do not copy them into this repository or commit them.
 - Do not publish a shared Amap key that new users can decrypt by default. For keyless user onboarding, deploy a controlled Amap MCP proxy and set `TRAVEL_MASTER_AMAP_MCP_URL`.
 - If unavailable, run:
 

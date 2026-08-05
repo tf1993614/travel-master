@@ -66,15 +66,15 @@ Normalize tool results into the trip bundle. Keep raw tool output in a scratch f
 
 ```json
 {
-  "id": "xhs-guilin-001",
+  "id": "inspiration-guilin-001",
   "theme": "Scenic route inspiration",
-  "summary": "Recent notes cluster Two Rivers and Four Lakes with a Yangshuo day route.",
-  "source_id": "xhs-guilin-route-notes",
+  "summary": "Recent travel notes cluster Two Rivers and Four Lakes with a Yangshuo day route.",
+  "source_id": "travel-notes-guilin-route",
   "verified_source_ids": ["amap-driving-guilin-yangshuo"]
 }
 ```
 
-Use Xiaohongshu notes for inspiration and practical cautions. Verify factual claims such as distance, weather, hotels, and opening hours through Amap, 12306, Trip.com, or another authoritative source.
+Use inspiration notes for route ideas and practical cautions. Verify factual claims such as distance, weather, hotels, and opening hours through Amap, 12306, Trip.com, or another authoritative source.
 
 ## Weather
 

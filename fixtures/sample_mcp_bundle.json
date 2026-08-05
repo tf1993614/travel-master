@@ -194,10 +194,10 @@
   ],
   "inspiration_notes": [
     {
-      "id": "xhs-gl-001",
+      "id": "inspiration-gl-001",
       "theme": "Scenic route inspiration",
-      "summary": "Xiaohongshu notes cluster Two Rivers and Four Lakes with a Yangshuo day route; factual route distances are verified with Amap sources.",
-      "source_id": "src-xhs-guilin-route-notes",
+      "summary": "Travel notes cluster Two Rivers and Four Lakes with a Yangshuo day route; factual route distances are verified with Amap sources.",
+      "source_id": "src-travel-notes-guilin-route",
       "verified_source_ids": ["src-amap-driving-gl-yangshuo"]
     }
   ],
@@ -266,8 +266,8 @@
       "details": "Light rain possible, 22-29 C"
     },
     {
-      "id": "src-xhs-guilin-route-notes",
-      "provider": "Xiaohongshu MCP",
+      "id": "src-travel-notes-guilin-route",
+      "provider": "Travel notes snapshot",
       "label": "Guilin route inspiration notes",
       "retrieved_at": "2026-08-04T12:35:00+08:00",
       "details": "Scenic cluster notes used for inspiration; factual route data verified by Amap"

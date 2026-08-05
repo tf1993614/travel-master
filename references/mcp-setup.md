@@ -90,56 +90,6 @@ If `uvx` is unavailable, install `uv` or use the upstream `pipx` fallback:
 
 Use this server for high-speed-rail train lookup, station pairs, prices, times, seats, and transfer options. If the exact tool namespace differs, use tool discovery for `12306`, `train`, `rail`, or `ticket`.
 
-## Xiaohongshu MCP
-
-Primary source: `xpzouying/xiaohongshu-mcp` at <https://github.com/xpzouying/xiaohongshu-mcp>.
-
-Travel Master treats this upstream MCP server as a skill dependency and bundles the Linux amd64 `v2.4.3` release binaries. On first run, initialize the workspace config:
-
-```bash
-python scripts/bootstrap.py --json
-```
-
-This writes or merges `.mcp.json` and configures the MCP client entry below. It does not run a browser, ask for new secrets, or perform the interactive Xiaohongshu login.
-
-The common local HTTP endpoint is:
-
-```text
-http://localhost:18060/mcp
-```
-
-For client configuration, use an HTTP or Streamable HTTP MCP server entry:
-
-```json
-{
-  "mcpServers": {
-    "xiaohongshu-mcp": {
-      "url": "http://localhost:18060/mcp"
-    }
-  }
-}
-```
-
-Bundled runtime commands:
-
-```bash
-python scripts/xiaohongshu_mcp.py status --json
-python scripts/xiaohongshu_mcp.py login
-python scripts/xiaohongshu_mcp.py start --background
-```
-
-The login command starts the bundled upstream login program in visible-browser mode. Enter Xiaohongshu credentials only in that browser window. Travel Master does not read, accept, or store plaintext Xiaohongshu passwords. Cookies default to `~/.travel-master/xiaohongshu/cookies.json`; override with `TRAVEL_MASTER_XHS_COOKIE_PATH`.
-
-Upstream alternative runtime options:
-
-- Release binaries from <https://github.com/xpzouying/xiaohongshu-mcp/releases>: `xiaohongshu-login-*` for first login, then `xiaohongshu-mcp-*` for the local MCP service.
-- Docker image: `xpzouying/xiaohongshu-mcp`, which exposes port `18060`.
-- Source build: clone the upstream repository and run the Go service as documented there.
-
-The upstream service requires one interactive login before use. Once the service is running, `scripts/check_mcp_servers.py --json` should show `xiaohongshu-mcp` as configured and reachable.
-
-Use Xiaohongshu for itinerary inspiration, scenic clusters, recent notes, food recommendations, and risk discovery. Do not treat social content as authoritative for distances, weather, prices, or opening hours.
-
 ## Auto-Configuration Policy
 
 When the runtime permits writing to MCP config files and the required keys or services are available, configure missing MCP servers directly. When the runtime requires approval, credentials, network install, Docker, or browser login, ask before proceeding.

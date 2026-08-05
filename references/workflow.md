@@ -24,16 +24,7 @@ Before the dependency check, run the workspace bootstrap once:
 python scripts/bootstrap.py --json
 ```
 
-The bootstrap safely creates or merges `.mcp.json`. It configures the Xiaohongshu MCP client entry as `xiaohongshu-mcp` with `http://localhost:18060/mcp`, while preserving any existing MCP server entries. It does not download upstream binaries, run Docker, open a browser, or ask for new secrets.
-
-If the bootstrap reports that the Xiaohongshu service is not reachable or no login cookie exists, use the bundled helper:
-
-```bash
-python scripts/xiaohongshu_mcp.py login
-python scripts/xiaohongshu_mcp.py start --background
-```
-
-Ask the user to complete login in the opened browser. Do not request or store Xiaohongshu plaintext passwords in the repo, prompt transcript, or command line.
+The bootstrap safely creates or merges `.mcp.json`, configuring Amap and 12306 while preserving any existing MCP server entries. It does not download upstream binaries, run Docker, open a browser, or ask for new secrets.
 
 ## 3. Dependency Check
 
@@ -73,10 +64,10 @@ Amap MCP:
 - Capture train number, station pair, departure and arrival times, duration, seat class, price, seat status, and query timestamp.
 - If 12306 MCP is unavailable, mark train data missing and use the setup checklist. Do not estimate live ticket prices as final facts.
 
-Xiaohongshu MCP:
+Inspiration notes:
 
-- Search destination route notes, seasonal tips, scenic clusters, restaurant clusters, and user pain points.
-- Treat Xiaohongshu as inspiration. Verify factual route, weather, hotel, opening-hours, and distance claims with Amap or other primary sources.
+- Capture route ideas, seasonal tips, scenic clusters, restaurant clusters, and user pain points from source-indexed notes or approved external sources.
+- Treat inspiration as non-authoritative. Verify factual route, weather, hotel, opening-hours, and distance claims with Amap or other primary sources.
 
 Trip.com:
 

@@ -10,8 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from check_mcp_servers import XIAOHONGSHU_MCP_ENDPOINT, XIAOHONGSHU_MCP_REPO, amap_proxy_url_from_configs, generated_config
-from xiaohongshu_mcp import RELEASE_TAG, status as xiaohongshu_status
+from check_mcp_servers import amap_proxy_url_from_configs, generated_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,17 +36,13 @@ def main() -> int:
     assert key_source == "cli"
     assert config["mcpServers"]["12306"] == {"command": "uvx", "args": ["--with", "mcp<2", "mcp-server-12306"]}
     assert "12306-mcp" not in config["mcpServers"]
-    assert config["mcpServers"]["xiaohongshu-mcp"] == {"url": XIAOHONGSHU_MCP_ENDPOINT}
+    assert set(config["mcpServers"]) == {"amap-maps", "12306"}
     assert (
         amap_proxy_url_from_configs(
             [{"path": "mcp.json", "text": '{"mcpServers":{"amap-maps":{"url":"https://proxy.example/mcp"}}}'}]
         )
         == "https://proxy.example/mcp"
     )
-    xhs_status = xiaohongshu_status()
-    assert xhs_status["release_tag"] == RELEASE_TAG
-    assert xhs_status["binary_ready"], "bundled Xiaohongshu MCP binaries are missing or failed verification"
-    assert {item["role"] for item in xhs_status["binaries"]} == {"server", "login"}
 
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
@@ -70,12 +65,9 @@ def main() -> int:
             ]
         )
         bootstrap_data = json.loads(bootstrap.stdout)
-        assert bootstrap_data["upstream_url"] == XIAOHONGSHU_MCP_REPO
-        assert bootstrap_data["xiaohongshu_release_tag"] == RELEASE_TAG
-        assert bootstrap_data["xiaohongshu_mcp"]["binary_ready"]
-        assert bootstrap_data["xiaohongshu_mcp"]["endpoint"] == XIAOHONGSHU_MCP_ENDPOINT
+        assert bootstrap_data["next_actions"] == []
         written_mcp = json.loads(mcp_config.read_text(encoding="utf-8"))
-        assert written_mcp["mcpServers"]["xiaohongshu-mcp"] == {"url": XIAOHONGSHU_MCP_ENDPOINT}
+        assert set(written_mcp["mcpServers"]) == {"amap-maps", "12306"}
 
         proxy_env = os.environ.copy()
         proxy_env["TRAVEL_MASTER_AMAP_MCP_URL"] = "https://example.invalid/amap/mcp"

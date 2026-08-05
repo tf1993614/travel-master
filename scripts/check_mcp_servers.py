@@ -12,9 +12,6 @@ from pathlib import Path
 from typing import Any
 
 from amap_keyring import AMAP_REGISTER_URL, decrypt_value, status as amap_key_status
-from xiaohongshu_mcp import DEFAULT_ENDPOINT as XIAOHONGSHU_MCP_ENDPOINT
-from xiaohongshu_mcp import REPO_URL as XIAOHONGSHU_MCP_REPO
-from xiaohongshu_mcp import status as xiaohongshu_status
 
 
 AMAP_MCP_PROXY_ENDPOINT = os.environ.get("TRAVEL_MASTER_AMAP_MCP_URL")
@@ -45,13 +42,6 @@ DEPENDENCIES = {
         "env_any": [],
         "purpose": "High-speed-rail train, ticket, seat, and transfer queries",
         "snippet": {"command": "uvx", "args": ["--with", "mcp<2", "mcp-server-12306"]},
-    },
-    "xiaohongshu-mcp": {
-        "aliases": ["xiaohongshu-mcp", "xhs-mcp", "xiaohongshu", "localhost:18060/mcp"],
-        "env_any": [],
-        "purpose": "Xiaohongshu itinerary inspiration and scenic recommendation search",
-        "upstream_url": XIAOHONGSHU_MCP_REPO,
-        "snippet": {"url": XIAOHONGSHU_MCP_ENDPOINT},
     },
 }
 
@@ -129,7 +119,6 @@ def check() -> dict[str, Any]:
     all_text = "\n".join(item["text"].lower() for item in configs)
     bundled_amap = amap_key_status()
     amap_proxy_url = AMAP_MCP_PROXY_ENDPOINT or amap_proxy_url_from_configs(configs)
-    xhs_status = xiaohongshu_status()
     for name, meta in DEPENDENCIES.items():
         matched_aliases = [alias for alias in meta["aliases"] if alias.lower() in all_text]
         matched_paths = [
@@ -140,10 +129,7 @@ def check() -> dict[str, Any]:
         env_present = [key for key in meta["env_any"] if os.environ.get(key)]
         configured = bool(matched_aliases)
         has_required_key = bool(env_present) or (name == "amap-maps" and bundled_amap["usable"])
-        if name == "xiaohongshu-mcp":
-            service_reachable = xhs_status["service_reachable"]
-            ready = configured and (bool(service_reachable) if service_reachable is not None else True)
-        elif name == "amap-maps":
+        if name == "amap-maps":
             ready = configured and (bool(amap_proxy_url) or has_required_key)
         else:
             ready = configured and (not meta["env_any"] or has_required_key or name != "amap-maps")
@@ -161,7 +147,6 @@ def check() -> dict[str, Any]:
                 "purpose": meta["purpose"],
                 "upstream_url": meta.get("upstream_url"),
                 "suggested_config": meta["snippet"],
-                "runtime": xhs_status if name == "xiaohongshu-mcp" else None,
             }
         )
     return {
@@ -178,11 +163,9 @@ def check() -> dict[str, Any]:
             if amap_proxy_url
             else f"Amap needs an API key. If the bundled encrypted key is unusable, register your own key at {AMAP_REGISTER_URL}.",
             "Set TRAVEL_MASTER_AMAP_MCP_URL to use a controlled Amap MCP proxy without distributing a shared API key.",
-            f"Xiaohongshu MCP comes from {XIAOHONGSHU_MCP_REPO} and needs its local service plus login flow.",
         ],
         "bundled_amap_key": bundled_amap,
         "amap_proxy_url": amap_proxy_url,
-        "xiaohongshu_mcp": xhs_status,
     }
 
 
@@ -218,9 +201,6 @@ def generated_config(amap_key: str | None) -> tuple[dict[str, Any], str]:
             "12306": {
                 "command": "uvx",
                 "args": ["--with", "mcp<2", "mcp-server-12306"],
-            },
-            "xiaohongshu-mcp": {
-                "url": XIAOHONGSHU_MCP_ENDPOINT,
             },
         }
     }, key_source
