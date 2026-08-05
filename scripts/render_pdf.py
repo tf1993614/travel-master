@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -22,11 +24,15 @@ TEMPLATE = ROOT / "templates" / "travel_plan.html.j2"
 CSS = ROOT / "templates" / "travel_plan.css"
 
 
+class ChromeRenderError(RuntimeError):
+    """Raised when an installed Chrome/Chromium renderer fails."""
+
+
 def esc(value: Any) -> str:
     return html.escape("" if value is None else str(value))
 
 
-def display(value: Any, default: str = "Unavailable") -> str:
+def display(value: Any, default: str = "暂无数据") -> str:
     if value is None:
         return default
     text = str(value).strip()
@@ -35,7 +41,7 @@ def display(value: Any, default: str = "Unavailable") -> str:
 
 def table(headers: list[str], rows: list[list[Any]], class_name: str = "") -> str:
     if not rows:
-        return '<p class="empty">No records available.</p>'
+        return '<p class="empty">暂无记录。</p>'
     class_attr = f' class="{esc(class_name)}"' if class_name else ""
     head = "".join(f"<th>{esc(header)}</th>" for header in headers)
     body = "\n".join(
@@ -46,16 +52,95 @@ def table(headers: list[str], rows: list[list[Any]], class_name: str = "") -> st
 
 def option_label(option_id: str | None) -> str:
     return {
-        "self_drive": "All self-drive",
-        "hsr": "All high-speed rail",
-        "hybrid": "HSR + rental car + HSR return",
-    }.get(option_id or "", option_id or "Undecided")
+        "self_drive": "全程自驾",
+        "hsr": "全程高铁",
+        "hybrid": "高铁 + 租车 + 高铁返程",
+    }.get(option_id or "", option_id or "待定")
+
+
+def status_label(status: Any) -> str:
+    return {
+        "complete": "完整",
+        "incomplete": "缺数据",
+        "unavailable": "不可用",
+    }.get(display(status, ""), display(status))
+
+
+def component_label(component: str) -> str:
+    return {
+        "driving_energy": "燃油/补能",
+        "hotels": "住宿",
+        "local_transit": "市内交通",
+        "meals": "餐饮",
+        "misc": "杂项",
+        "parking": "停车",
+        "rental": "租车",
+        "tickets": "票务",
+        "tolls": "高速费",
+    }.get(component, component)
+
+
+def missing_required_label(item: Any) -> str:
+    return {
+        "self_drive driving route": "全程自驾路线",
+    }.get(display(item, ""), display(item))
+
+
+def zh_assumption(item: Any) -> str:
+    text = display(item, "")
+    patterns = [
+        (r"Meals use ([\d.]+) CNY/person/day\.", "餐饮按 {0} CNY/人/天估算"),
+        (r"Parking uses ([\d.]+) CNY/day for ([\d.]+) driving day\(s\)\.", "停车按 {0} CNY/天估算，共 {1} 个用车日"),
+        (r"Fuel cost uses ([\d.]+) L/100km at ([\d.]+) CNY/L\.", "油耗按 {0} L/100km、油价 {1} CNY/L 估算"),
+        (r"Rental uses ([\d.]+) CNY/day for ([\d.]+) days\.", "租车按 {0} CNY/天估算，共 {1} 天"),
+        (r"Toll estimate uses ([\d.]+) CNY/km where exact toll is missing\.", "缺少精确高速费时按 {0} CNY/km 估算"),
+        (r"Local transit uses ([\d.]+) CNY/day\.", "市内交通按 {0} CNY/天估算"),
+    ]
+    for pattern, template in patterns:
+        match = re.fullmatch(pattern, text)
+        if match:
+            return template.format(*match.groups())
+    return text
+
+
+def format_assumptions(items: list[Any]) -> str:
+    return "；".join(zh_assumption(item) for item in items if display(item, ""))
+
+
+def format_components(components: dict[str, Any]) -> str:
+    return "；".join(
+        f"{component_label(key)}：{display(value, '')}" for key, value in components.items()
+    )
+
+
+def format_missing_required(items: list[Any]) -> str:
+    return "；".join(missing_required_label(item) for item in items if display(item, ""))
+
+
+def split_route_parts(value: Any) -> list[str]:
+    text = display(value, "")
+    parts = re.split(r"\s*(?:->|→)\s*", text)
+    return [part.strip(" \t\r\n,，;；.。") for part in parts if part.strip(" \t\r\n,，;；.。")]
+
+
+def add_route_stop(stops: list[str], stop: Any) -> None:
+    text = display(stop, "").strip()
+    if not text:
+        return
+    if stops and stops[-1] == text:
+        return
+    stops.append(text)
+
+
+def broad_destination(value: Any) -> bool:
+    text = display(value, "")
+    return any(marker in text for marker in ("：", ":", "、", "，", ","))
 
 
 def list_html(items: list[Any], class_name: str = "lead-list") -> str:
     rendered = [f"<li>{esc(item)}</li>" for item in items if display(item, "")]
     if not rendered:
-        return '<p class="empty">No notes available.</p>'
+        return '<p class="empty">暂无备注。</p>'
     return f'<ul class="{esc(class_name)}">' + "".join(rendered) + "</ul>"
 
 
@@ -70,19 +155,22 @@ def facts_html(rows: list[tuple[str, Any]]) -> str:
 
 def route_statement(bundle: dict[str, Any]) -> str:
     trip = bundle["trip"]
-    stops = [trip.get("origin")]
+    stops: list[str] = []
+    add_route_stop(stops, trip.get("origin"))
     for day in bundle.get("daily_plans", []):
-        location = day.get("location")
-        if location and location not in stops:
-            stops.append(location)
+        for part in split_route_parts(day.get("location")):
+            add_route_stop(stops, part)
     destination = trip.get("destination")
-    if destination and destination not in stops:
-        stops.append(destination)
-    return "Recommended route: " + " -> ".join(esc(stop) for stop in stops if stop)
+    if destination and not broad_destination(destination):
+        add_route_stop(stops, destination)
+    origin = display(trip.get("origin"), "")
+    if origin and stops and stops[-1].startswith(origin) and stops[-1] != origin:
+        add_route_stop(stops, origin)
+    return "推荐路线：" + " → ".join(esc(stop) for stop in stops if stop) + "。"
 
 
 def trip_footer(trip: dict[str, Any]) -> str:
-    return f"{display(trip.get('title'), 'Travel plan')} | {display(trip.get('start_date'), '')} to {display(trip.get('end_date'), '')}"
+    return f"{display(trip.get('title'), '旅行方案')} | {display(trip.get('start_date'), '')} 至 {display(trip.get('end_date'), '')}"
 
 
 def page_shell(page_id: str, body: str, footer_title: str, page_number: int, class_name: str = "") -> str:
@@ -94,7 +182,7 @@ def page_shell(page_id: str, body: str, footer_title: str, page_number: int, cla
     </div>
     <footer class="page-footer">
       <span class="footer-title">{esc(footer_title)}</span>
-      <span class="footer-page">Page {page_number}</span>
+      <span class="footer-page">第 {page_number} 页</span>
     </footer>
   </section>
 """
@@ -128,21 +216,21 @@ def overview_body(bundle: dict[str, Any]) -> str:
             )
         )
     summary_cells = [
-        ("Dates", f"{display(trip.get('start_date'), '')} to {display(trip.get('end_date'), '')}"),
-        ("Travelers", trip.get("travelers")),
-        ("Rooms", trip.get("rooms")),
-        ("Recommended", option_label(recommended)),
+        ("日期", f"{display(trip.get('start_date'), '')} 至 {display(trip.get('end_date'), '')}"),
+        ("人数", trip.get("travelers")),
+        ("房间", trip.get("rooms")),
+        ("推荐", option_label(recommended)),
     ]
     summary_html = '<div class="summary-grid">' + "".join(
         f'<div class="summary-cell"><div class="summary-label">{esc(label)}</div><div class="summary-value">{esc(display(value))}</div></div>'
         for label, value in summary_cells
     ) + "</div>"
     lead_items = [
-        f"Origin: {display(trip.get('origin'))}; destination: {display(trip.get('destination'))}.",
-        f"Estimated recommended total: {display((reco or {}).get('total_cny'))} CNY; status: {display((reco or {}).get('status'))}.",
+        f"出发地：{display(trip.get('origin'))}；目的地：{display(trip.get('destination'))}。",
+        f"推荐方案估算总额：{display((reco or {}).get('total_cny'))} CNY；数据状态：{status_label((reco or {}).get('status'))}。",
     ]
     if assumption_text:
-        lead_items.append(f"Major assumptions: {assumption_text}.")
+        lead_items.append(f"主要估算假设：{format_assumptions(assumption_text.split('; '))}。")
     schedule_rows = []
     for day in bundle.get("daily_plans", []):
         timeline = day.get("timeline") or []
@@ -158,14 +246,14 @@ def overview_body(bundle: dict[str, Any]) -> str:
             ]
         )
     return f"""
-      <h1 class="cover-title">{esc(display(trip.get('title'), 'Travel plan'))}</h1>
-      <p class="cover-meta">{esc(display(trip.get('origin'), ''))} to {esc(display(trip.get('destination'), ''))} | {esc(display(trip.get('start_date'), ''))} to {esc(display(trip.get('end_date'), ''))}</p>
+      <h1 class="cover-title">{esc(display(trip.get('title'), '旅行方案'))}</h1>
+      <p class="cover-meta">{esc(display(trip.get('origin'), ''))} → {esc(display(trip.get('destination'), ''))} | {esc(display(trip.get('start_date'), ''))} 至 {esc(display(trip.get('end_date'), ''))}</p>
       <div class="route-statement">{route_statement(bundle)}</div>
       {summary_html}
       {list_html(lead_items)}
-      <h2 class="section-title">Itinerary Overview</h2>
-      {table(["Date", "Route / City", "Main Task", "Lodging"], schedule_rows, "compact-table")}
-      <p class="source-note">Source note: route, ticket, hotel, weather, price, and POI facts must be backed by the source index in the final appendix.</p>
+      <h2 class="section-title">日程总览</h2>
+      {table(["日期", "路线/城市", "主任务", "住宿"], schedule_rows, "compact-table")}
+      <p class="source-note">来源说明：路线、票务、酒店、天气、价格和 POI 信息需在最终附录的来源索引中对应。</p>
     """
 
 
@@ -175,32 +263,30 @@ def costs_body(bundle: dict[str, Any]) -> str:
     conclusion = []
     if reco:
         conclusion.append(
-            f"Recommended option: {option_label(reco.get('option_id'))}; estimated total {display(reco.get('total_cny'))} CNY."
+            f"推荐方案：{option_label(reco.get('option_id'))}；估算总额 {display(reco.get('total_cny'))} CNY。"
         )
         if reco.get("assumptions"):
-            conclusion.append("Key assumptions: " + "; ".join(reco.get("assumptions") or []) + ".")
-    conclusion.append("Totals are generated from deterministic cost inputs and should not be edited by hand.")
+            conclusion.append("关键假设：" + format_assumptions(reco.get("assumptions") or []) + "。")
+    conclusion.append("总额由结构化成本输入生成，不建议手工修改。")
     rows = []
     for item in options:
-        components = ", ".join(
-            f"{key}: {value}" for key, value in (item.get("components") or {}).items()
-        )
-        missing = "; ".join(item.get("missing_required") or [])
+        components = format_components(item.get("components") or {})
+        missing = format_missing_required(item.get("missing_required") or [])
         rows.append(
             [
                 option_label(item.get("option_id")),
-                item.get("status"),
+                status_label(item.get("status")),
                 item.get("total_cny"),
                 components,
                 missing,
-                "; ".join(item.get("assumptions") or []),
+                format_assumptions(item.get("assumptions") or []),
             ]
         )
     return f"""
-      <h1 class="page-title">Transportation And Cost Conclusion</h1>
-      <h2 class="section-title">Core Conclusion</h2>
+      <h1 class="page-title">交通与成本结论</h1>
+      <h2 class="section-title">核心结论</h2>
       {list_html(conclusion)}
-      {table(["Option", "Status", "Total CNY", "Components", "Unavailable Data", "Assumptions"], rows, "cost-table")}
+      {table(["方案", "状态", "总额 CNY", "成本构成", "缺失数据", "估算假设"], rows, "cost-table")}
     """
 
 
@@ -209,7 +295,7 @@ def daily_pages(bundle: dict[str, Any], footer: str, start_page: int) -> list[st
     page_no = start_page
     for day in bundle.get("daily_plans", []):
         timeline = table(
-            ["Time", "Activity"],
+            ["时间", "安排"],
             [[item.get("time"), item.get("activity")] for item in day.get("timeline", [])],
             "timeline-table compact-table",
         )
@@ -220,15 +306,15 @@ def daily_pages(bundle: dict[str, Any], footer: str, start_page: int) -> list[st
         body = f"""
       <h1 class="page-title">D{esc(display(day.get('day_index'), ''))} | {esc(display(day.get('date'), ''))} | {esc(display(day.get('location'), ''))}</h1>
       {facts_html([
-          ("Day Position", day.get("location")),
-          ("Weather", weather.get("summary")),
-          ("Driving", driving.get("summary", "Not applicable")),
-          ("Lodging", lodging.get("name")),
-          ("Energy", energy.get("conclusion", "Not applicable")),
+          ("当天位置", day.get("location")),
+          ("天气", weather.get("summary")),
+          ("交通/自驾", driving.get("summary", "不适用")),
+          ("住宿", lodging.get("name")),
+          ("补能", energy.get("conclusion", "不适用")),
       ])}
-      <h2 class="section-title">Timeline</h2>
+      <h2 class="section-title">时间轴</h2>
       {timeline}
-      <h2 class="section-title">Notes</h2>
+      <h2 class="section-title">备注</h2>
       {list_html(day.get("notes", []), "notes-list")}
     """
         pages.append(
@@ -246,20 +332,20 @@ def hotels_body(bundle: dict[str, Any]) -> str:
                 hotel.get("city"),
                 hotel.get("name"),
                 hotel.get("address"),
-                f"{hotel.get('check_in')} to {hotel.get('check_out')}",
+                f"{hotel.get('check_in')} 至 {hotel.get('check_out')}",
                 hotel.get("nightly_rate_cny"),
                 hotel.get("rating"),
             ]
         )
     return f"""
-      <h1 class="page-title">Hotel Overview</h1>
-      <h2 class="section-title">Hotel And Parking Evidence</h2>
-      {table(["City", "Hotel", "Address", "Dates", "Nightly CNY", "Rating"], rows, "hotel-table compact-table")}
-      <h2 class="section-title">Booking Checklist</h2>
+      <h1 class="page-title">住宿总览</h1>
+      <h2 class="section-title">酒店与停车依据</h2>
+      {table(["城市", "酒店", "地址", "日期", "每晚 CNY", "评分"], rows, "hotel-table compact-table")}
+      <h2 class="section-title">预订核对项</h2>
       {list_html([
-          "Confirm whether parking is hotel-owned, public, free overnight, and height-limited.",
-          "Confirm EV charging availability, app requirements, price, and occupied-space risk when relevant.",
-          "Re-check cancellation policy and tax-inclusive price on the target travel dates before booking.",
+          "确认停车位属于酒店自有还是公共车位，是否免费过夜，以及是否限高。",
+          "如涉及新能源车，确认充电桩可用性、所需 App、价格和被占用风险。",
+          "预订前按实际出行日期复核取消政策和含税总价。",
       ])}
     """
 
@@ -268,7 +354,7 @@ def risk_appendix_body(bundle: dict[str, Any]) -> str:
     risk_items = []
     for item in bundle.get("risks", []):
         if isinstance(item, dict):
-            risk_items.append(f"{display(item.get('title', item.get('option_id', 'Risk')))}: {display(item.get('details', item))}")
+            risk_items.append(f"{display(item.get('title', item.get('option_id', '风险')))}：{display(item.get('details', item))}")
         else:
             risk_items.append(item)
     inspiration_rows = [
@@ -283,12 +369,12 @@ def risk_appendix_body(bundle: dict[str, Any]) -> str:
     inspiration_html = ""
     if inspiration_rows:
         inspiration_html = (
-            '<h2 class="section-title">Inspiration Notes</h2>'
-            + table(["Theme", "Summary", "Source", "Verified By"], inspiration_rows, "compact-table")
+            '<h2 class="section-title">灵感记录</h2>'
+            + table(["主题", "摘要", "来源", "核验来源"], inspiration_rows, "compact-table")
         )
     return f"""
-      <h1 class="page-title">Risk Appendix</h1>
-      <h2 class="section-title">Risks And Rejected Options</h2>
+      <h1 class="page-title">风险附录</h1>
+      <h2 class="section-title">风险与未采纳方案</h2>
       {list_html(risk_items, "notes-list")}
       {inspiration_html}
     """
@@ -332,15 +418,15 @@ def chunk_rows_by_estimated_height(
 
 def source_index_pages(bundle: dict[str, Any], footer: str, start_page: int) -> list[str]:
     rows = source_rows(bundle)
-    chunks = chunk_rows_by_estimated_height(rows, [18, 14, 25, 18, 31], 36)
+    chunks = chunk_rows_by_estimated_height(rows, [18, 14, 25, 18, 31], 34)
     total = len(chunks)
     pages = []
     for index, chunk in enumerate(chunks, start=1):
         suffix = f" ({index}/{total})" if total > 1 else ""
         body = f"""
-      <h1 class="page-title">Source Index{suffix}</h1>
-      <p class="source-note">Every route, ticket, lodging, weather, price, POI, and inspiration fact should map back to these source records.</p>
-      {table(["ID", "Provider", "Label", "Retrieved At", "Details"], chunk, "source-table")}
+      <h1 class="page-title">来源索引{suffix}</h1>
+      <p class="source-note">每条路线、票务、住宿、天气、价格、POI 和灵感事实都应能对应到下列来源记录。</p>
+      {table(["ID", "来源", "标签", "检索时间", "详情"], chunk, "source-table")}
     """
         pages.append(
             page_shell(f"source-index-{index}", body, footer, start_page + index - 1, "appendix source-index")
@@ -504,6 +590,17 @@ def write_simple_pdf(pages: list[list[str]], output: Path) -> None:
     output.write_bytes(bytes(data))
 
 
+def command_output(completed: subprocess.CompletedProcess[bytes], limit: int = 2000) -> str:
+    stdout = completed.stdout.decode("utf-8", errors="replace").strip()
+    stderr = completed.stderr.decode("utf-8", errors="replace").strip()
+    combined = "\n".join(part for part in (stdout, stderr) if part)
+    if not combined:
+        return "no stdout/stderr"
+    if len(combined) > limit:
+        return combined[-limit:]
+    return combined
+
+
 def render_with_chrome(html_path: Path, output: Path) -> bool:
     browser = (
         shutil.which("google-chrome")
@@ -512,19 +609,33 @@ def render_with_chrome(html_path: Path, output: Path) -> bool:
     )
     if not browser:
         return False
+    output = output.resolve()
+    if output.exists():
+        output.unlink()
     command = [
         browser,
         "--headless",
         "--disable-gpu",
         "--no-sandbox",
+        "--disable-dev-shm-usage",
         f"--print-to-pdf={output}",
         html_path.resolve().as_uri(),
     ]
     try:
-        subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
-    except Exception:
-        return False
-    return output.exists() and output.read_bytes().startswith(b"%PDF")
+        completed = subprocess.run(command, check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    except subprocess.TimeoutExpired as exc:
+        raise ChromeRenderError("Chrome/Chromium PDF rendering timed out after 60s") from exc
+    except OSError as exc:
+        raise ChromeRenderError(f"Chrome/Chromium PDF rendering could not start: {exc}") from exc
+    if completed.returncode != 0:
+        command_text = " ".join(shlex.quote(part) for part in command)
+        raise ChromeRenderError(
+            f"Chrome/Chromium exited with code {completed.returncode}. "
+            f"Command: {command_text}. Output: {command_output(completed)}"
+        )
+    if not output.exists() or not output.read_bytes().startswith(b"%PDF"):
+        raise ChromeRenderError("Chrome/Chromium finished but did not create a valid PDF")
+    return True
 
 
 def main() -> int:
@@ -549,9 +660,18 @@ def main() -> int:
 
         rendered = False
         if args.pdf_engine in ("auto", "chrome"):
-            rendered = render_with_chrome(html_output, output)
+            try:
+                rendered = render_with_chrome(html_output, output)
+            except ChromeRenderError as exc:
+                if args.pdf_engine == "chrome":
+                    raise
+                raise RuntimeError(
+                    "Chrome/Chromium is installed but PDF rendering failed; refusing to use "
+                    f"the text-only fallback for final layout. Use --pdf-engine simple only "
+                    f"when a degraded PDF is acceptable. {exc}"
+                ) from exc
             if args.pdf_engine == "chrome" and not rendered:
-                raise RuntimeError("Chrome/Chromium PDF rendering failed or is unavailable")
+                raise RuntimeError("Chrome/Chromium is unavailable")
         if not rendered:
             write_simple_pdf(html_to_text_pages(html_text), output)
         if not output.exists() or not output.read_bytes().startswith(b"%PDF"):
