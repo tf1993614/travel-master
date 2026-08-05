@@ -9,6 +9,8 @@ dist/
 build/
 *.pdf
 *.html
+!fixtures/tripcom/
+!fixtures/tripcom/*.html
 cookies.json
 *.log
 *.pid
