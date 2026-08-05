@@ -26,12 +26,22 @@ def esc(value: Any) -> str:
     return html.escape("" if value is None else str(value))
 
 
-def table(headers: list[str], rows: list[list[Any]]) -> str:
+def display(value: Any, default: str = "Unavailable") -> str:
+    if value is None:
+        return default
+    text = str(value).strip()
+    return text if text else default
+
+
+def table(headers: list[str], rows: list[list[Any]], class_name: str = "") -> str:
+    if not rows:
+        return '<p class="empty">No records available.</p>'
+    class_attr = f' class="{esc(class_name)}"' if class_name else ""
     head = "".join(f"<th>{esc(header)}</th>" for header in headers)
     body = "\n".join(
-        "<tr>" + "".join(f"<td>{esc(cell)}</td>" for cell in row) + "</tr>" for row in rows
+        "<tr>" + "".join(f"<td>{esc(display(cell, ''))}</td>" for cell in row) + "</tr>" for row in rows
     )
-    return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+    return f"<table{class_attr}><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
 
 def option_label(option_id: str | None) -> str:
@@ -42,17 +52,71 @@ def option_label(option_id: str | None) -> str:
     }.get(option_id or "", option_id or "Undecided")
 
 
-def overview_html(bundle: dict[str, Any]) -> str:
+def list_html(items: list[Any], class_name: str = "lead-list") -> str:
+    rendered = [f"<li>{esc(item)}</li>" for item in items if display(item, "")]
+    if not rendered:
+        return '<p class="empty">No notes available.</p>'
+    return f'<ul class="{esc(class_name)}">' + "".join(rendered) + "</ul>"
+
+
+def facts_html(rows: list[tuple[str, Any]]) -> str:
+    rendered = []
+    for label, value in rows:
+        rendered.append(
+            f'<div class="fact-row"><div class="fact-label">{esc(label)}</div><div class="fact-value">{esc(display(value))}</div></div>'
+        )
+    return '<div class="facts">' + "".join(rendered) + "</div>"
+
+
+def route_statement(bundle: dict[str, Any]) -> str:
     trip = bundle["trip"]
+    stops = [trip.get("origin")]
+    for day in bundle.get("daily_plans", []):
+        location = day.get("location")
+        if location and location not in stops:
+            stops.append(location)
+    destination = trip.get("destination")
+    if destination and destination not in stops:
+        stops.append(destination)
+    return "Recommended route: " + " -> ".join(esc(stop) for stop in stops if stop)
+
+
+def trip_footer(trip: dict[str, Any]) -> str:
+    return f"{display(trip.get('title'), 'Travel plan')} | {display(trip.get('start_date'), '')} to {display(trip.get('end_date'), '')}"
+
+
+def page_shell(page_id: str, body: str, footer_title: str, page_number: int, class_name: str = "") -> str:
+    classes = "page page-shell" + (f" {class_name}" if class_name else "")
+    return f"""
+  <section class="{classes}" id="{esc(page_id)}">
+    <div class="page-body">
+      {body}
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">{esc(footer_title)}</span>
+      <span class="footer-page">Page {page_number}</span>
+    </footer>
+  </section>
+"""
+
+
+def recommended_option(bundle: dict[str, Any]) -> dict[str, Any] | None:
     comparison = bundle.get("cost_comparison", {})
     recommended = comparison.get("recommended_option_id")
-    recommended_option = next(
+    return next(
         (item for item in comparison.get("options", []) if item.get("option_id") == recommended),
         None,
     )
+
+
+def overview_body(bundle: dict[str, Any]) -> str:
+    trip = bundle["trip"]
+    comparison = bundle.get("cost_comparison", {})
+    recommended = comparison.get("recommended_option_id")
+    reco = recommended_option(bundle)
     assumption_text = ""
-    if recommended_option:
-        assumption_text = "; ".join(recommended_option.get("assumptions") or [])
+    if reco:
+        assumption_text = "; ".join(reco.get("assumptions") or [])
     if not assumption_text:
         assumption_text = "; ".join(
             sorted(
@@ -63,23 +127,59 @@ def overview_html(bundle: dict[str, Any]) -> str:
                 }
             )
         )
-    rows = [
-        ["Origin", trip.get("origin")],
-        ["Destination", trip.get("destination")],
-        ["Dates", f"{trip.get('start_date')} to {trip.get('end_date')}"],
-        ["Trip length", f"{trip.get('days', len(bundle.get('daily_plans', [])))} day(s)"],
-        ["Travelers", trip.get("travelers")],
-        ["Rooms", trip.get("rooms")],
-        ["Recommended option", option_label(recommended)],
-        ["Estimated total", (recommended_option or {}).get("total_cny")],
-        ["Cost status", (recommended_option or {}).get("status")],
-        ["Major assumptions", assumption_text],
+    summary_cells = [
+        ("Dates", f"{display(trip.get('start_date'), '')} to {display(trip.get('end_date'), '')}"),
+        ("Travelers", trip.get("travelers")),
+        ("Rooms", trip.get("rooms")),
+        ("Recommended", option_label(recommended)),
     ]
-    return table(["Field", "Value"], rows)
+    summary_html = '<div class="summary-grid">' + "".join(
+        f'<div class="summary-cell"><div class="summary-label">{esc(label)}</div><div class="summary-value">{esc(display(value))}</div></div>'
+        for label, value in summary_cells
+    ) + "</div>"
+    lead_items = [
+        f"Origin: {display(trip.get('origin'))}; destination: {display(trip.get('destination'))}.",
+        f"Estimated recommended total: {display((reco or {}).get('total_cny'))} CNY; status: {display((reco or {}).get('status'))}.",
+    ]
+    if assumption_text:
+        lead_items.append(f"Major assumptions: {assumption_text}.")
+    schedule_rows = []
+    for day in bundle.get("daily_plans", []):
+        timeline = day.get("timeline") or []
+        lodging = day.get("lodging") or {}
+        driving = day.get("driving") or {}
+        task = timeline[0].get("activity") if timeline else day.get("location")
+        schedule_rows.append(
+            [
+                f"Day {display(day.get('day_index'), '')} | {display(day.get('date'), '')}",
+                driving.get("summary") or day.get("location"),
+                task,
+                lodging.get("name"),
+            ]
+        )
+    return f"""
+      <h1 class="cover-title">{esc(display(trip.get('title'), 'Travel plan'))}</h1>
+      <p class="cover-meta">{esc(display(trip.get('origin'), ''))} to {esc(display(trip.get('destination'), ''))} | {esc(display(trip.get('start_date'), ''))} to {esc(display(trip.get('end_date'), ''))}</p>
+      <div class="route-statement">{route_statement(bundle)}</div>
+      {summary_html}
+      {list_html(lead_items)}
+      <h2 class="section-title">Itinerary Overview</h2>
+      {table(["Date", "Route / City", "Main Task", "Lodging"], schedule_rows, "compact-table")}
+      <p class="source-note">Source note: route, ticket, hotel, weather, price, and POI facts must be backed by the source index in the final appendix.</p>
+    """
 
 
-def costs_html(bundle: dict[str, Any]) -> str:
+def costs_body(bundle: dict[str, Any]) -> str:
     options = bundle.get("cost_comparison", {}).get("options", [])
+    reco = recommended_option(bundle)
+    conclusion = []
+    if reco:
+        conclusion.append(
+            f"Recommended option: {option_label(reco.get('option_id'))}; estimated total {display(reco.get('total_cny'))} CNY."
+        )
+        if reco.get("assumptions"):
+            conclusion.append("Key assumptions: " + "; ".join(reco.get("assumptions") or []) + ".")
+    conclusion.append("Totals are generated from deterministic cost inputs and should not be edited by hand.")
     rows = []
     for item in options:
         components = ", ".join(
@@ -96,40 +196,49 @@ def costs_html(bundle: dict[str, Any]) -> str:
                 "; ".join(item.get("assumptions") or []),
             ]
         )
-    return table(["Option", "Status", "Total CNY", "Components", "Unavailable Data", "Assumptions"], rows)
+    return f"""
+      <h1 class="page-title">Transportation And Cost Conclusion</h1>
+      <h2 class="section-title">Core Conclusion</h2>
+      {list_html(conclusion)}
+      {table(["Option", "Status", "Total CNY", "Components", "Unavailable Data", "Assumptions"], rows, "cost-table")}
+    """
 
 
-def daily_html(bundle: dict[str, Any]) -> str:
+def daily_pages(bundle: dict[str, Any], footer: str, start_page: int) -> list[str]:
     pages = []
+    page_no = start_page
     for day in bundle.get("daily_plans", []):
         timeline = table(
             ["Time", "Activity"],
             [[item.get("time"), item.get("activity")] for item in day.get("timeline", [])],
+            "timeline-table compact-table",
         )
-        notes = "".join(f"<li>{esc(note)}</li>" for note in day.get("notes", []))
         energy = day.get("energy") or {}
         driving = day.get("driving") or {}
         lodging = day.get("lodging") or {}
         weather = day.get("weather") or {}
+        body = f"""
+      <h1 class="page-title">D{esc(display(day.get('day_index'), ''))} | {esc(display(day.get('date'), ''))} | {esc(display(day.get('location'), ''))}</h1>
+      {facts_html([
+          ("Day Position", day.get("location")),
+          ("Weather", weather.get("summary")),
+          ("Driving", driving.get("summary", "Not applicable")),
+          ("Lodging", lodging.get("name")),
+          ("Energy", energy.get("conclusion", "Not applicable")),
+      ])}
+      <h2 class="section-title">Timeline</h2>
+      {timeline}
+      <h2 class="section-title">Notes</h2>
+      {list_html(day.get("notes", []), "notes-list")}
+    """
         pages.append(
-            f"""
-  <section class="page daily">
-    <h2>Day {esc(day.get('day_index'))}: {esc(day.get('date'))} - {esc(day.get('location'))}</h2>
-    <p><strong>Weather:</strong> {esc(weather.get('summary'))}</p>
-    <p><strong>Driving:</strong> {esc(driving.get('summary', 'Not applicable'))}</p>
-    <p><strong>Lodging:</strong> {esc(lodging.get('name'))}</p>
-    <p><strong>Energy:</strong> {esc(energy.get('conclusion', 'Not applicable'))}</p>
-    <h3>Timeline</h3>
-    {timeline}
-    <h3>Notes</h3>
-    <ul>{notes}</ul>
-  </section>
-"""
+            page_shell(f"day-{display(day.get('day_index'), '')}", body, footer, page_no, "daily")
         )
-    return "\n".join(pages)
+        page_no += 1
+    return pages
 
 
-def hotels_html(bundle: dict[str, Any]) -> str:
+def hotels_body(bundle: dict[str, Any]) -> str:
     rows = []
     for hotel in bundle.get("hotels", []):
         rows.append(
@@ -142,27 +251,120 @@ def hotels_html(bundle: dict[str, Any]) -> str:
                 hotel.get("rating"),
             ]
         )
-    return table(["City", "Hotel", "Address", "Dates", "Nightly CNY", "Rating"], rows)
+    return f"""
+      <h1 class="page-title">Hotel Overview</h1>
+      <h2 class="section-title">Hotel And Parking Evidence</h2>
+      {table(["City", "Hotel", "Address", "Dates", "Nightly CNY", "Rating"], rows, "hotel-table compact-table")}
+      <h2 class="section-title">Booking Checklist</h2>
+      {list_html([
+          "Confirm whether parking is hotel-owned, public, free overnight, and height-limited.",
+          "Confirm EV charging availability, app requirements, price, and occupied-space risk when relevant.",
+          "Re-check cancellation policy and tax-inclusive price on the target travel dates before booking.",
+      ])}
+    """
 
 
-def risks_html(bundle: dict[str, Any]) -> str:
-    risks = "".join(
-        f"<li><strong>{esc(item.get('title', item.get('option_id', 'Risk')))}:</strong> {esc(item.get('details', item))}</li>"
-        if isinstance(item, dict)
-        else f"<li>{esc(item)}</li>"
-        for item in bundle.get("risks", [])
-    )
-    return f"<h3>Risks And Rejected Options</h3><ul>{risks}</ul>"
+def risk_appendix_body(bundle: dict[str, Any]) -> str:
+    risk_items = []
+    for item in bundle.get("risks", []):
+        if isinstance(item, dict):
+            risk_items.append(f"{display(item.get('title', item.get('option_id', 'Risk')))}: {display(item.get('details', item))}")
+        else:
+            risk_items.append(item)
+    inspiration_rows = [
+        [
+            item.get("theme"),
+            item.get("summary"),
+            item.get("source_id"),
+            ", ".join(item.get("verified_source_ids") or []),
+        ]
+        for item in bundle.get("inspiration_notes", [])
+    ]
+    inspiration_html = ""
+    if inspiration_rows:
+        inspiration_html = (
+            '<h2 class="section-title">Inspiration Notes</h2>'
+            + table(["Theme", "Summary", "Source", "Verified By"], inspiration_rows, "compact-table")
+        )
+    return f"""
+      <h1 class="page-title">Risk Appendix</h1>
+      <h2 class="section-title">Risks And Rejected Options</h2>
+      {list_html(risk_items, "notes-list")}
+      {inspiration_html}
+    """
 
 
-def sources_html(bundle: dict[str, Any]) -> str:
-    rows = [
+def source_rows(bundle: dict[str, Any]) -> list[list[Any]]:
+    return [
         [src.get("id"), src.get("provider"), src.get("label"), src.get("retrieved_at"), src.get("details")]
         for src in bundle.get("sources", [])
     ]
-    return "<h3>Source Index</h3>" + table(
-        ["ID", "Provider", "Label", "Retrieved At", "Details"], rows
-    )
+
+
+def estimated_table_row_lines(row: list[Any], column_widths: list[int]) -> int:
+    counts = []
+    for value, width in zip(row, column_widths):
+        text = display(value, "")
+        counts.append(max(1, (len(text) + width - 1) // width))
+    return max(counts or [1])
+
+
+def chunk_rows_by_estimated_height(
+    rows: list[list[Any]],
+    column_widths: list[int],
+    max_lines: int,
+) -> list[list[list[Any]]]:
+    chunks: list[list[list[Any]]] = []
+    current: list[list[Any]] = []
+    current_lines = 0
+    for row in rows:
+        row_lines = estimated_table_row_lines(row, column_widths) + 1
+        if current and current_lines + row_lines > max_lines:
+            chunks.append(current)
+            current = []
+            current_lines = 0
+        current.append(row)
+        current_lines += row_lines
+    if current:
+        chunks.append(current)
+    return chunks or [[]]
+
+
+def source_index_pages(bundle: dict[str, Any], footer: str, start_page: int) -> list[str]:
+    rows = source_rows(bundle)
+    chunks = chunk_rows_by_estimated_height(rows, [18, 14, 25, 18, 31], 36)
+    total = len(chunks)
+    pages = []
+    for index, chunk in enumerate(chunks, start=1):
+        suffix = f" ({index}/{total})" if total > 1 else ""
+        body = f"""
+      <h1 class="page-title">Source Index{suffix}</h1>
+      <p class="source-note">Every route, ticket, lodging, weather, price, POI, and inspiration fact should map back to these source records.</p>
+      {table(["ID", "Provider", "Label", "Retrieved At", "Details"], chunk, "source-table")}
+    """
+        pages.append(
+            page_shell(f"source-index-{index}", body, footer, start_page + index - 1, "appendix source-index")
+        )
+    return pages
+
+
+def render_pages(bundle: dict[str, Any]) -> str:
+    trip = bundle["trip"]
+    footer = trip_footer(trip)
+    pages = [
+        page_shell("overview", overview_body(bundle), footer, 1, "overview"),
+        page_shell("costs", costs_body(bundle), footer, 2, "costs"),
+    ]
+    next_page = 3
+    daily = daily_pages(bundle, footer, next_page)
+    pages.extend(daily)
+    next_page += len(daily)
+    pages.append(page_shell("hotels", hotels_body(bundle), footer, next_page, "hotels"))
+    next_page += 1
+    pages.append(page_shell("risk-appendix", risk_appendix_body(bundle), footer, next_page, "appendix"))
+    next_page += 1
+    pages.extend(source_index_pages(bundle, footer, next_page))
+    return "\n".join(pages)
 
 
 def render_html(bundle: dict[str, Any]) -> str:
@@ -171,18 +373,8 @@ def render_html(bundle: dict[str, Any]) -> str:
     trip = bundle["trip"]
     replacements = {
         "{{ trip.title }}": esc(trip.get("title")),
-        "{{ trip.origin }}": esc(trip.get("origin")),
-        "{{ trip.destination }}": esc(trip.get("destination")),
-        "{{ trip.start_date }}": esc(trip.get("start_date")),
-        "{{ trip.end_date }}": esc(trip.get("end_date")),
-        "{{ trip.travelers }}": esc(trip.get("travelers")),
         "{{ css }}": css,
-        "{{ overview }}": overview_html(bundle),
-        "{{ costs }}": costs_html(bundle),
-        "{{ daily_pages }}": daily_html(bundle),
-        "{{ hotels }}": hotels_html(bundle),
-        "{{ risks }}": risks_html(bundle),
-        "{{ sources }}": sources_html(bundle),
+        "{{ pages }}": render_pages(bundle),
     }
     for token, value in replacements.items():
         template = template.replace(token, value)
