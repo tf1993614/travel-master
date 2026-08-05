@@ -1,6 +1,6 @@
 ---
 name: travel-master
-description: Create complete source-indexed PDF travel plans when a user provides a destination, travel date range, traveler count, or asks for itinerary planning, route planning, self-drive planning, high-speed-rail comparison, hotel planning, Trip.com price capture, refueling or charging stops, or a reusable travel PDF report. Uses Amap MCP, 12306 MCP from drfccv/mcp-server-12306, deterministic cost scripts, and the bundled PDF template.
+description: Create complete source-indexed PDF travel plans when a user provides a destination, travel date range, traveler count, or asks for itinerary planning, route planning, self-drive planning, high-speed-rail comparison, hotel planning, Trip.com price capture, refueling or charging stops, or a reusable travel PDF report. Uses Amap MCP, wttr.in weather, 12306 MCP from drfccv/mcp-server-12306, deterministic cost scripts, and the bundled PDF template.
 ---
 
 # Travel Master
@@ -17,9 +17,10 @@ Produce a complete PDF travel plan from user trip inputs. Do not invent live pri
 4. Run `python scripts/check_mcp_servers.py --json` and follow [references/mcp-setup.md](references/mcp-setup.md) if Amap or 12306 appears in `missing`, `unready`, or `action_required`. If dependencies are not active, ask the user whether to configure Codex MCP dependencies before planning. Tell them configuration needs permission to write `~/.codex/config.toml`, an Amap API key or `TRAVEL_MASTER_AMAP_MCP_URL` proxy, local `npx`, and local `uvx` for 12306. If they approve, run `python scripts/configure_mcp.py --json`; after it reports `restart_required`, tell the user to restart the current Codex agent/session before retrying live MCP queries.
 5. For non-Codex MCP clients, a generic workspace MCP JSON config remains available through `python scripts/check_mcp_servers.py --write-config .mcp.json`. This configures 12306 as `uvx --with mcp<2 mcp-server-12306`, uses `TRAVEL_MASTER_AMAP_MCP_URL` when set, otherwise loads the Amap key in priority order: `--amap-key`, environment variables, then the local encrypted key cache at `assets/amap_key.enc.json`. Ask before writing user-level config paths or storing new API keys.
 6. Gather data:
-   - Amap MCP: geocoding, route distance and duration, weather, hotels or lodging POIs, gas stations, charging stations.
+   - Amap MCP: geocoding, route distance and duration, baseline weather, hotels or lodging POIs, gas stations, charging stations.
+   - wttr.in: use `scripts/wttr_weather.py` when Amap weather is incomplete or unavailable; this is only a weather source.
    - 12306 MCP (`drfccv/mcp-server-12306`): high-speed-rail train options, prices, seats, and transfer facts.
-   - Inspiration notes: route ideas, scenic clusters, food stops, and practical warnings from source-indexed notes or approved external sources. Verify route/weather/hotel facts with Amap or deterministic sources before using them as facts.
+   - Inspiration notes: route ideas, scenic clusters, food stops, and practical warnings from source-indexed notes or approved external sources. Verify route/hotel facts with Amap, weather facts with Amap or wttr.in, and deterministic facts with scripts before using them as final facts.
    - Trip.com: use `scripts/tripcom_scraper.py` only as described in [references/tripcom-scraper-plan-grill.md](references/tripcom-scraper-plan-grill.md).
 7. Use scripts for deterministic work:
    - `scripts/normalize_trip_request.py`

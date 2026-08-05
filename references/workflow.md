@@ -62,7 +62,7 @@ Amap MCP:
 
 - Convert origin, destination, hotels, and scenic spots to coordinates.
 - Query driving routes for all self-drive segments and hybrid rental driving segments.
-- Query weather for each day location.
+- Query weather for each day location. If Amap weather is incomplete or unavailable, use `python scripts/wttr_weather.py <location> --date YYYY-MM-DD` as the weather source.
 - Search hotels or lodging POIs near overnight locations.
 - Search gas stations or charging stations around planned route stop anchors.
 
@@ -75,7 +75,7 @@ Amap MCP:
 Inspiration notes:
 
 - Capture route ideas, seasonal tips, scenic clusters, restaurant clusters, and user pain points from source-indexed notes or approved external sources.
-- Treat inspiration as non-authoritative. Verify factual route, weather, hotel, opening-hours, and distance claims with Amap or other primary sources.
+- Treat inspiration as non-authoritative. Verify factual route, hotel, opening-hours, and distance claims with Amap or other primary sources; verify weather claims with Amap or wttr.in.
 
 Trip.com:
 

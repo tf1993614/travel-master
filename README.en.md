@@ -36,10 +36,10 @@ Travel Master is a reusable Codex skill repository for producing complete travel
 ## Features
 
 - **Fixed PDF output**: overview, transport/cost conclusion, daily pages, hotel overview, final risk appendix, and source index.
-- **Daily itinerary pages**: location, Amap weather, driving route when applicable, lodging, energy conclusion, timeline, and notes.
+- **Daily itinerary pages**: location, Amap or wttr.in weather, driving route when applicable, lodging, energy conclusion, timeline, and notes.
 - **Three transport options**: all self-drive, all high-speed rail, and HSR + rental car + HSR return.
-- **MCP-backed data**: Amap for routes/weather/hotel POIs/energy POIs and 12306 for train tickets, prices, and seats.
-- **Deterministic scripts**: request normalization, Trip.com snapshot parsing, cost comparison, energy planning, validation, and PDF rendering.
+- **MCP-backed data**: Amap for routes/baseline weather/hotel POIs/energy POIs and 12306 for train tickets, prices, and seats.
+- **Deterministic scripts**: request normalization, wttr.in weather enrichment, Trip.com snapshot parsing, cost comparison, energy planning, validation, and PDF rendering.
 - **Trip.com safety model**: local snapshots by default; live capture requires an explicit plan and grill checklist.
 
 ## Quick Start

@@ -1,0 +1,127 @@
+{
+  "current_condition": [
+    {
+      "FeelsLikeC": "29",
+      "humidity": "82",
+      "precipMM": "0.0",
+      "temp_C": "26",
+      "uvIndex": "5",
+      "visibility": "10",
+      "weatherDesc": [
+        {
+          "value": "Partly cloudy"
+        }
+      ],
+      "winddir16Point": "NE",
+      "windspeedKmph": "8"
+    }
+  ],
+  "nearest_area": [
+    {
+      "areaName": [
+        {
+          "value": "Guilin"
+        }
+      ],
+      "country": [
+        {
+          "value": "China"
+        }
+      ],
+      "region": [
+        {
+          "value": "Guangxi"
+        }
+      ]
+    }
+  ],
+  "request": [
+    {
+      "query": "Guilin, China",
+      "type": "City"
+    }
+  ],
+  "weather": [
+    {
+      "avgtempC": "26",
+      "date": "2026-10-01",
+      "hourly": [
+        {
+          "chanceofrain": "10",
+          "humidity": "88",
+          "precipMM": "0.0",
+          "tempC": "24",
+          "time": "0",
+          "uvIndex": "0",
+          "visibility": "10",
+          "weatherDesc": [
+            {
+              "value": "Partly cloudy"
+            }
+          ],
+          "winddir16Point": "NE",
+          "windspeedKmph": "5"
+        },
+        {
+          "chanceofrain": "30",
+          "humidity": "72",
+          "precipMM": "0.4",
+          "tempC": "29",
+          "time": "1200",
+          "uvIndex": "6",
+          "visibility": "9",
+          "weatherDesc": [
+            {
+              "value": "Patchy rain nearby"
+            }
+          ],
+          "winddir16Point": "E",
+          "windspeedKmph": "12"
+        },
+        {
+          "chanceofrain": "55",
+          "humidity": "80",
+          "precipMM": "1.2",
+          "tempC": "26",
+          "time": "1800",
+          "uvIndex": "1",
+          "visibility": "8",
+          "weatherDesc": [
+            {
+              "value": "Light rain shower"
+            }
+          ],
+          "winddir16Point": "SE",
+          "windspeedKmph": "9"
+        }
+      ],
+      "maxtempC": "30",
+      "mintempC": "23",
+      "uvIndex": "6"
+    },
+    {
+      "avgtempC": "25",
+      "date": "2026-10-02",
+      "hourly": [
+        {
+          "chanceofrain": "40",
+          "humidity": "79",
+          "precipMM": "0.8",
+          "time": "1200",
+          "uvIndex": "4",
+          "visibility": "10",
+          "weatherDesc": [
+            {
+              "value": "Cloudy"
+            }
+          ],
+          "winddir16Point": "E",
+          "windspeedKmph": "10"
+        }
+      ],
+      "maxtempC": "29",
+      "mintempC": "22",
+      "uvIndex": "4"
+    }
+  ]
+}

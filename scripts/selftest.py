@@ -226,6 +226,25 @@ args = ["old"]
         tripcom_data = json.loads(tripcom.read_text(encoding="utf-8"))
         assert tripcom_data["hotels"], "Trip.com parser did not extract hotels"
 
+        wttr = run(
+            [
+                PY,
+                "scripts/wttr_weather.py",
+                "Guilin",
+                "--date",
+                "2026-10-01",
+                "--input",
+                "fixtures/wttr/sample_guilin.json",
+                "--retrieved-at",
+                "2026-08-05T10:00:00+08:00",
+            ]
+        )
+        wttr_data = json.loads(wttr.stdout)
+        assert wttr_data["source"]["provider"] == "wttr.in"
+        assert wttr_data["weather"]["source_id"] == wttr_data["source"]["id"]
+        assert "Patchy rain nearby" in wttr_data["weather"]["summary"]
+        assert "rain chance 55%" in wttr_data["weather"]["summary"]
+
         run(
             [
                 PY,
@@ -239,6 +258,12 @@ args = ["old"]
         )
         bundle_data = json.loads(cost_bundle.read_text(encoding="utf-8"))
         assert bundle_data["cost_comparison"]["options"]
+        bundle_data["daily_plans"][0]["weather"] = {
+            "summary": wttr_data["weather"]["summary"],
+            "source_id": wttr_data["source"]["id"],
+        }
+        bundle_data["sources"].append(wttr_data["source"])
+        cost_bundle.write_text(json.dumps(bundle_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
         run([PY, "scripts/refuel_charge_planner.py", "fixtures/sample_mcp_bundle.json", "--pretty"])
         run([PY, "scripts/validate_trip_bundle.py", str(cost_bundle)])

@@ -88,6 +88,8 @@ Use inspiration notes for route ideas and practical cautions. Verify factual cla
 }
 ```
 
+Weather `source_id` may point to an Amap source or to a wttr.in/wttr.is source produced by `scripts/wttr_weather.py`. wttr is valid only for weather; route, hotel/POI, gas-station, and charging-station facts still need their normal authoritative sources.
+
 ## Source Entry
 
 ```json

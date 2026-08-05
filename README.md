@@ -36,10 +36,10 @@ Travel Master 是一个可复用的 Codex skill 仓库，用来把“我要去�
 ## 功能概览
 
 - **固定格式 PDF 输出**：第一页行程总览，第二页交通与成本结论，第三页起每日计划，倒数第二页酒店总览，最后一页风险附录和来源索引。
-- **每日计划**：包含当日位置、Amap 天气、适用时的自驾路线、住宿、补能结论、时间轴和注意事项。
+- **每日计划**：包含当日位置、Amap 或 wttr.in 天气、适用时的自驾路线、住宿、补能结论、时间轴和注意事项。
 - **三类交通成本比较**：全程自驾、全程高铁、高铁到目的地后租车自驾再高铁返程。
-- **MCP 数据来源**：Amap MCP 用于路线、天气、酒店/POI、加油站和充电站；12306 MCP 用于高铁车次、票价和座席信息。
-- **确定性脚本**：价格解析、成本比较、补能规划、Trip.com 快照解析、bundle 校验和 PDF 渲染都在 `scripts/` 中。
+- **MCP 数据来源**：Amap MCP 用于路线、基础天气、酒店/POI、加油站和充电站；12306 MCP 用于高铁车次、票价和座席信息。
+- **确定性脚本**：价格解析、wttr.in 天气补充、成本比较、补能规划、Trip.com 快照解析、bundle 校验和 PDF 渲染都在 `scripts/` 中。
 - **Trip.com 安全策略**：默认只解析本地 HTML/JSON 快照；任何实时抓取都必须先经过计划和 grill checklist。
 
 ## 快速使用
@@ -276,7 +276,8 @@ travel-master/
 │   ├── render_pdf.py
 │   ├── selftest.py
 │   ├── tripcom_scraper.py
-│   └── validate_trip_bundle.py
+│   ├── validate_trip_bundle.py
+│   └── wttr_weather.py
 └── templates/
     ├── travel_plan.css
     └── travel_plan.html.j2

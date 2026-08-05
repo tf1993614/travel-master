@@ -15,6 +15,7 @@ from typing import Any
 REQUIRED_OPTIONS = {"self_drive", "hsr", "hybrid"}
 AMAP_LABEL = "amap"
 RAIL_LABEL = "12306"
+WEATHER_LABELS = ("amap", "wttr")
 
 
 def parse_date(value: str) -> date:
@@ -120,8 +121,8 @@ def validate(bundle: dict[str, Any]) -> list[str]:
             errors.append(f"{prefix}.weather.summary is required")
         if not weather.get("source_id"):
             errors.append(f"{prefix}.weather.source_id is required")
-        elif not provider_matches(source_by_id, weather.get("source_id"), AMAP_LABEL):
-            errors.append(f"{prefix}.weather.source_id must point to an Amap source")
+        elif not provider_matches(source_by_id, weather.get("source_id"), WEATHER_LABELS):
+            errors.append(f"{prefix}.weather.source_id must point to an Amap or wttr source")
         lodging = day.get("lodging") or {}
         if not lodging.get("name"):
             errors.append(f"{prefix}.lodging.name is required")
