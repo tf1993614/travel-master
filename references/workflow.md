@@ -24,7 +24,15 @@ Before the dependency check, run the workspace bootstrap once:
 python scripts/bootstrap.py --json
 ```
 
-The bootstrap safely creates or merges `.mcp.json`, configuring Amap and 12306 while preserving any existing MCP server entries. It does not download upstream binaries, run Docker, open a browser, or ask for new secrets.
+The bootstrap safely creates or merges Codex MCP config at `~/.codex/config.toml`, configuring Amap and 12306 while preserving unrelated Codex config and unrelated MCP server entries. It does not download upstream binaries, run Docker, open a browser, or ask for new secrets.
+
+If the bootstrap result includes `required_info`, ask the user whether to configure the missing MCP dependencies. Tell the user that configuration requires permission to write `~/.codex/config.toml`, an Amap API key or `TRAVEL_MASTER_AMAP_MCP_URL` proxy, local `npx`, and local `uvx`. If the user approves and can provide the missing information, run:
+
+```bash
+python scripts/configure_mcp.py --json
+```
+
+If the script reports `restart_required`, tell the user to restart the current Codex agent/session before retrying MCP tool discovery or live planning.
 
 ## 3. Dependency Check
 
@@ -34,9 +42,9 @@ Run:
 python scripts/check_mcp_servers.py --json
 ```
 
-If a dependency appears in `missing`, `unready`, or `action_required`, read [mcp-setup.md](mcp-setup.md). Configure what can be configured safely in the current environment. If a setup needs API keys, login, Docker, browser login, or writes outside the workspace, ask for approval or credentials rather than fabricating data.
+If a dependency appears in `missing`, `unready`, or `action_required`, read [mcp-setup.md](mcp-setup.md). Configure what can be configured safely in the current environment. If a setup needs API keys, network install, or writes outside the workspace, ask for approval or credentials rather than fabricating data.
 
-To create a generic workspace MCP JSON file, run:
+For non-Codex clients, create a generic workspace MCP JSON file with:
 
 ```bash
 python scripts/check_mcp_servers.py --write-config .mcp.json

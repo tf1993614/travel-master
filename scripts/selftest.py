@@ -8,6 +8,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 from check_mcp_servers import amap_proxy_url_from_configs, generated_config
@@ -46,8 +47,10 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
-        mcp_config = tmpdir / "mcp.json"
         proxy_mcp_config = tmpdir / "proxy_mcp.json"
+        codex_config = tmpdir / "codex_config.toml"
+        proxy_codex_config = tmpdir / "proxy_codex_config.toml"
+        missing_codex_config = tmpdir / "missing_codex_config.toml"
         normalized = tmpdir / "normalized.json"
         tripcom = tmpdir / "tripcom.json"
         cost_bundle = tmpdir / "bundle_with_costs.json"
@@ -57,8 +60,8 @@ def main() -> int:
             [
                 PY,
                 "scripts/bootstrap.py",
-                "--config",
-                str(mcp_config),
+                "--codex-config",
+                str(codex_config),
                 "--amap-key",
                 "TEST_AMAP_KEY",
                 "--json",
@@ -66,8 +69,87 @@ def main() -> int:
         )
         bootstrap_data = json.loads(bootstrap.stdout)
         assert bootstrap_data["next_actions"] == []
-        written_mcp = json.loads(mcp_config.read_text(encoding="utf-8"))
-        assert set(written_mcp["mcpServers"]) == {"amap-maps", "12306"}
+        assert bootstrap_data["restart_required"]
+        assert "TEST_AMAP_KEY" not in bootstrap.stdout
+        written_codex = tomllib.loads(codex_config.read_text(encoding="utf-8"))
+        assert set(written_codex["mcp_servers"]) == {"amap-maps", "12306"}
+        assert written_codex["mcp_servers"]["amap-maps"]["env"]["AMAP_MAPS_API_KEY"] == "TEST_AMAP_KEY"
+
+        codex_config.write_text(
+            """
+model = "gpt-5"
+
+[mcp_servers.other]
+command = "other-tool"
+args = ["serve"]
+
+[mcp_servers.amap-maps]
+command = "old-npx"
+args = ["old"]
+
+[mcp_servers.amap-maps.env]
+AMAP_MAPS_API_KEY = "OLD"
+
+[mcp_servers."12306"]
+command = "old-uvx"
+args = ["old"]
+""".lstrip(),
+            encoding="utf-8",
+        )
+        configure = run(
+            [
+                PY,
+                "scripts/configure_mcp.py",
+                "--codex-config",
+                str(codex_config),
+                "--amap-key",
+                "TEST_AMAP_KEY",
+                "--json",
+            ]
+        )
+        configure_data = json.loads(configure.stdout)
+        assert configure_data["configured"]
+        assert configure_data["changed"]
+        assert configure_data["restart_required"]
+        assert configure_data["servers_written"] == ["amap-maps", "12306"]
+        assert "TEST_AMAP_KEY" not in configure.stdout
+        merged_codex = tomllib.loads(codex_config.read_text(encoding="utf-8"))
+        assert merged_codex["model"] == "gpt-5"
+        assert merged_codex["mcp_servers"]["other"]["command"] == "other-tool"
+        assert merged_codex["mcp_servers"]["amap-maps"]["command"] == "npx"
+        assert merged_codex["mcp_servers"]["amap-maps"]["env"]["AMAP_MAPS_API_KEY"] == "TEST_AMAP_KEY"
+        assert merged_codex["mcp_servers"]["12306"]["args"] == ["--with", "mcp<2", "mcp-server-12306"]
+
+        configure_again = run(
+            [
+                PY,
+                "scripts/configure_mcp.py",
+                "--codex-config",
+                str(codex_config),
+                "--amap-key",
+                "TEST_AMAP_KEY",
+                "--json",
+            ]
+        )
+        configure_again_data = json.loads(configure_again.stdout)
+        assert configure_again_data["configured"]
+        assert not configure_again_data["changed"]
+        assert not configure_again_data["restart_required"]
+
+        check_codex = run(
+            [
+                PY,
+                "scripts/check_mcp_servers.py",
+                "--json",
+                "--client",
+                "codex",
+                "--codex-config",
+                str(codex_config),
+            ]
+        )
+        check_codex_data = json.loads(check_codex.stdout)
+        assert check_codex_data["client"] == "codex"
+        assert check_codex_data["action_required"] == []
 
         proxy_env = os.environ.copy()
         proxy_env["TRAVEL_MASTER_AMAP_MCP_URL"] = "https://example.invalid/amap/mcp"
@@ -85,9 +167,43 @@ def main() -> int:
             ),
             encoding="utf-8",
         )
-        run([PY, "scripts/bootstrap.py", "--config", str(proxy_mcp_config), "--json"], env=proxy_env)
+        run([PY, "scripts/check_mcp_servers.py", "--write-config", str(proxy_mcp_config)], env=proxy_env)
         proxy_config = json.loads(proxy_mcp_config.read_text(encoding="utf-8"))
         assert proxy_config["mcpServers"]["amap-maps"] == {"url": "https://example.invalid/amap/mcp"}
+
+        run(
+            [
+                PY,
+                "scripts/configure_mcp.py",
+                "--codex-config",
+                str(proxy_codex_config),
+                "--json",
+            ],
+            env=proxy_env,
+        )
+        proxy_codex = tomllib.loads(proxy_codex_config.read_text(encoding="utf-8"))
+        assert proxy_codex["mcp_servers"]["amap-maps"] == {"url": "https://example.invalid/amap/mcp"}
+
+        missing_env = os.environ.copy()
+        missing_env.pop("AMAP_MAPS_API_KEY", None)
+        missing_env.pop("AMAP_WEB_KEY", None)
+        missing_env.pop("TRAVEL_MASTER_AMAP_MCP_URL", None)
+        missing = run(
+            [
+                PY,
+                "scripts/configure_mcp.py",
+                "--codex-config",
+                str(missing_codex_config),
+                "--no-bundled-amap-key",
+                "--json",
+            ],
+            env=missing_env,
+        )
+        missing_data = json.loads(missing.stdout)
+        assert not missing_data["configured"]
+        assert missing_data["key_source"] == "missing"
+        assert missing_data["required_info"]
+        assert not missing_codex_config.exists()
 
         run([PY, "scripts/normalize_trip_request.py", "fixtures/sample_request.json", "--output", str(normalized), "--pretty"])
         normalized_data = json.loads(normalized.read_text(encoding="utf-8"))

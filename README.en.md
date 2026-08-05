@@ -60,15 +60,21 @@ python scripts/bootstrap.py --json
 python scripts/check_mcp_servers.py --json
 ```
 
-Generate a generic MCP JSON config:
+Configure Codex MCP:
+
+```bash
+python scripts/configure_mcp.py --json
+```
+
+Generate a generic MCP JSON config for non-Codex clients:
 
 ```bash
 python scripts/check_mcp_servers.py --write-config .mcp.json
 ```
 
-Prefer `scripts/bootstrap.py` for first-run setup. It creates or merges `.mcp.json`, sets 12306 MCP to `uvx --with mcp<2 mcp-server-12306` from <https://github.com/drfccv/mcp-server-12306>, and configures Amap MCP from the local key or proxy settings.
+Prefer `scripts/bootstrap.py` for first-run setup. It creates or merges Codex `~/.codex/config.toml`, sets 12306 MCP to `uvx --with mcp<2 mcp-server-12306` from <https://github.com/drfccv/mcp-server-12306>, and configures Amap MCP from the local key or proxy settings.
 
-If `assets/amap_key.enc.json` can be decrypted on this machine, the helper uses it as the Amap key source. Otherwise it writes a placeholder and tells the user to register a key at <https://lbs.amap.com/>.
+If `assets/amap_key.enc.json` can be decrypted on this machine, the helper uses it as the Amap key source. Otherwise it does not write a placeholder and tells the user to register a key at <https://lbs.amap.com/> or provide `TRAVEL_MASTER_AMAP_MCP_URL`. If the result includes `restart_required`, restart the current Codex agent/session before using MCP.
 
 ## Installation And Integration
 
@@ -127,7 +133,14 @@ Invoke it in a new session:
 Use $travel-master to create a PDF travel plan for ...
 ```
 
-If your Codex version uses `~/.codex/config.toml` for MCP servers, use a structure like:
+If your Codex version uses `~/.codex/config.toml` for MCP servers, run the automatic config helper. Do not commit real keys:
+
+```bash
+python scripts/configure_mcp.py --json
+python scripts/configure_mcp.py --amap-key "$AMAP_MAPS_API_KEY" --json
+```
+
+It writes a structure like this. If it returns `restart_required`, restart the current Codex agent/session:
 
 ```toml
 [mcp_servers.amap-maps]

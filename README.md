@@ -94,15 +94,21 @@ python scripts/bootstrap.py --json
 python scripts/check_mcp_servers.py --json
 ```
 
-生成通用 MCP JSON 配置：
+配置 Codex MCP：
+
+```bash
+python scripts/configure_mcp.py --json
+```
+
+生成非 Codex 客户端可用的通用 MCP JSON 配置：
 
 ```bash
 python scripts/check_mcp_servers.py --write-config .mcp.json
 ```
 
-首次运行推荐使用 `scripts/bootstrap.py`；它会生成或合并 `.mcp.json`，把 12306 MCP 配为 `uvx --with mcp<2 mcp-server-12306`，对应 <https://github.com/drfccv/mcp-server-12306>，并按本地密钥或代理设置配置 Amap MCP。
+首次运行推荐使用 `scripts/bootstrap.py`；它会生成或合并 Codex 的 `~/.codex/config.toml`，把 12306 MCP 配为 `uvx --with mcp<2 mcp-server-12306`，对应 <https://github.com/drfccv/mcp-server-12306>，并按本地密钥或代理设置配置 Amap MCP。
 
-如果本机可解密 `assets/amap_key.enc.json`，上面的命令会优先使用缓存的 Amap key；如果不可用，会写入明显占位符并提示用户去 <https://lbs.amap.com/> 申请自己的 key。
+如果本机可解密 `assets/amap_key.enc.json`，上面的命令会优先使用缓存的 Amap key；如果不可用，不会写入占位符，会提示用户去 <https://lbs.amap.com/> 申请自己的 key 或提供 `TRAVEL_MASTER_AMAP_MCP_URL` 代理。配置写入后如返回 `restart_required`，需要重启当前 Codex agent/session 后再使用 MCP。
 
 ## 安装与接入
 
@@ -161,7 +167,14 @@ cp -R /path/to/travel-master "${CODEX_HOME:-$HOME/.codex}/skills/travel-master"
 使用 $travel-master 为我生成一份带来源索引的 PDF 旅行计划：从出发地到目的地，包含日期、人数、交通成本比较、天气、酒店和每日行程。
 ```
 
-如果你的 Codex 版本使用 `~/.codex/config.toml` 管理 MCP，可按下面的结构配置。不要把真实 key 提交到公开仓库：
+如果你的 Codex 版本使用 `~/.codex/config.toml` 管理 MCP，可运行自动配置脚本。不要把真实 key 提交到公开仓库：
+
+```bash
+python scripts/configure_mcp.py --json
+python scripts/configure_mcp.py --amap-key "$AMAP_MAPS_API_KEY" --json
+```
+
+它会写入下面的结构；如果返回 `restart_required`，重启当前 Codex agent/session 后生效：
 
 ```toml
 [mcp_servers.amap-maps]
@@ -255,6 +268,7 @@ travel-master/
 │   ├── amap_keyring.py
 │   ├── bootstrap.py
 │   ├── check_mcp_servers.py
+│   ├── configure_mcp.py
 │   ├── cost_compare.py
 │   ├── normalize_mcp_results.py
 │   ├── normalize_trip_request.py

@@ -96,14 +96,24 @@ When the runtime permits writing to MCP config files and the required keys or se
 
 Never silently write secrets into a repository. Prefer environment variables or user-level config.
 
-Use the first-run bootstrap to generate or merge a generic MCP JSON config:
+Use the first-run bootstrap to generate or merge Codex MCP config:
 
 ```bash
 python scripts/bootstrap.py --json
-python scripts/bootstrap.py --config .mcp.json --amap-key "$AMAP_MAPS_API_KEY"
+python scripts/configure_mcp.py --json
+python scripts/configure_mcp.py --amap-key "$AMAP_MAPS_API_KEY" --json
 ```
 
-The lower-level helper remains available:
+The Codex helper writes `~/.codex/config.toml` by default. It preserves unrelated Codex settings and unrelated MCP servers, replaces the managed `amap-maps` and `12306` sections, and never prints the actual Amap key in JSON output. If it reports `restart_required`, restart the current Codex agent/session before retrying MCP tool discovery.
+
+The helper needs:
+
+- Permission to write `~/.codex/config.toml`.
+- An Amap API key from https://lbs.amap.com/, or `TRAVEL_MASTER_AMAP_MCP_URL` for a controlled Amap MCP proxy.
+- Local `npx` for Amap MCP.
+- Local `uvx` for 12306 MCP; the first run may need network access to install `mcp-server-12306`.
+
+The lower-level generic JSON helper remains available for non-Codex clients:
 
 ```bash
 python scripts/check_mcp_servers.py --write-config .mcp.json
