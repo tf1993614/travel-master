@@ -104,7 +104,7 @@ python scripts/check_mcp_servers.py --write-config .mcp.json
 
 如果本机可解密 `assets/amap_key.enc.json`，上面的命令会优先使用缓存的 Amap key；如果不可用，会写入明显占位符并提示用户去 <https://lbs.amap.com/> 申请自己的 key。
 
-小红书 MCP 作为内置依赖来自 <https://github.com/xpzouying/xiaohongshu-mcp>。Travel Master 会自动配置 MCP 客户端入口，但上游服务本身仍需要用户按官方方式安装并首次登录：下载 `xiaohongshu-login-*` 完成登录，再启动 `xiaohongshu-mcp-*`；也可以使用 Docker 镜像 `xpzouying/xiaohongshu-mcp`。
+小红书 MCP 作为内置依赖来自 <https://github.com/xpzouying/xiaohongshu-mcp>。本仓库已内置 `v2.4.3` 的 Linux amd64 主程序和登录程序；首次使用运行 `python scripts/xiaohongshu_mcp.py login`，在弹出的浏览器里输入账号密码，再运行 `python scripts/xiaohongshu_mcp.py start --background` 启动本地 MCP 服务。
 
 ## 安装与接入
 
@@ -128,6 +128,7 @@ PYTHONDONTWRITEBYTECODE=1 python scripts/selftest.py
 - `scripts/`
 - `templates/`
 - `fixtures/`
+- `bin/xiaohongshu-mcp/v2.4.3/`（内置 Linux amd64 小红书 MCP 二进制）
 - `assets/amap_key.enc.json`（可选，本机绑定的 Amap 加密缓存）
 
 Python 脚本主要使用标准库；`scripts/amap_keyring.py` 需要 `cryptography` 才能读写加密 Amap key 缓存：
@@ -150,9 +151,12 @@ uvx --version
 
 ```bash
 python scripts/bootstrap.py --json
+python scripts/xiaohongshu_mcp.py status --json
+python scripts/xiaohongshu_mcp.py login
+python scripts/xiaohongshu_mcp.py start --background
 ```
 
-上游 `xpzouying/xiaohongshu-mcp` 支持 release 二进制、Docker 和源码运行。首次使用需要交互式登录，登录 cookie 默认保存在 `~/.xiaohongshu/cookies.json`。
+登录程序会打开上游浏览器登录页。Travel Master 不接收、不保存明文账号密码；用户只在浏览器页面内输入。登录 cookie 默认保存在 `~/.travel-master/xiaohongshu/cookies.json`，可用 `TRAVEL_MASTER_XHS_COOKIE_PATH` 覆盖。
 
 ### Codex
 
@@ -252,6 +256,8 @@ travel-master/
 │   └── openai.yaml
 ├── assets/
 │   └── amap_key.enc.json
+├── bin/
+│   └── xiaohongshu-mcp/v2.4.3/
 ├── fixtures/
 │   ├── sample_mcp_bundle.json
 │   ├── sample_request.json
@@ -280,6 +286,7 @@ travel-master/
 │   ├── render_pdf.py
 │   ├── selftest.py
 │   ├── tripcom_scraper.py
+│   ├── xiaohongshu_mcp.py
 │   └── validate_trip_bundle.py
 └── templates/
     ├── travel_plan.css
@@ -301,7 +308,8 @@ travel-master/
 
 - `assets/amap_key.enc.json` 是本机/当前用户绑定的加密缓存，不是可移植的公共密钥。
 - 换机器、换用户或缺少 `cryptography` 时，加密缓存可能不可用。
-- 小红书登录 cookie 由上游服务保存在用户目录 `~/.xiaohongshu/cookies.json`，不要复制进本仓库或提交到公开仓库。
+- 小红书登录 cookie 保存在用户目录 `~/.travel-master/xiaohongshu/cookies.json`，不要复制进本仓库或提交到公开仓库。
+- 不要把可被新用户默认解密的共享 Amap key 放进公开 repo；如果需要免 key 使用，部署受控 Amap MCP 代理并设置 `TRAVEL_MASTER_AMAP_MCP_URL`。
 - 如果缓存不可用，运行：
 
 ```bash
@@ -309,7 +317,7 @@ python scripts/amap_keyring.py status --json
 python scripts/check_mcp_servers.py --write-config .mcp.json
 ```
 
-然后去 <https://lbs.amap.com/> 注册 Amap key，并通过 `--amap-key` 或 `AMAP_MAPS_API_KEY` 提供。
+然后去 <https://lbs.amap.com/> 注册 Amap key，并通过 `--amap-key` 或 `AMAP_MAPS_API_KEY` 提供；或者配置你控制的 `TRAVEL_MASTER_AMAP_MCP_URL` 代理入口。
 
 ## 许可证
 

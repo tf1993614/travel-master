@@ -9,3 +9,6 @@ dist/
 build/
 *.pdf
 *.html
+cookies.json
+*.log
+*.pid

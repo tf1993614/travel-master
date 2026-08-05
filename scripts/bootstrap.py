@@ -5,39 +5,23 @@ from __future__ import annotations
 
 import argparse
 import json
-import platform
 from pathlib import Path
 from typing import Any
 
-from check_mcp_servers import XIAOHONGSHU_MCP_ENDPOINT, XIAOHONGSHU_MCP_REPO, write_config, xiaohongshu_status
-
-
-def current_platform_assets() -> dict[str, str | None]:
-    system = platform.system().lower()
-    machine = platform.machine().lower()
-    if system == "linux" and machine in {"x86_64", "amd64"}:
-        suffix = "linux-amd64"
-    elif system == "darwin" and machine in {"arm64", "aarch64"}:
-        suffix = "darwin-arm64"
-    elif system == "windows" and machine in {"x86_64", "amd64"}:
-        suffix = "windows-amd64.exe"
-    else:
-        return {"server": None, "login": None}
-    return {"server": f"xiaohongshu-mcp-{suffix}", "login": f"xiaohongshu-login-{suffix}"}
+from check_mcp_servers import write_config
+from xiaohongshu_mcp import DEFAULT_ENDPOINT as XIAOHONGSHU_MCP_ENDPOINT
+from xiaohongshu_mcp import RELEASE_TAG, REPO_URL as XIAOHONGSHU_MCP_REPO
+from xiaohongshu_mcp import status as xiaohongshu_status
 
 
 def build_next_actions(status: dict[str, Any]) -> list[str]:
     actions = []
-    assets = current_platform_assets()
-    if not assets["server"]:
-        actions.append("Install xiaohongshu-mcp through Docker or source because this platform has no upstream release binary.")
-    elif not status["cookie_present"]:
-        actions.append(f"Download and run the upstream login helper once: {assets['login']}.")
+    if not status["binary_ready"]:
+        actions.append("Restore or replace the bundled Xiaohongshu MCP binaries; run python scripts/xiaohongshu_mcp.py status --json for details.")
+    if not status["cookie_present"]:
+        actions.append("Run python scripts/xiaohongshu_mcp.py login and enter credentials only in the browser window.")
     if not status["service_reachable"]:
-        if assets["server"]:
-            actions.append(f"Start the upstream MCP service before planning: {assets['server']}.")
-        else:
-            actions.append("Start the upstream Docker/source MCP service before planning.")
+        actions.append("Run python scripts/xiaohongshu_mcp.py start --background before planning.")
     if actions:
         actions.append(f"The MCP client endpoint is already configured as {XIAOHONGSHU_MCP_ENDPOINT}.")
     return actions
@@ -66,8 +50,9 @@ def main() -> int:
         "config_path": str(config_path),
         "wrote_config": not args.skip_config,
         "amap_key_source": key_source,
+        "amap_source": key_source,
         "xiaohongshu_mcp": xhs,
-        "xiaohongshu_release_assets_for_platform": current_platform_assets(),
+        "xiaohongshu_release_tag": RELEASE_TAG,
         "next_actions": build_next_actions(xhs),
         "upstream_url": XIAOHONGSHU_MCP_REPO,
     }
@@ -79,8 +64,9 @@ def main() -> int:
             print(f"Skipped MCP config write for {config_path}")
         else:
             print(f"Wrote or merged MCP config: {config_path}")
-            print(f"Amap key source: {key_source}")
+            print(f"Amap source: {key_source}")
         print(f"Xiaohongshu MCP endpoint: {xhs['endpoint']}")
+        print(f"Xiaohongshu bundled binaries ready: {xhs['binary_ready']}")
         print(f"Xiaohongshu service reachable: {xhs['service_reachable']}")
         print(f"Xiaohongshu cookie present: {xhs['cookie_present']}")
         for action in result["next_actions"]:

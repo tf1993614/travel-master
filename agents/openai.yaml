@@ -8,6 +8,7 @@ dependencies:
       value: "amap-maps"
       description: "Amap MCP for geocoding, routes, POI search, weather, gas stations, and charging stations"
       transport: "stdio"
+      proxy_env: "TRAVEL_MASTER_AMAP_MCP_URL"
     - type: "mcp"
       value: "12306"
       description: "drfccv/mcp-server-12306 MCP for high-speed-rail ticket and train queries"
@@ -18,7 +19,12 @@ dependencies:
       transport: "streamable_http"
       url: "http://localhost:18060/mcp"
       upstream_url: "https://github.com/xpzouying/xiaohongshu-mcp"
+      bundled_release: "v2.4.3"
+      bundled_platform: "linux-amd64"
+      bundled_path: "bin/xiaohongshu-mcp/v2.4.3/linux-amd64"
       docker_image: "xpzouying/xiaohongshu-mcp"
       first_run: "python scripts/bootstrap.py --json"
+      login_command: "python scripts/xiaohongshu_mcp.py login"
+      start_command: "python scripts/xiaohongshu_mcp.py start --background"
 policy:
   allow_implicit_invocation: true

@@ -1,0 +1,25 @@
+{
+  "schema": "travel-master.xiaohongshu-mcp-binaries.v1",
+  "upstream_url": "https://github.com/xpzouying/xiaohongshu-mcp",
+  "release_tag": "v2.4.3",
+  "platform": "linux-amd64",
+  "published_at": "2026-08-02T17:26:28Z",
+  "files": [
+    {
+      "role": "server",
+      "name": "xiaohongshu-mcp-linux-amd64",
+      "relative_path": "linux-amd64/xiaohongshu-mcp-linux-amd64",
+      "download_url": "https://github.com/xpzouying/xiaohongshu-mcp/releases/download/v2.4.3/xiaohongshu-mcp-linux-amd64",
+      "size": 16330936,
+      "sha256": "fdbeb799f67a98fc88500894b8c2ed0504326cbcf8f6462c17153f785a9bc788"
+    },
+    {
+      "role": "login",
+      "name": "xiaohongshu-login-linux-amd64",
+      "relative_path": "linux-amd64/xiaohongshu-login-linux-amd64",
+      "download_url": "https://github.com/xpzouying/xiaohongshu-mcp/releases/download/v2.4.3/xiaohongshu-login-linux-amd64",
+      "size": 11624632,
+      "sha256": "4c3fadfd5c86f6935276272eb1e54da199188293e69313a357f5a701cebf6490"
+    }
+  ]
+}

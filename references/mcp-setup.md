@@ -35,6 +35,15 @@ Some clients also support an Amap SSE endpoint:
 }
 ```
 
+If you operate a controlled Amap MCP proxy, set it before bootstrapping:
+
+```bash
+export TRAVEL_MASTER_AMAP_MCP_URL="https://your-controlled-amap-mcp.example/mcp"
+python scripts/bootstrap.py --json
+```
+
+With `TRAVEL_MASTER_AMAP_MCP_URL` set, generated config uses the proxy URL and does not write an Amap API key into the MCP JSON file. Do not commit a shared decryptable Amap key for public users; if new users can decrypt it, the key is public.
+
 Use available Amap tools for:
 
 - `maps_geo`: address or POI to longitude and latitude.
@@ -85,13 +94,13 @@ Use this server for high-speed-rail train lookup, station pairs, prices, times, 
 
 Primary source: `xpzouying/xiaohongshu-mcp` at <https://github.com/xpzouying/xiaohongshu-mcp>.
 
-Travel Master treats this upstream MCP server as a skill dependency. On first run, initialize the workspace config:
+Travel Master treats this upstream MCP server as a skill dependency and bundles the Linux amd64 `v2.4.3` release binaries. On first run, initialize the workspace config:
 
 ```bash
 python scripts/bootstrap.py --json
 ```
 
-This writes or merges `.mcp.json` and configures the MCP client entry below. It does not download binaries, run Docker, open a browser, ask for new secrets, or perform the interactive Xiaohongshu login.
+This writes or merges `.mcp.json` and configures the MCP client entry below. It does not run a browser, ask for new secrets, or perform the interactive Xiaohongshu login.
 
 The common local HTTP endpoint is:
 
@@ -99,7 +108,7 @@ The common local HTTP endpoint is:
 http://localhost:18060/mcp
 ```
 
-The service requires its own installation and login flow. It may be run from a release binary, from source, or via Docker. For client configuration, use an HTTP or Streamable HTTP MCP server entry:
+For client configuration, use an HTTP or Streamable HTTP MCP server entry:
 
 ```json
 {
@@ -111,13 +120,23 @@ The service requires its own installation and login flow. It may be run from a r
 }
 ```
 
-Upstream-supported runtime options:
+Bundled runtime commands:
+
+```bash
+python scripts/xiaohongshu_mcp.py status --json
+python scripts/xiaohongshu_mcp.py login
+python scripts/xiaohongshu_mcp.py start --background
+```
+
+The login command starts the bundled upstream login program in visible-browser mode. Enter Xiaohongshu credentials only in that browser window. Travel Master does not read, accept, or store plaintext Xiaohongshu passwords. Cookies default to `~/.travel-master/xiaohongshu/cookies.json`; override with `TRAVEL_MASTER_XHS_COOKIE_PATH`.
+
+Upstream alternative runtime options:
 
 - Release binaries from <https://github.com/xpzouying/xiaohongshu-mcp/releases>: `xiaohongshu-login-*` for first login, then `xiaohongshu-mcp-*` for the local MCP service.
 - Docker image: `xpzouying/xiaohongshu-mcp`, which exposes port `18060`.
 - Source build: clone the upstream repository and run the Go service as documented there.
 
-The upstream service requires one interactive login before use. Binary login stores cookies under `~/.xiaohongshu/cookies.json`. Once the service is running, `scripts/check_mcp_servers.py --json` should show `xiaohongshu-mcp` as configured and reachable.
+The upstream service requires one interactive login before use. Once the service is running, `scripts/check_mcp_servers.py --json` should show `xiaohongshu-mcp` as configured and reachable.
 
 Use Xiaohongshu for itinerary inspiration, scenic clusters, recent notes, food recommendations, and risk discovery. Do not treat social content as authoritative for distances, weather, prices, or opening hours.
 
@@ -145,7 +164,7 @@ The helper preserves existing `mcpServers` entries unless `--overwrite` is passe
 
 ## Bundled Amap Key Cache
 
-This skill may include `assets/amap_key.enc.json`, an encrypted Amap key cache bound to the local machine/user that created it. When generating MCP config, `scripts/check_mcp_servers.py --write-config ...` resolves the Amap key in this order:
+This skill may include `assets/amap_key.enc.json`, an encrypted Amap key cache bound to the local machine/user that created it. This is not a portable public credential and must not be used to distribute a shared key. When generating MCP config without `TRAVEL_MASTER_AMAP_MCP_URL`, `scripts/check_mcp_servers.py --write-config ...` resolves the Amap key in this order:
 
 1. `--amap-key`.
 2. `AMAP_MAPS_API_KEY` or `AMAP_WEB_KEY` environment variable.

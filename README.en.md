@@ -70,7 +70,7 @@ Prefer `scripts/bootstrap.py` for first-run setup. It creates or merges `.mcp.js
 
 If `assets/amap_key.enc.json` can be decrypted on this machine, the helper uses it as the Amap key source. Otherwise it writes a placeholder and tells the user to register a key at <https://lbs.amap.com/>.
 
-The bundled Xiaohongshu MCP dependency comes from <https://github.com/xpzouying/xiaohongshu-mcp>. Travel Master configures the MCP client entry automatically, but the upstream service still needs installation and first login: run the matching `xiaohongshu-login-*` helper once, then start `xiaohongshu-mcp-*`; Docker image `xpzouying/xiaohongshu-mcp` is also supported.
+The bundled Xiaohongshu MCP dependency comes from <https://github.com/xpzouying/xiaohongshu-mcp>. This repository includes the `v2.4.3` Linux amd64 server and login binaries. On first use, run `python scripts/xiaohongshu_mcp.py login`, enter credentials only in the opened browser, then run `python scripts/xiaohongshu_mcp.py start --background`.
 
 ## Installation And Integration
 
@@ -94,6 +94,7 @@ Keep these paths together:
 - `scripts/`
 - `templates/`
 - `fixtures/`
+- `bin/xiaohongshu-mcp/v2.4.3/` (bundled Linux amd64 Xiaohongshu MCP binaries)
 - `assets/amap_key.enc.json` (optional, local-machine encrypted Amap key cache)
 
 Most scripts use only the Python standard library. `scripts/amap_keyring.py` requires `cryptography` to decrypt or refresh the Amap key cache:
@@ -116,9 +117,12 @@ Xiaohongshu MCP is connected through a local HTTP service by default:
 
 ```bash
 python scripts/bootstrap.py --json
+python scripts/xiaohongshu_mcp.py status --json
+python scripts/xiaohongshu_mcp.py login
+python scripts/xiaohongshu_mcp.py start --background
 ```
 
-Upstream `xpzouying/xiaohongshu-mcp` supports release binaries, Docker, and source builds. First use requires interactive login; the upstream login helper stores cookies under `~/.xiaohongshu/cookies.json`.
+The login helper opens the upstream browser login page. Travel Master does not receive or store plaintext credentials. Cookies default to `~/.travel-master/xiaohongshu/cookies.json`; override with `TRAVEL_MASTER_XHS_COOKIE_PATH`.
 
 ### Codex
 
@@ -216,6 +220,7 @@ travel-master/
 ├── README.en.md
 ├── agents/
 ├── assets/
+├── bin/
 ├── fixtures/
 ├── references/
 ├── scripts/
@@ -237,7 +242,8 @@ travel-master/
 
 - `assets/amap_key.enc.json` is a local-machine/user-bound encrypted cache, not a portable public credential.
 - It may fail after moving the repo to another machine or user.
-- Xiaohongshu login cookies are managed by the upstream service under `~/.xiaohongshu/cookies.json`; do not copy them into this repository or commit them.
+- Xiaohongshu login cookies are stored under `~/.travel-master/xiaohongshu/cookies.json`; do not copy them into this repository or commit them.
+- Do not publish a shared Amap key that new users can decrypt by default. For keyless user onboarding, deploy a controlled Amap MCP proxy and set `TRAVEL_MASTER_AMAP_MCP_URL`.
 - If unavailable, run:
 
 ```bash
@@ -245,7 +251,7 @@ python scripts/amap_keyring.py status --json
 python scripts/check_mcp_servers.py --write-config .mcp.json
 ```
 
-Then register an Amap key at <https://lbs.amap.com/> and provide it through `--amap-key` or `AMAP_MAPS_API_KEY`.
+Then register an Amap key at <https://lbs.amap.com/> and provide it through `--amap-key` or `AMAP_MAPS_API_KEY`, or configure your controlled `TRAVEL_MASTER_AMAP_MCP_URL` proxy endpoint.
 
 ## License
 

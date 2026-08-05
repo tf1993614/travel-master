@@ -26,7 +26,14 @@ python scripts/bootstrap.py --json
 
 The bootstrap safely creates or merges `.mcp.json`. It configures the Xiaohongshu MCP client entry as `xiaohongshu-mcp` with `http://localhost:18060/mcp`, while preserving any existing MCP server entries. It does not download upstream binaries, run Docker, open a browser, or ask for new secrets.
 
-If the bootstrap reports that the Xiaohongshu service is not reachable or no login cookie exists, continue with the dependency setup checklist instead of using Xiaohongshu-derived facts.
+If the bootstrap reports that the Xiaohongshu service is not reachable or no login cookie exists, use the bundled helper:
+
+```bash
+python scripts/xiaohongshu_mcp.py login
+python scripts/xiaohongshu_mcp.py start --background
+```
+
+Ask the user to complete login in the opened browser. Do not request or store Xiaohongshu plaintext passwords in the repo, prompt transcript, or command line.
 
 ## 3. Dependency Check
 
@@ -46,7 +53,7 @@ python scripts/check_mcp_servers.py --write-config .mcp.json
 
 The generated workspace config uses `uvx --with mcp<2 mcp-server-12306` for the 12306 server from `drfccv/mcp-server-12306`.
 
-Use `--amap-key` only when the user has provided a key and approves storing it at the chosen path.
+Use `--amap-key` only when the user has provided a key and approves storing it at the chosen path. If `TRAVEL_MASTER_AMAP_MCP_URL` is set, bootstrap configures Amap through that controlled proxy and does not write an Amap key.
 
 ## 4. Data Collection
 
