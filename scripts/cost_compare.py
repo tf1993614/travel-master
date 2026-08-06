@@ -12,6 +12,8 @@ from typing import Any
 
 
 OPTION_IDS = ["self_drive", "hsr", "hybrid"]
+TOLL_EXACT_STATUSES = {"provided", "confirmed_zero"}
+TOLL_ESTIMATE_STATUS = "missing_estimate"
 
 
 def money(value: Any) -> Decimal:
@@ -76,6 +78,45 @@ def route_day_count(bundle: dict[str, Any], routes: list[dict[str, Any]]) -> int
     return count
 
 
+def route_toll_cost(
+    route: dict[str, Any],
+    distance: Decimal,
+    cost_inputs: dict[str, Any],
+) -> tuple[Decimal, list[str], bool]:
+    status = str(route.get("toll_status") or "").strip()
+    assumptions: list[str] = []
+
+    if status in TOLL_EXACT_STATUSES:
+        if route.get("toll_cny") in (None, ""):
+            assumptions.append("Toll cost is missing for at least one driving route.")
+            return Decimal("0"), assumptions, False
+        return money(route.get("toll_cny")), assumptions, True
+
+    if status == TOLL_ESTIMATE_STATUS:
+        if cost_inputs.get("toll_cny_per_km") is not None:
+            assumptions.append(
+                f"Toll estimate uses {cost_inputs.get('toll_cny_per_km')} CNY/km where exact toll is missing."
+            )
+            return distance * money(cost_inputs.get("toll_cny_per_km")), assumptions, True
+        if distance:
+            assumptions.append("Toll cost is missing for at least one driving route.")
+            return Decimal("0"), assumptions, False
+        return Decimal("0"), assumptions, True
+
+    # Backward compatibility for bundles created before toll_status existed.
+    if route.get("toll_cny") not in (None, ""):
+        return money(route.get("toll_cny")), assumptions, True
+    if cost_inputs.get("toll_cny_per_km") is not None:
+        assumptions.append(
+            f"Toll estimate uses {cost_inputs.get('toll_cny_per_km')} CNY/km where exact toll is missing."
+        )
+        return distance * money(cost_inputs.get("toll_cny_per_km")), assumptions, True
+    if distance:
+        assumptions.append("Toll cost is missing for at least one driving route.")
+        return Decimal("0"), assumptions, False
+    return Decimal("0"), assumptions, True
+
+
 def compute_option(bundle: dict[str, Any], option_id: str) -> dict[str, Any]:
     trip = bundle.get("trip", {})
     vehicle = bundle.get("vehicle", {})
@@ -119,16 +160,11 @@ def compute_option(bundle: dict[str, Any], option_id: str) -> dict[str, Any]:
         if distance <= 0:
             missing_required.append(f"{option_id} route {route.get('id', '<unknown>')} distance")
         driving_distance += distance
-        if route.get("toll_cny") not in (None, ""):
-            components["tolls"] += money(route.get("toll_cny"))
-        elif cost_inputs.get("toll_cny_per_km") is not None:
-            components["tolls"] += distance * money(cost_inputs.get("toll_cny_per_km"))
-            assumptions.append(
-                f"Toll estimate uses {cost_inputs.get('toll_cny_per_km')} CNY/km where exact toll is missing."
-            )
-        elif distance:
+        toll_cost, toll_assumptions, toll_complete = route_toll_cost(route, distance, cost_inputs)
+        components["tolls"] += toll_cost
+        assumptions.extend(toll_assumptions)
+        if not toll_complete:
             missing_required.append(f"{option_id} route {route.get('id', '<unknown>')} toll")
-            assumptions.append("Toll cost is missing for at least one driving route.")
 
     if driving_distance:
         energy_cost, energy_assumptions, energy_complete = vehicle_energy_cost(driving_distance, vehicle)

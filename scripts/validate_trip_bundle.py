@@ -15,7 +15,12 @@ from typing import Any
 REQUIRED_OPTIONS = {"self_drive", "hsr", "hybrid"}
 AMAP_LABEL = "amap"
 RAIL_LABEL = "12306"
-WEATHER_LABELS = ("amap", "wttr")
+PRIMARY_WEATHER_LABELS = ("amap", "wttr")
+WEB_WEATHER_LABELS = ("web fallback", "web fetch")
+WEATHER_LABELS = PRIMARY_WEATHER_LABELS + WEB_WEATHER_LABELS
+WEATHER_COVERAGE_STATUSES = {"exact", "fallback_unavailable", "stale_reference"}
+FINAL_WEATHER_COVERAGE_STATUSES = {"exact", "fallback_unavailable"}
+TOLL_STATUSES = {"provided", "confirmed_zero", "missing_estimate"}
 
 
 def parse_date(value: str) -> date:
@@ -51,6 +56,19 @@ def provider_matches(source_by_id: dict[str, dict[str, Any]], source_id: str | N
     return any(label.lower() in provider for label in labels)
 
 
+def source_covers_date(source_by_id: dict[str, dict[str, Any]], source_id: str | None, forecast_date: str | None) -> bool:
+    if not source_id or not forecast_date:
+        return False
+    source = source_by_id.get(str(source_id)) or {}
+    covered = source.get("covered_dates")
+    if isinstance(covered, list) and str(forecast_date) in {str(item) for item in covered}:
+        return True
+    for key in ("forecast_date", "date"):
+        if source.get(key) and str(source.get(key)) == str(forecast_date):
+            return True
+    return False
+
+
 def has_risk(bundle: dict[str, Any], code: str, route_id: str | None = None) -> bool:
     for risk in bundle.get("risks", []):
         if not isinstance(risk, dict):
@@ -60,6 +78,34 @@ def has_risk(bundle: dict[str, Any], code: str, route_id: str | None = None) -> 
         if route_id is None or risk.get("route_id") == route_id:
             return True
     return False
+
+
+def has_weather_fallback_risk(bundle: dict[str, Any], day: dict[str, Any]) -> bool:
+    for risk in bundle.get("risks", []):
+        if not isinstance(risk, dict) or risk.get("code") != "weather_web_fallback":
+            continue
+        risk_date = risk.get("date")
+        if risk_date and str(risk_date) != str(day.get("date")):
+            continue
+        details = str(risk.get("details") or "").lower()
+        if "amap" in details and "wttr" in details:
+            return True
+    return False
+
+
+def has_weather_failure_attempts(bundle: dict[str, Any], day: dict[str, Any]) -> bool:
+    def matches(attempt: dict[str, Any], label: str) -> bool:
+        provider = str(attempt.get("provider") or attempt.get("tool") or attempt.get("source") or "").lower()
+        if label not in provider:
+            return False
+        attempt_date = attempt.get("date") or attempt.get("forecast_date")
+        if attempt_date and str(attempt_date) != str(day.get("date")):
+            return False
+        status = str(attempt.get("status") or "").lower()
+        return status not in {"", "success", "exact", "ok", "complete"}
+
+    attempts = [item for item in bundle.get("weather_attempts", []) if isinstance(item, dict)]
+    return any(matches(item, "amap") for item in attempts) and any(matches(item, "wttr") for item in attempts)
 
 
 def mandatory_energy_stop_count(route: dict[str, Any], vehicle: dict[str, Any]) -> int:
@@ -119,10 +165,31 @@ def validate(bundle: dict[str, Any]) -> list[str]:
         weather = day.get("weather") or {}
         if not weather.get("summary"):
             errors.append(f"{prefix}.weather.summary is required")
+        forecast_date = weather.get("forecast_date")
+        coverage_status = weather.get("coverage_status")
+        if not forecast_date:
+            errors.append(f"{prefix}.weather.forecast_date is required")
+        elif str(forecast_date) != str(day.get("date")):
+            errors.append(f"{prefix}.weather.forecast_date must match {prefix}.date")
+        if not coverage_status:
+            errors.append(f"{prefix}.weather.coverage_status is required")
+        elif coverage_status not in WEATHER_COVERAGE_STATUSES:
+            errors.append(f"{prefix}.weather.coverage_status is invalid")
+        elif coverage_status not in FINAL_WEATHER_COVERAGE_STATUSES:
+            errors.append(f"{prefix}.weather.coverage_status cannot be used as final daily weather")
         if not weather.get("source_id"):
             errors.append(f"{prefix}.weather.source_id is required")
         elif not provider_matches(source_by_id, weather.get("source_id"), WEATHER_LABELS):
-            errors.append(f"{prefix}.weather.source_id must point to an Amap or wttr source")
+            errors.append(f"{prefix}.weather.source_id must point to an Amap, wttr, or web fallback source")
+        elif provider_matches(source_by_id, weather.get("source_id"), PRIMARY_WEATHER_LABELS):
+            if coverage_status and coverage_status != "exact":
+                errors.append(f"{prefix}.weather.coverage_status must be exact for Amap or wttr weather")
+            if forecast_date and not source_covers_date(source_by_id, weather.get("source_id"), str(forecast_date)):
+                errors.append(f"{prefix}.weather.source_id does not cover {forecast_date}")
+        elif provider_matches(source_by_id, weather.get("source_id"), WEB_WEATHER_LABELS) and not has_weather_fallback_risk(bundle, day):
+            errors.append(f"{prefix}.weather.source_id uses web fallback but risks lacks weather_web_fallback with Amap and wttr failure details")
+        elif provider_matches(source_by_id, weather.get("source_id"), WEB_WEATHER_LABELS) and not has_weather_failure_attempts(bundle, day):
+            errors.append(f"{prefix}.weather.source_id uses web fallback but weather_attempts lacks failed Amap and wttr attempts")
         lodging = day.get("lodging") or {}
         if not lodging.get("name"):
             errors.append(f"{prefix}.lodging.name is required")
@@ -136,6 +203,27 @@ def validate(bundle: dict[str, Any]) -> list[str]:
                 for field in ["time", "activity", "source_id"]:
                     if item.get(field) in (None, ""):
                         errors.append(f"{item_prefix}.{field} is required")
+        if "food_recommendations" in day:
+            food_items = day.get("food_recommendations")
+            if not isinstance(food_items, list):
+                errors.append(f"{prefix}.food_recommendations must be a list")
+            else:
+                for food_index, item in enumerate(food_items, start=1):
+                    item_prefix = f"{prefix}.food_recommendations[{food_index}]"
+                    if not isinstance(item, dict):
+                        errors.append(f"{item_prefix} must be an object")
+                        continue
+                    for field in ["name", "category", "area_or_address", "reason", "source_id"]:
+                        if item.get(field) in (None, ""):
+                            errors.append(f"{item_prefix}.{field} is required")
+                    if item.get("source_id") and item.get("source_id") not in source_by_id:
+                        errors.append(f"{item_prefix}.source_id is missing from sources")
+                    amap_source_id = item.get("amap_source_id")
+                    if amap_source_id:
+                        if amap_source_id not in source_by_id:
+                            errors.append(f"{item_prefix}.amap_source_id is missing from sources")
+                        elif not provider_matches(source_by_id, amap_source_id, AMAP_LABEL):
+                            errors.append(f"{item_prefix}.amap_source_id must point to an Amap source")
 
     driving_routes = [
         route for route in bundle.get("routes", []) if route.get("mode") in ("driving", "rental_car")
@@ -215,6 +303,16 @@ def validate(bundle: dict[str, Any]) -> list[str]:
             errors.append(f"{prefix}.source_id is required")
         if route.get("mode") in ("driving", "rental_car") and route.get("source_id") and not provider_matches(source_by_id, route.get("source_id"), AMAP_LABEL):
             errors.append(f"{prefix}.source_id must point to an Amap source")
+        if route.get("mode") in ("driving", "rental_car"):
+            toll_status = route.get("toll_status")
+            if toll_status not in TOLL_STATUSES:
+                errors.append(f"{prefix}.toll_status must be one of: confirmed_zero, missing_estimate, provided")
+            elif toll_status in ("provided", "confirmed_zero") and route.get("toll_cny") in (None, ""):
+                errors.append(f"{prefix}.toll_cny is required when toll_status is {toll_status}")
+            if route.get("toll_cny") in (0, "0", 0.0, "0.0") and toll_status not in ("confirmed_zero", "missing_estimate"):
+                details = str(source_by_id.get(str(route.get("source_id")), {}).get("details") or "").lower()
+                if any(marker in details for marker in ("did not include toll", "missing toll", "未返回", "未包含", "未提供")):
+                    errors.append(f"{prefix}.toll_cny=0 conflicts with missing toll source details; use toll_status missing_estimate or confirmed_zero")
 
     for ticket in bundle.get("tickets", []):
         prefix = f"tickets[{ticket.get('id', '<unknown>')}]"

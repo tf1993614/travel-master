@@ -153,6 +153,23 @@ def facts_html(rows: list[tuple[str, Any]]) -> str:
     return '<div class="facts">' + "".join(rendered) + "</div>"
 
 
+def food_recommendations_html(day: dict[str, Any]) -> str:
+    rows = []
+    for item in day.get("food_recommendations") or []:
+        if not isinstance(item, dict):
+            continue
+        rows.append(
+            [
+                item.get("name"),
+                item.get("category"),
+                item.get("area_or_address"),
+                item.get("reason"),
+                item.get("price_hint_cny"),
+            ]
+        )
+    return table(["名称", "类型", "区域/地址", "推荐理由", "价格提示"], rows, "food-table compact-table")
+
+
 def route_statement(bundle: dict[str, Any]) -> str:
     trip = bundle["trip"]
     stops: list[str] = []
@@ -314,6 +331,8 @@ def daily_pages(bundle: dict[str, Any], footer: str, start_page: int) -> list[st
       ])}
       <h2 class="section-title">时间轴</h2>
       {timeline}
+      <h2 class="section-title">美食推荐</h2>
+      {food_recommendations_html(day)}
       <h2 class="section-title">备注</h2>
       {list_html(day.get("notes", []), "notes-list")}
     """

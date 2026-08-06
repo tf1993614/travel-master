@@ -27,6 +27,7 @@
     "rental_cny_per_day": 260,
     "rental_days": 1,
     "local_transit_cny_per_day": 120,
+    "toll_cny_per_km": 0.5,
     "meal_cny_per_person_day": 180,
     "misc_cny": 100
   },
@@ -39,6 +40,7 @@
       "destination": "Guilin",
       "distance_km": 470,
       "duration_min": 360,
+      "toll_status": "provided",
       "toll_cny": 220,
       "source_id": "src-amap-driving-gz-gl"
     },
@@ -50,7 +52,8 @@
       "destination": "Yangshuo",
       "distance_km": 85,
       "duration_min": 95,
-      "toll_cny": 35,
+      "toll_status": "missing_estimate",
+      "toll_cny": 0,
       "source_id": "src-amap-driving-gl-yangshuo"
     }
   ],
@@ -116,6 +119,8 @@
       "date": "2026-10-01",
       "location": "Guilin",
       "weather": {
+        "forecast_date": "2026-10-01",
+        "coverage_status": "exact",
         "summary": "Cloudy, 23-30 C",
         "source_id": "src-amap-weather-gl-day1"
       },
@@ -131,6 +136,26 @@
         "conclusion": "Optional fuel stop near Wuzhou Service Area; no mandatory stop based on range reserve.",
         "source_ids": ["src-amap-energy-wuzhou"]
       },
+      "food_recommendations": [
+        {
+          "name": "Chongshan Rice Noodles",
+          "category": "Guilin rice noodles",
+          "area_or_address": "Near central Guilin",
+          "reason": "Included in recent Guilin food notes and convenient for the Two Rivers and Four Lakes area.",
+          "price_hint_cny": "15-30",
+          "source_id": "src-food-list-guilin-day1",
+          "amap_source_id": "src-amap-food-guilin-rice-noodles"
+        },
+        {
+          "name": "Riverside Beer Fish Restaurant",
+          "category": "Guangxi home-style dishes",
+          "area_or_address": "Near Two Rivers and Four Lakes",
+          "reason": "Useful dinner option near the planned hotel area after arrival.",
+          "price_hint_cny": "70-120",
+          "source_id": "src-food-list-guilin-day1",
+          "amap_source_id": "src-amap-food-guilin-beer-fish"
+        }
+      ],
       "timeline": [
         {
           "time": "08:00",
@@ -150,6 +175,8 @@
       "date": "2026-10-02",
       "location": "Yangshuo and Guilin",
       "weather": {
+        "forecast_date": "2026-10-02",
+        "coverage_status": "exact",
         "summary": "Light rain possible, 22-29 C",
         "source_id": "src-amap-weather-gl-day2"
       },
@@ -165,6 +192,26 @@
         "conclusion": "No mandatory rental-car energy stop for the 85 km segment.",
         "source_ids": ["src-amap-driving-gl-yangshuo"]
       },
+      "food_recommendations": [
+        {
+          "name": "Yangshuo Beer Fish",
+          "category": "Local fish dish",
+          "area_or_address": "Yangshuo West Street area",
+          "reason": "Commonly recommended local dish and fits the Yangshuo day route.",
+          "price_hint_cny": "90-160",
+          "source_id": "src-food-list-yangshuo-day2",
+          "amap_source_id": "src-amap-food-yangshuo-beer-fish"
+        },
+        {
+          "name": "Oil Tea and Stuffed Snails",
+          "category": "Local snacks",
+          "area_or_address": "Central Yangshuo",
+          "reason": "Adds a lower-cost snack stop before the return leg.",
+          "price_hint_cny": "25-60",
+          "source_id": "src-food-list-yangshuo-day2",
+          "amap_source_id": "src-amap-food-yangshuo-snacks"
+        }
+      ],
       "timeline": [
         {
           "time": "09:00",
@@ -214,7 +261,7 @@
       "provider": "Amap MCP",
       "label": "Driving route: Guilin to Yangshuo",
       "retrieved_at": "2026-08-04T12:05:00+08:00",
-      "details": "85 km, 95 min, toll 35 CNY"
+      "details": "85 km, 95 min; Amap response did not include toll"
     },
     {
       "id": "src-amap-energy-wuzhou",
@@ -256,6 +303,9 @@
       "provider": "Amap MCP",
       "label": "Guilin weather 2026-10-01",
       "retrieved_at": "2026-08-04T12:30:00+08:00",
+      "forecast_date": "2026-10-01",
+      "covered_dates": ["2026-10-01"],
+      "coverage_status": "exact",
       "details": "Cloudy, 23-30 C"
     },
     {
@@ -263,6 +313,9 @@
       "provider": "Amap MCP",
       "label": "Guilin weather 2026-10-02",
       "retrieved_at": "2026-08-04T12:30:00+08:00",
+      "forecast_date": "2026-10-02",
+      "covered_dates": ["2026-10-02"],
+      "coverage_status": "exact",
       "details": "Light rain possible, 22-29 C"
     },
     {
@@ -271,6 +324,48 @@
       "label": "Guilin route inspiration notes",
       "retrieved_at": "2026-08-04T12:35:00+08:00",
       "details": "Scenic cluster notes used for inspiration; factual route data verified by Amap"
+    },
+    {
+      "id": "src-food-list-guilin-day1",
+      "provider": "External food list snapshot",
+      "label": "Guilin food recommendations for day 1",
+      "retrieved_at": "2026-08-04T12:40:00+08:00",
+      "details": "Food recommendation reasons for Guilin arrival day"
+    },
+    {
+      "id": "src-amap-food-guilin-rice-noodles",
+      "provider": "Amap MCP",
+      "label": "Amap food POI: Chongshan Rice Noodles",
+      "retrieved_at": "2026-08-04T12:41:00+08:00",
+      "details": "Restaurant POI in central Guilin"
+    },
+    {
+      "id": "src-amap-food-guilin-beer-fish",
+      "provider": "Amap MCP",
+      "label": "Amap food POI: Riverside Beer Fish Restaurant",
+      "retrieved_at": "2026-08-04T12:42:00+08:00",
+      "details": "Restaurant POI near Two Rivers and Four Lakes"
+    },
+    {
+      "id": "src-food-list-yangshuo-day2",
+      "provider": "External food list snapshot",
+      "label": "Yangshuo food recommendations for day 2",
+      "retrieved_at": "2026-08-04T12:45:00+08:00",
+      "details": "Food recommendation reasons for Yangshuo day route"
+    },
+    {
+      "id": "src-amap-food-yangshuo-beer-fish",
+      "provider": "Amap MCP",
+      "label": "Amap food POI: Yangshuo Beer Fish",
+      "retrieved_at": "2026-08-04T12:46:00+08:00",
+      "details": "Restaurant POI in Yangshuo West Street area"
+    },
+    {
+      "id": "src-amap-food-yangshuo-snacks",
+      "provider": "Amap MCP",
+      "label": "Amap food POI: Oil Tea and Stuffed Snails",
+      "retrieved_at": "2026-08-04T12:47:00+08:00",
+      "details": "Snack POI in central Yangshuo"
     }
   ]
 }

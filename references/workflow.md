@@ -62,9 +62,10 @@ Amap MCP:
 
 - Convert origin, destination, hotels, and scenic spots to coordinates.
 - Query driving routes for all self-drive segments and hybrid rental driving segments.
-- Query weather for each day location. If Amap weather is incomplete or unavailable, use `python scripts/wttr_weather.py <location> --date YYYY-MM-DD` as the weather source.
-- Search hotels or lodging POIs near overnight locations.
+- Query weather for each day location. The final weather object must include `forecast_date` equal to the travel date and `coverage_status`. If Amap does not cover the target date, record a failed `weather_attempts` entry and use `python scripts/wttr_weather.py <location> --date YYYY-MM-DD`. Use ordinary web fetch only when both Amap and the wttr script fail, and add both failed attempts plus a `weather_web_fallback` risk explaining the primary-source failures.
+- Search hotels or lodging POIs near overnight locations. Treat Amap lodging results as POI confirmation only; do not use them as hotel prices unless the response explicitly includes a price field.
 - Search gas stations or charging stations around planned route stop anchors.
+- Search restaurant or food POIs for daily food recommendations when possible.
 
 12306 MCP:
 
@@ -75,7 +76,7 @@ Amap MCP:
 Inspiration notes:
 
 - Capture route ideas, seasonal tips, scenic clusters, restaurant clusters, and user pain points from source-indexed notes or approved external sources.
-- Treat inspiration as non-authoritative. Verify factual route, hotel, opening-hours, and distance claims with Amap or other primary sources; verify weather claims with Amap or wttr.in.
+- Treat inspiration as non-authoritative. Verify factual route, hotel, opening-hours, restaurant location, and distance claims with Amap or other primary sources; verify weather claims with Amap, wttr.in, or documented web fallback.
 
 Trip.com:
 
@@ -104,6 +105,8 @@ Then merge the resulting `cost_comparison` into the trip bundle.
 
 Cost assumptions must be visible in the PDF. Examples: fuel price, charging price, toll rate, parking, rental daily rate, rooms, hotel nightly rate, ticket class, and traveler count.
 
+Use exact route `toll_cny` only when `toll_status` is `provided`. Use `confirmed_zero` only when the segment is confirmed to have no toll. If Amap omits the toll field, set `toll_status` to `missing_estimate`, set `cost_inputs.toll_cny_per_km`, and show the toll estimate as an assumption; if no toll estimate is acceptable, leave the affected driving option incomplete.
+
 ## 7. Daily Plan
 
 Each daily plan must include:
@@ -114,6 +117,7 @@ Each daily plan must include:
 - Driving plan when applicable: segment, kilometers, duration, route ID, fatigue risk, departure buffer.
 - Lodging: hotel or overnight area with source.
 - Refueling or charging conclusion when applicable.
+- Food recommendations: 3-5 local restaurants, food stops, or dishes with source IDs; use Amap POI verification when available.
 - Detailed timeline.
 - Notes and risks.
 

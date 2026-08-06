@@ -48,6 +48,8 @@ The final bundle consumed by `validate_trip_bundle.py` and `render_pdf.py` shoul
 - `risks`: rejected options, stale data, weather, fatigue, ticket, hotel, and scraping risks.
 - `sources`: source index. Every source entry needs `id`, `label`, `provider`, `retrieved_at`, and `details`.
 
+Hotel `source_id` is the price or booking source. Amap lodging data should be stored in `amap_source_id` and treated as POI confirmation, not as a price source unless the Amap response explicitly includes price data.
+
 ## Daily Plan Shape
 
 ```json
@@ -56,6 +58,8 @@ The final bundle consumed by `validate_trip_bundle.py` and `render_pdf.py` shoul
   "date": "2026-10-01",
   "location": "Nanning",
   "weather": {
+    "forecast_date": "2026-10-01",
+    "coverage_status": "exact",
     "summary": "Cloudy, 24-31 C",
     "source_id": "weather-nanning-2026-10-01"
   },
@@ -71,10 +75,39 @@ The final bundle consumed by `validate_trip_bundle.py` and `render_pdf.py` shoul
     "conclusion": "No mandatory fuel stop; optional stop near Wuzhou service area.",
     "source_ids": ["energy-route-gz-nn"]
   },
+  "food_recommendations": [
+    {
+      "name": "Sample Rice Noodles",
+      "category": "Local noodles",
+      "area_or_address": "Near Nanning East Station",
+      "reason": "Included in recent local food lists and near the day route.",
+      "price_hint_cny": "20-35",
+      "source_id": "food-list-nanning-001",
+      "amap_source_id": "amap-food-nanning-001"
+    }
+  ],
   "timeline": [
     {"time": "08:00", "activity": "Depart Guangzhou", "source_id": "route-gz-nn"}
   ],
   "notes": ["Keep a 30 minute buffer before the evening check-in window."]
+}
+```
+
+Final daily pages should include 3-5 food recommendations. External ranked lists, travel notes, or web pages may support the recommendation reason; Amap POI data should verify the restaurant or food stop when available. If Amap verification fails, keep the item in `inspiration_notes` instead of a confirmed daily recommendation.
+
+Weather source priority is Amap, then `scripts/wttr_weather.py`, then ordinary web fetch only if both fail. Daily weather must include `forecast_date` equal to the daily plan date and `coverage_status` of `exact` or `fallback_unavailable`; `stale_reference` is only valid for risk/background notes, not final daily weather. Web fallback weather must have both `weather_attempts` records for failed Amap and wttr attempts and a `weather_web_fallback` risk entry explaining the failure chain.
+
+Top-level `weather_attempts` records failed weather lookups:
+
+```json
+{
+  "provider": "wttr.in",
+  "location": "Nanning",
+  "date": "2026-10-01",
+  "status": "date_not_available",
+  "command": "python scripts/wttr_weather.py Nanning --date 2026-10-01",
+  "exit_code": 1,
+  "error": "date is not available in wttr forecast"
 }
 ```
 

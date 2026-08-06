@@ -227,6 +227,8 @@ def normalize_weather(
         "id": weather_id,
         "city": location,
         "date": selected_date,
+        "forecast_date": selected_date,
+        "coverage_status": "exact",
         "summary": summary,
         "source_id": source_id,
         "details": metrics,
@@ -236,6 +238,9 @@ def normalize_weather(
         "provider": domain,
         "label": f"Weather: {location} {selected_date}",
         "retrieved_at": retrieved,
+        "forecast_date": selected_date,
+        "covered_dates": [selected_date],
+        "coverage_status": "exact",
         "details": f"{summary}; query={url}",
     }
     warnings: list[dict[str, str]] = []

@@ -18,9 +18,12 @@ Produce a complete PDF travel plan from user trip inputs. Do not invent live pri
 5. For non-Codex MCP clients, a generic workspace MCP JSON config remains available through `python scripts/check_mcp_servers.py --write-config .mcp.json`. This configures 12306 as `uvx --with mcp<2 mcp-server-12306`, uses `TRAVEL_MASTER_AMAP_MCP_URL` when set, otherwise loads the Amap key in priority order: `--amap-key`, environment variables, then the local encrypted key cache at `assets/amap_key.enc.json`. Ask before writing user-level config paths or storing new API keys.
 6. Gather data:
    - Amap MCP: geocoding, route distance and duration, baseline weather, hotels or lodging POIs, gas stations, charging stations.
-   - wttr.in: use `scripts/wttr_weather.py` when Amap weather is incomplete or unavailable; this is only a weather source.
+   - Amap lodging search confirms hotel POIs, addresses, and areas; it is not a hotel price source unless a future Amap response explicitly includes a price field.
+   - Driving tolls: use Amap route tolls only with `toll_status: "provided"`; use `confirmed_zero` for confirmed no-toll segments; if Amap omits tolls, use `missing_estimate` plus an explicit `cost_inputs.toll_cny_per_km` assumption or leave the driving option incomplete.
+   - Weather fallback order: use Amap first; use `scripts/wttr_weather.py` when Amap weather is incomplete or unavailable; use ordinary web fetch only if both Amap and the wttr script fail, with failed `weather_attempts` records and a risk note explaining the fallback. Daily weather must include `forecast_date` matching the travel date.
    - 12306 MCP (`drfccv/mcp-server-12306`): high-speed-rail train options, prices, seats, and transfer facts.
-   - Inspiration notes: route ideas, scenic clusters, food stops, and practical warnings from source-indexed notes or approved external sources. Verify route/hotel facts with Amap, weather facts with Amap or wttr.in, and deterministic facts with scripts before using them as final facts.
+   - Food recommendations: collect 3-5 local food options per travel day. External ranked lists or travel notes may support the recommendation reason, but use Amap POI data to verify the restaurant or food stop when possible.
+   - Inspiration notes: route ideas, scenic clusters, food stops, and practical warnings from source-indexed notes or approved external sources. Verify route/hotel facts with Amap, weather facts with Amap, wttr.in, or documented web fallback, and deterministic facts with scripts before using them as final facts.
    - Trip.com: use `scripts/tripcom_scraper.py` only as described in [references/tripcom-scraper-plan-grill.md](references/tripcom-scraper-plan-grill.md).
 7. Use scripts for deterministic work:
    - `scripts/normalize_trip_request.py`
@@ -54,7 +57,7 @@ The final output is one PDF file with fixed page order:
 4. Hotel information overview on the penultimate page.
 5. Risk appendix, rejected-option rationale, and source index on the last page.
 
-Each daily page must include that day location, weather, route or driving section when applicable, lodging, refueling or charging conclusion when applicable, detailed timeline, and notes.
+Each daily page must include that day location, weather, route or driving section when applicable, lodging, refueling or charging conclusion when applicable, detailed timeline, local food recommendations, and notes.
 
 ## Quality Gates
 

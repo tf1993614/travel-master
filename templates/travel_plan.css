@@ -247,6 +247,21 @@ tbody tr:nth-child(even) td {
   width: 24mm;
 }
 
+.food-table th:nth-child(1),
+.food-table td:nth-child(1) {
+  width: 27mm;
+}
+
+.food-table th:nth-child(2),
+.food-table td:nth-child(2) {
+  width: 22mm;
+}
+
+.food-table th:nth-child(5),
+.food-table td:nth-child(5) {
+  width: 20mm;
+}
+
 .muted,
 .source-note {
   color: var(--muted);

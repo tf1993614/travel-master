@@ -258,15 +258,137 @@ args = ["old"]
         )
         bundle_data = json.loads(cost_bundle.read_text(encoding="utf-8"))
         assert bundle_data["cost_comparison"]["options"]
+        assert bundle_data["daily_plans"][0]["food_recommendations"]
+        hybrid_cost = next(
+            item for item in bundle_data["cost_comparison"]["options"] if item["option_id"] == "hybrid"
+        )
+        assert hybrid_cost["components"]["tolls"] == "42.50"
+        assert any("Toll estimate uses 0.5" in item for item in hybrid_cost["assumptions"])
+
+        confirmed_zero_input = tmpdir / "confirmed_zero_toll_input.json"
+        confirmed_zero_output = tmpdir / "confirmed_zero_toll_output.json"
+        confirmed_zero_data = json.loads(Path("fixtures/sample_mcp_bundle.json").read_text(encoding="utf-8"))
+        for route in confirmed_zero_data["routes"]:
+            if route["id"] == "route-gl-yangshuo-hybrid":
+                route["toll_status"] = "confirmed_zero"
+                route["toll_cny"] = 0
+        confirmed_zero_input.write_text(json.dumps(confirmed_zero_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        run(
+            [
+                PY,
+                "scripts/cost_compare.py",
+                str(confirmed_zero_input),
+                "--merge",
+                "--output",
+                str(confirmed_zero_output),
+                "--pretty",
+            ]
+        )
+        confirmed_zero_result = json.loads(confirmed_zero_output.read_text(encoding="utf-8"))
+        confirmed_zero_hybrid = next(
+            item for item in confirmed_zero_result["cost_comparison"]["options"] if item["option_id"] == "hybrid"
+        )
+        assert "tolls" not in confirmed_zero_hybrid["components"]
+
         bundle_data["daily_plans"][0]["weather"] = {
-            "summary": wttr_data["weather"]["summary"],
-            "source_id": wttr_data["source"]["id"],
+            **wttr_data["weather"],
         }
         bundle_data["sources"].append(wttr_data["source"])
         cost_bundle.write_text(json.dumps(bundle_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+        stale_weather_bundle = tmpdir / "stale_weather_bundle.json"
+        stale_weather_data = json.loads(json.dumps(bundle_data))
+        stale_source = {
+            "id": "src-amap-weather-stale",
+            "provider": "Amap MCP",
+            "label": "Amap stale weather",
+            "retrieved_at": "2026-08-05T10:05:00+08:00",
+            "forecast_date": "2026-10-01",
+            "covered_dates": ["2026-10-01"],
+            "coverage_status": "exact",
+            "details": "Amap short forecast did not cover 2026-10-02.",
+        }
+        stale_weather_data["daily_plans"][1]["weather"] = {
+            "forecast_date": "2026-10-02",
+            "coverage_status": "exact",
+            "summary": "Stale Amap weather summary",
+            "source_id": stale_source["id"],
+        }
+        stale_weather_data["sources"].append(stale_source)
+        stale_weather_bundle.write_text(json.dumps(stale_weather_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+        web_weather_source = {
+            "id": "src-web-weather-gl-day2",
+            "provider": "Web fallback",
+            "label": "Web fallback weather Guilin 2026-10-02",
+            "retrieved_at": "2026-08-05T10:10:00+08:00",
+            "details": "Fallback weather after Amap and wttr failures",
+        }
+        web_bundle = tmpdir / "web_weather_bundle.json"
+        web_bundle_data = json.loads(json.dumps(bundle_data))
+        web_bundle_data["daily_plans"][1]["weather"] = {
+            "forecast_date": "2026-10-02",
+            "coverage_status": "fallback_unavailable",
+            "summary": "Fallback weather summary, 22-29 C",
+            "source_id": web_weather_source["id"],
+        }
+        web_bundle_data["weather_attempts"] = [
+            {
+                "provider": "Amap MCP",
+                "date": "2026-10-02",
+                "location": "Guilin",
+                "status": "date_not_covered",
+                "available_dates": ["2026-10-01"],
+            },
+            {
+                "provider": "wttr.in",
+                "date": "2026-10-02",
+                "location": "Guilin",
+                "status": "date_not_available",
+                "command": "python scripts/wttr_weather.py Guilin --date 2026-10-02",
+                "exit_code": 1,
+                "error": "date 2026-10-02 is not available in wttr forecast",
+            },
+        ]
+        web_bundle_data["sources"].append(web_weather_source)
+        web_bundle_data["risks"].append(
+            {
+                "code": "weather_web_fallback",
+                "date": "2026-10-02",
+                "title": "Weather web fallback",
+                "details": "Amap weather was incomplete and wttr script failed for this date.",
+            }
+        )
+        web_bundle.write_text(json.dumps(web_bundle_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+        invalid_web_bundle = tmpdir / "invalid_web_weather_bundle.json"
+        invalid_web_data = json.loads(json.dumps(web_bundle_data))
+        invalid_web_data["risks"] = [
+            risk for risk in invalid_web_data["risks"] if risk.get("code") != "weather_web_fallback"
+        ]
+        invalid_web_bundle.write_text(json.dumps(invalid_web_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
         run([PY, "scripts/refuel_charge_planner.py", "fixtures/sample_mcp_bundle.json", "--pretty"])
         run([PY, "scripts/validate_trip_bundle.py", str(cost_bundle)])
+        stale_result = subprocess.run(
+            [PY, "scripts/validate_trip_bundle.py", str(stale_weather_bundle)],
+            cwd=ROOT,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        assert stale_result.returncode != 0
+        assert "does not cover" in stale_result.stderr
+        run([PY, "scripts/validate_trip_bundle.py", str(web_bundle)])
+        invalid_result = subprocess.run(
+            [PY, "scripts/validate_trip_bundle.py", str(invalid_web_bundle)],
+            cwd=ROOT,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        assert invalid_result.returncode != 0
+        assert "weather_web_fallback" in invalid_result.stderr
         run([PY, "scripts/render_pdf.py", str(cost_bundle), str(pdf), "--pdf-engine", "simple"])
         assert pdf.read_bytes().startswith(b"%PDF")
 

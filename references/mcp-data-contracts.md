@@ -16,10 +16,19 @@ Normalize tool results into the trip bundle. Keep raw tool output in a scratch f
   "destination_location": "108.3735,22.8170",
   "distance_km": 558.4,
   "duration_min": 402,
+  "toll_status": "provided",
   "toll_cny": 265,
   "source_id": "amap-driving-gz-nn"
 }
 ```
+
+`toll_status` is required for driving and rental-car routes:
+
+- `provided`: an authoritative source supplied exact `toll_cny`.
+- `confirmed_zero`: the route is confirmed to have no toll; `toll_cny` must be `0`.
+- `missing_estimate`: Amap did not return an exact toll; `scripts/cost_compare.py` estimates tolls from `distance_km * cost_inputs.toll_cny_per_km`.
+
+Do not encode a missing toll as `toll_cny: 0` unless `toll_status` explains whether this is `confirmed_zero` or `missing_estimate`.
 
 ## Ticket
 
@@ -62,6 +71,24 @@ Normalize tool results into the trip bundle. Keep raw tool output in a scratch f
 
 `amap_source_id` confirms the lodging POI, address, or area with Amap. `source_id` may point to Trip.com, Amap, or another price source.
 
+Amap lodging POI search usually does not include real-time hotel prices. Keep nightly rates tied to Trip.com, a saved booking snapshot, or another explicit price source unless the Amap result itself contains a price field.
+
+## Food Recommendation
+
+```json
+{
+  "name": "Sample Rice Noodles",
+  "category": "Local noodles",
+  "area_or_address": "Near Nanning East Station",
+  "reason": "Included in recent local food lists and near the day route.",
+  "price_hint_cny": "20-35",
+  "source_id": "food-list-nanning-001",
+  "amap_source_id": "amap-food-nanning-001"
+}
+```
+
+`source_id` supports the recommendation reason, such as an external ranked list, travel note, or restaurant page. `amap_source_id` confirms the POI name, address, or area when available. If Amap cannot verify a restaurant or food stop, keep it as an inspiration note rather than a confirmed daily recommendation.
+
 ## Inspiration Note
 
 ```json
@@ -83,12 +110,14 @@ Use inspiration notes for route ideas and practical cautions. Verify factual cla
   "id": "weather-nn-2026-10-01",
   "city": "Nanning",
   "date": "2026-10-01",
+  "forecast_date": "2026-10-01",
+  "coverage_status": "exact",
   "summary": "Cloudy, 24-31 C",
   "source_id": "amap-weather-nn-2026-10-01"
 }
 ```
 
-Weather `source_id` may point to an Amap source or to a wttr.in/wttr.is source produced by `scripts/wttr_weather.py`. wttr is valid only for weather; route, hotel/POI, gas-station, and charging-station facts still need their normal authoritative sources.
+Weather `source_id` may point to an Amap source, to a wttr.in/wttr.is source produced by `scripts/wttr_weather.py`, or to a web fallback source only when both Amap and the wttr script fail. The source must also carry structured coverage such as `forecast_date`, `covered_dates`, and `coverage_status`. Web fallback weather must be paired with failed Amap and wttr records in top-level `weather_attempts` and a `weather_web_fallback` risk entry. wttr and web fallback are valid only for weather; route, hotel/POI, gas-station, charging-station, and restaurant-location facts still need their normal authoritative sources.
 
 ## Source Entry
 
