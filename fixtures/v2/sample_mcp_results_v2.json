@@ -1,0 +1,199 @@
+{
+  "routes": [
+    {
+      "id": "route-syx-yalong-rental",
+      "mode": "rental_car",
+      "origin": {
+        "name_zh": "三亚凤凰国际机场",
+        "jurisdiction": "CN",
+        "timezone": "Asia/Shanghai",
+        "code": "SYX"
+      },
+      "destination": {
+        "name_zh": "亚龙湾",
+        "jurisdiction": "CN",
+        "timezone": "Asia/Shanghai"
+      },
+      "travel_regions": ["mainland_china"],
+      "distance_km": 38,
+      "duration_min": 52,
+      "toll_status": "confirmed_zero",
+      "toll": {
+        "amount": "0",
+        "currency": "CNY"
+      },
+      "source_provider": "Amap MCP",
+      "source_label": "Driving route SYX Airport to Yalong Bay",
+      "source_details": "38 km, 52 min, Hainan ring expressway toll-free",
+      "retrieved_at": "2026-09-20T09:00:00+08:00"
+    }
+  ],
+  "tickets": [
+    {
+      "id": "ticket-pek-syx-out",
+      "transport_type": "flight",
+      "provider": "Fliggy FlyAI",
+      "carrier": "Air China",
+      "service_no": "CA1353",
+      "origin_hub": {
+        "name_zh": "北京首都国际机场",
+        "jurisdiction": "CN",
+        "timezone": "Asia/Shanghai",
+        "code": "PEK",
+        "terminal": "T3"
+      },
+      "destination_hub": {
+        "name_zh": "三亚凤凰国际机场",
+        "jurisdiction": "CN",
+        "timezone": "Asia/Shanghai",
+        "code": "SYX",
+        "terminal": "T1"
+      },
+      "depart_at": "2026-10-01T08:30:00+08:00",
+      "arrive_at": "2026-10-01T12:35:00+08:00",
+      "duration_min": 245,
+      "fare_status": "live_exact",
+      "fare": {
+        "amount": "1280",
+        "currency": "CNY"
+      },
+      "taxes_included": false,
+      "taxes_and_fees": {
+        "amount": "120",
+        "currency": "CNY"
+      },
+      "count": 4,
+      "cabin_or_class": "economy",
+      "flight_details": {
+        "stops": 0,
+        "segments": [
+          {
+            "carrier": "Air China",
+            "service_no": "CA1353",
+            "origin_code": "PEK",
+            "destination_code": "SYX",
+            "depart_at": "2026-10-01T08:30:00+08:00",
+            "arrive_at": "2026-10-01T12:35:00+08:00"
+          }
+        ],
+        "is_self_transfer": false,
+        "checked_baggage": {
+          "included": true,
+          "allowance": "20kg",
+          "extra_fee": null
+        },
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前4小时外退票扣20%，改签扣10%加差价"
+        }
+      },
+      "source_provider": "Fliggy FlyAI",
+      "retrieved_at": "2026-09-20T09:05:00+08:00"
+    },
+    {
+      "id": "ticket-gz-gl-rail",
+      "transport_type": "rail",
+      "provider": "12306 MCP",
+      "carrier": "China Railway",
+      "service_no": "G2906",
+      "origin_hub": {
+        "name_zh": "广州南站",
+        "jurisdiction": "CN",
+        "timezone": "Asia/Shanghai"
+      },
+      "destination_hub": {
+        "name_zh": "桂林北站",
+        "jurisdiction": "CN",
+        "timezone": "Asia/Shanghai"
+      },
+      "depart_at": "2026-10-01T08:00:00+08:00",
+      "arrive_at": "2026-10-01T10:52:00+08:00",
+      "duration_min": 172,
+      "fare_status": "live_exact",
+      "fare": {
+        "amount": "165",
+        "currency": "CNY"
+      },
+      "taxes_included": true,
+      "taxes_and_fees": null,
+      "count": 2,
+      "cabin_or_class": "second",
+      "source_provider": "12306 MCP",
+      "retrieved_at": "2026-09-20T09:10:00+08:00"
+    }
+  ],
+  "hotels": [
+    {
+      "id": "hotel-sanya-yalong-01",
+      "city": "三亚",
+      "name": "亚龙湾海景度假酒店",
+      "address": "三亚市吉阳区亚龙湾国家旅游度假区",
+      "check_in": "2026-10-01",
+      "check_out": "2026-10-06",
+      "nights": 5,
+      "rooms": 2,
+      "nightly_rate": {
+        "amount": "680",
+        "currency": "CNY"
+      },
+      "rating": 4.7,
+      "poi_source_id": "src-amap-poi-yalong-hotel",
+      "source_provider": "Trip.com snapshot",
+      "retrieved_at": "2026-09-20T09:15:00+08:00"
+    }
+  ],
+  "vehicles": [
+    {
+      "id": "veh-sanya-rental-suv",
+      "ownership": "rental",
+      "vehicle_class": "suv",
+      "energy_type": "gasoline",
+      "fuel_price_per_l": {
+        "amount": "8.95",
+        "currency": "CNY"
+      },
+      "fuel_price_source_provider": "Official portal",
+      "fuel_price_retrieved_at": "2026-09-20T09:18:00+08:00",
+      "fuel_price_source_details": "Hainan 92# gasoline retail guidance price 8.95 CNY/L",
+      "rental_terms": {
+        "daily_rate": {
+          "amount": "280",
+          "currency": "CNY"
+        },
+        "rental_days": 6,
+        "one_way_fee": null,
+        "source_provider": "Trip.com snapshot",
+        "source_label": "Sanya Airport SUV rental quote",
+        "retrieved_at": "2026-09-20T09:20:00+08:00"
+      }
+    }
+  ],
+  "fx_rates": [
+    {
+      "base": "HKD",
+      "quote": "CNY",
+      "rate": "0.92",
+      "rate_date": "2026-09-20",
+      "rate_type": "reference_mid",
+      "source_provider": "Frankfurter API",
+      "retrieved_at": "2026-09-20T09:25:00+08:00"
+    }
+  ],
+  "sources": [
+    {
+      "id": "src-amap-poi-yalong-hotel",
+      "provider": "Amap MCP",
+      "label": "Amap POI: 亚龙湾海景度假酒店",
+      "retrieved_at": "2026-09-20T09:14:00+08:00",
+      "details": "Verified hotel POI in Yalong Bay"
+    },
+    {
+      "id": "src-openmeteo-sanya-forecast",
+      "provider": "open-meteo",
+      "label": "Sanya 6-day weather forecast",
+      "retrieved_at": "2026-09-20T09:30:00+08:00",
+      "covered_dates": ["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06"],
+      "details": "Daily forecast 25-31 C"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+name: Offline Selftest
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify preinstalled Chrome
+        run: google-chrome --version || chromium --version || chromium-browser --version
+
+      - name: Run offline selftest with Chrome PDF parity gate
+        run: python3 scripts/selftest.py --require-chrome -v
