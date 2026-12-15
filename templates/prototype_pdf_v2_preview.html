@@ -1,0 +1,1913 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>PROTOTYPE: Travel Master v2 PDF Layout Variants (A / B / C / FINAL)</title>
+  <style>
+@page { size: A4; margin: 0; }
+:root {
+  --ink: #1a1a1a;
+  --muted: #5a6a70;
+  --faint: #eef2f2;
+  --line: #a0b0b5;
+  --line-soft: #d0dadc;
+  --panel: #f0f3f3;
+  --panel-strong: #e5ecee;
+  --accent: #1a4d5c;
+  --accent-dark: #143a47;
+  --accent-soft: #e9f1f2;
+  --warn: #a45b18;
+  --warn-bg: #fdf5ec;
+  --warn-border: #e5b787;
+  --ok: #1f6b47;
+  --ok-bg: #ebf6f0;
+  --danger: #9f2d2d;
+  --danger-bg: #fdf0f0;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: #fff;
+  color: var(--ink);
+  font-family: "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK JP", "Noto Sans CJK KR", "Source Han Sans SC", "PingFang SC", sans-serif;
+  font-size: 9.5pt;
+  line-height: 1.38;
+}
+.page { break-after: page; }
+.page-shell {
+  width: 210mm;
+  height: 297mm;
+  padding: 12mm 13mm 11mm;
+  position: relative;
+  overflow: hidden;
+  background: #fff;
+}
+.page-body { padding-bottom: 8mm; }
+.page-footer {
+  align-items: center;
+  border-top: 0.3pt solid var(--line-soft);
+  bottom: 6mm;
+  color: var(--muted);
+  display: flex;
+  font-size: 7.8pt;
+  justify-content: space-between;
+  left: 13mm;
+  position: absolute;
+  right: 13mm;
+}
+.footer-title { max-width: 145mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.footer-page { white-space: nowrap; }
+
+.cover-title { color: var(--accent-dark); font-size: 18pt; font-weight: 700; line-height: 1.25; margin: 2mm 0 2mm; text-align: center; }
+.cover-meta { color: var(--muted); font-size: 9.5pt; margin: 0 0 4mm; text-align: center; }
+.route-statement { color: var(--accent-dark); font-size: 12.5pt; font-weight: 600; margin: 0 0 4mm; }
+.page-title { color: var(--accent-dark); font-size: 15.5pt; font-weight: 700; line-height: 1.22; margin: 0 0 3.5mm; }
+.title-local { color: var(--muted); font-size: 10pt; font-weight: 400; margin-left: 2mm; }
+.section-title { color: var(--accent); font-size: 11pt; font-weight: 700; margin: 4mm 0 2mm; }
+
+.lead-list, .notes-list { list-style: none; margin: 0 0 3.5mm; padding: 0; }
+.lead-list li, .notes-list li { margin: 0 0 1.4mm; padding-left: 3.2mm; position: relative; font-size: 8.8pt; }
+.lead-list li::before, .notes-list li::before { color: var(--accent); content: "▪"; left: 0; position: absolute; font-size: 7pt; top: 0.5pt; }
+
+.summary-grid { display: grid; gap: 2.5mm; grid-template-columns: repeat(4, 1fr); margin: 0 0 3.5mm; }
+.summary-cell { border-top: 1.8pt solid var(--accent); padding: 1.6mm 0 0; }
+.summary-label { color: var(--muted); font-size: 7.8pt; margin-bottom: 0.6mm; }
+.summary-value { color: var(--ink); font-size: 10pt; font-weight: 700; }
+
+table { border: 0.3pt solid var(--line); border-collapse: collapse; margin: 1.8mm 0 3.5mm; table-layout: fixed; width: 100%; }
+th, td { border: 0.3pt solid var(--line); padding: 1.5mm 1.9mm; text-align: left; vertical-align: top; word-break: break-word; }
+th { background: var(--accent); color: #fff; font-weight: 600; font-size: 8.2pt; }
+tbody tr:nth-child(even) td { background: var(--panel); }
+.compact-table td { font-size: 8.3pt; }
+.cost-table th, .cost-table td, .source-table th, .source-table td { font-size: 7.8pt; padding: 1.3mm 1.5mm; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 7.4pt; }
+.muted, .source-note { color: var(--muted); }
+.source-note { font-size: 8pt; margin: 1.5mm 0 2mm; }
+.sub-local { color: var(--muted); font-size: 7.4pt; line-height: 1.28; margin-top: 0.5mm; }
+.sub-cell { font-size: 7.4pt; }
+.warn-text { color: var(--warn); }
+
+.facts { border-top: 1.2pt solid var(--accent); margin: 0 0 3.5mm; }
+.fact-row { border-bottom: 0.3pt solid var(--line-soft); display: grid; grid-template-columns: 23mm 1fr; padding: 1.2mm 0; font-size: 8.5pt; }
+.fact-label { color: var(--accent); font-weight: 700; font-size: 8pt; }
+
+.alert-warn { background: var(--warn-bg); border-left: 2.5pt solid var(--warn); color: #6e3b0d; font-size: 8.2pt; padding: 2mm 2.8mm; margin: 0 0 3.2mm; }
+.alert-info { background: var(--accent-soft); border-left: 2.5pt solid var(--accent); color: var(--accent-dark); font-size: 8.4pt; padding: 2mm 2.8mm; margin: 0 0 3.2mm; }
+
+.st-pill, .pill-muted, .tag-mini, .kind-pill {
+  display: inline-block; border-radius: 2pt; font-size: 7pt; font-weight: 600; padding: 0.4mm 1.3mm; line-height: 1.2;
+}
+.st-complete { background: var(--ok-bg); color: var(--ok); }
+.st-estimated { background: #eef3fb; color: #24518c; }
+.st-incomplete { background: var(--warn-bg); color: var(--warn); }
+.st-na { background: var(--panel-strong); color: var(--muted); }
+.pill-muted { background: var(--panel-strong); color: var(--accent-dark); }
+.tag-mini { background: var(--accent-soft); color: var(--accent); margin-right: 1mm; margin-top: 0.6mm; }
+.row-reco td { background: #f2f8f9 !important; }
+.row-total td { background: var(--panel-strong) !important; border-top: 1pt solid var(--accent); }
+
+.sev-high { background: var(--danger-bg); color: var(--danger); font-weight: 700; font-size: 7pt; padding: 0.4mm 1.3mm; border-radius: 2pt; }
+.sev-medium { background: var(--warn-bg); color: var(--warn); font-weight: 700; font-size: 7pt; padding: 0.4mm 1.3mm; border-radius: 2pt; }
+.sev-low { background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: 7pt; padding: 0.4mm 1.3mm; border-radius: 2pt; }
+.sev-info { background: var(--panel-strong); color: var(--muted); font-weight: 700; font-size: 7pt; padding: 0.4mm 1.3mm; border-radius: 2pt; }
+
+.a-badge-bar { background: var(--accent-soft); color: var(--accent-dark); font-size: 7.8pt; font-weight: 600; padding: 1.2mm 2.5mm; text-align: center; margin-bottom: 2mm; }
+
+/* ---- VARIANT B STYLES ---- */
+.b-hero { background: linear-gradient(135deg, #143a47 0%, #1d596a 100%); color: #fff; padding: 5.5mm 6mm; border-radius: 2.5mm; margin-bottom: 3.8mm; }
+.b-hero-kicker { font-size: 7.5pt; letter-spacing: 0.08em; opacity: 0.85; margin-bottom: 1.5mm; }
+.b-hero-title { font-size: 17pt; margin: 0 0 2.5mm; line-height: 1.25; }
+.b-hero-route { display: flex; flex-wrap: wrap; gap: 1.8mm; align-items: center; font-size: 9pt; margin-bottom: 4mm; }
+.b-hero-route span { background: rgba(255,255,255,0.14); padding: 0.8mm 2mm; border-radius: 1.5mm; }
+.b-hero-route i { font-style: normal; opacity: 0.7; }
+.b-hero-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5mm; border-top: 0.4pt solid rgba(255,255,255,0.25); padding-top: 2.8mm; }
+.b-hero-kpis label { display: block; font-size: 7.3pt; opacity: 0.8; }
+.b-hero-kpis strong { font-size: 10.5pt; }
+.b-pill-strip { display: flex; justify-content: space-between; background: var(--panel); border: 0.3pt solid var(--line-soft); padding: 1.8mm 3mm; font-size: 8pt; margin-bottom: 3mm; border-radius: 1.5mm; }
+.b-day-list { display: flex; flex-direction: column; gap: 2.2mm; margin-bottom: 4mm; }
+.b-day-strip { display: grid; grid-template-columns: 18mm 1fr 48mm; gap: 2.5mm; align-items: center; border: 0.4pt solid var(--line-soft); border-left: 2.5pt solid var(--accent); padding: 2mm 2.5mm; border-radius: 1.2mm; }
+.b-day-num { font-size: 12pt; font-weight: 700; color: var(--accent-dark); line-height: 1.1; }
+.b-day-num span { display: block; font-size: 7.5pt; color: var(--muted); font-weight: 400; }
+.b-day-loc { font-size: 9pt; }
+.b-day-sub { font-size: 7.8pt; color: var(--muted); margin-top: 0.6mm; }
+.b-day-lodging { font-size: 7.8pt; text-align: right; }
+.b-local-inline { color: var(--muted); font-size: 8pt; font-weight: 400; }
+.b-tz-chip { background: var(--accent-soft); color: var(--accent-dark); font-size: 7.2pt; font-weight: 600; padding: 0.4mm 1.5mm; border-radius: 1.5mm; }
+.b-tz-chip.dark { background: var(--accent); color: #fff; }
+.b-weather-chip { background: var(--panel); color: var(--ink); font-size: 7.6pt; padding: 0.5mm 1.8mm; border-radius: 1.5mm; border: 0.3pt solid var(--line-soft); }
+.b-toc-bar { background: var(--accent-soft); padding: 2mm 3mm; font-size: 7.8pt; border-radius: 1.5mm; color: var(--accent-dark); }
+.b-toc-cond { background: var(--accent); color: #fff; padding: 0.4mm 1.5mm; border-radius: 1.5mm; font-weight: 600; }
+
+.b-card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin-bottom: 3mm; }
+.b-opt-card { border: 0.5pt solid var(--line); border-radius: 2mm; padding: 2.8mm 3mm; background: #fff; display: flex; flex-direction: column; }
+.b-opt-card.is-reco { border: 1.4pt solid var(--accent); background: #f8fcfc; }
+.b-opt-card.is-bc { border: 1pt dashed var(--warn); background: #fffdf9; }
+.b-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2mm; }
+.b-card-score { display: flex; align-items: center; gap: 1.5mm; }
+.b-score-bar { width: 18mm; height: 2mm; background: var(--panel-strong); border-radius: 1mm; overflow: hidden; }
+.b-score-bar div { height: 100%; background: var(--accent); }
+.b-score-num { font-size: 8pt; font-weight: 700; color: var(--accent-dark); }
+.b-card-title { font-size: 9.6pt; font-weight: 700; color: var(--accent-dark); margin-bottom: 1.2mm; }
+.b-card-price { font-size: 13pt; font-weight: 700; color: var(--ink); margin-bottom: 2mm; }
+.b-card-price span { display: block; font-size: 7.4pt; font-weight: 400; color: var(--muted); }
+.b-card-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5mm; background: var(--panel); padding: 1.5mm 2mm; border-radius: 1.2mm; margin-bottom: 2mm; text-align: center; }
+.b-card-metrics label { display: block; font-size: 7pt; color: var(--muted); }
+.b-card-metrics b { font-size: 8.2pt; }
+.b-card-comps { font-size: 7.7pt; border-top: 0.3pt solid var(--line-soft); padding-top: 1.4mm; margin-bottom: 1.6mm; flex: 1; }
+.b-kv { display: flex; justify-content: space-between; padding: 0.5mm 0; border-bottom: 0.2pt dotted var(--line-soft); }
+.b-card-note { font-size: 7.2pt; color: var(--muted); background: var(--faint); padding: 1.2mm 1.8mm; border-radius: 1mm; }
+.b-card-warn { font-size: 7.2pt; color: var(--warn); background: var(--warn-bg); padding: 1.2mm 1.8mm; border-radius: 1mm; }
+.b-na-strip { background: var(--panel); border-left: 2pt solid var(--muted); padding: 1.8mm 2.6mm; font-size: 7.8pt; margin-bottom: 2mm; }
+
+.b-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 2.8mm; margin-bottom: 2.5mm; }
+.b-prep-card { border: 0.4pt solid var(--line); border-top: 2pt solid var(--accent); border-radius: 1.5mm; padding: 2.2mm 2.6mm; font-size: 7.8pt; }
+.b-prep-card p { margin: 1.2mm 0; }
+.b-prep-head { display: flex; justify-content: space-between; align-items: center; gap: 1mm; margin-bottom: 0.8mm; }
+.b-prep-meta { font-size: 7.3pt; color: var(--muted); margin-bottom: 1mm; }
+.b-prep-url { font-family: monospace; font-size: 7pt; color: var(--accent); word-break: break-all; margin-top: 1mm; }
+.b-code-badge { background: var(--accent); color: #fff; font-size: 7pt; font-weight: 700; padding: 0.4mm 1.4mm; border-radius: 1.2mm; white-space: nowrap; }
+.b-doc-chips { display: flex; flex-wrap: wrap; gap: 1mm; margin: 1.2mm 0; }
+.b-doc-chips span { background: var(--ok-bg); color: var(--ok); font-size: 7pt; padding: 0.4mm 1.3mm; border-radius: 1mm; }
+.b-ess-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2.2mm; }
+.b-ess-grid > div { background: var(--panel); padding: 2mm 2.5mm; border-radius: 1.2mm; font-size: 7.7pt; }
+.b-ess-grid label { display: block; font-weight: 700; color: var(--accent-dark); margin-bottom: 0.6mm; }
+.b-ess-grid p { margin: 0; }
+
+.b-day-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5pt solid var(--accent); padding-bottom: 2mm; margin-bottom: 2.8mm; }
+.b-sub-headline { color: var(--muted); font-size: 8.6pt; margin-top: 0.5mm; }
+.b-day-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 1mm; }
+.b-boarding { display: grid; grid-template-columns: 1fr 56mm 1fr; gap: 2mm; align-items: center; background: #f2f8f9; border: 0.6pt solid var(--accent); border-radius: 2mm; padding: 2.4mm 3mm; margin-bottom: 2.8mm; }
+.b-bp-end.right { text-align: right; }
+.b-bp-code { font-size: 13pt; font-weight: 800; color: var(--accent-dark); letter-spacing: 0.03em; }
+.b-bp-time { font-size: 11pt; font-weight: 700; }
+.b-bp-time em { font-style: normal; color: var(--warn); font-size: 8pt; margin-left: 0.6mm; }
+.b-bp-time span { font-size: 7.5pt; color: var(--muted); font-weight: 400; }
+.b-bp-name { font-size: 7.4pt; color: var(--muted); }
+.b-bp-mid { text-align: center; }
+.b-bp-fno { font-size: 8.4pt; font-weight: 700; color: var(--accent-dark); }
+.b-bp-line { color: var(--accent); font-size: 8pt; margin: 0.5mm 0; }
+.b-bp-dur { font-size: 8pt; font-weight: 600; }
+.b-bp-bag { font-size: 7.2pt; color: var(--muted); }
+
+.b-meta-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm; margin-bottom: 2.8mm; }
+.b-meta-box { border: 0.4pt solid var(--line-soft); border-radius: 1.5mm; padding: 2mm 2.4mm; font-size: 8pt; }
+.b-meta-box label { display: block; font-size: 7.3pt; font-weight: 700; color: var(--accent); margin-bottom: 0.6mm; }
+.b-meta-title { font-weight: 700; margin-bottom: 1mm; }
+.b-meta-energy { color: var(--muted); font-size: 7.5pt; margin-top: 1mm; }
+.b-nav-strip { background: var(--faint); border-left: 2pt solid var(--accent); font-family: "SFMono-Regular", Consolas, monospace; font-size: 7.3pt; padding: 0.9mm 1.8mm; color: #2a3a40; margin-top: 1mm; }
+.kind-pill.k-transport { background: #e3f0f5; color: #144a5c; }
+.kind-pill.k-buffer { background: #fdf3e3; color: #9a5412; }
+.kind-pill.k-sightseeing { background: #e8f5ed; color: #1e6340; }
+.kind-pill.k-lodging { background: #efeaf8; color: #4f3585; }
+.kind-pill.k-practical { background: #eceff1; color: #3c4d54; }
+.b-food-list { display: flex; flex-direction: column; gap: 1.8mm; margin-bottom: 2.5mm; }
+.b-food-item { border: 0.4pt solid var(--line-soft); border-radius: 1.5mm; padding: 1.7mm 2.3mm; font-size: 8pt; }
+.b-food-top { display: flex; align-items: baseline; gap: 1.5mm; flex-wrap: wrap; }
+.b-price-chip { margin-left: auto; background: var(--panel-strong); color: var(--accent-dark); font-size: 7.4pt; font-weight: 700; padding: 0.3mm 1.4mm; border-radius: 1mm; }
+.b-food-desc { font-size: 7.6pt; color: var(--muted); margin-top: 0.5mm; }
+.b-lodging-reconcile { background: var(--accent-soft); padding: 1.8mm 2.8mm; border-radius: 1.5mm; font-size: 8.2pt; font-weight: 600; color: var(--accent-dark); margin-bottom: 3mm; }
+.b-hotel-card { border: 0.5pt solid var(--line); border-radius: 2mm; padding: 2.8mm 3mm; margin-bottom: 3mm; }
+.b-hotel-top { display: flex; justify-content: space-between; align-items: baseline; gap: 2mm; margin-bottom: 1.5mm; }
+.b-hotel-price { text-align: right; font-size: 10pt; color: var(--accent-dark); }
+.b-hotel-price span { display: block; font-size: 7.4pt; color: var(--muted); font-weight: 400; }
+.b-hotel-meta { display: flex; flex-direction: column; gap: 0.8mm; font-size: 8pt; margin-top: 1.6mm; color: #2d383c; }
+.b-risk-row { border: 0.4pt solid var(--line-soft); border-left: 3pt solid var(--accent); padding: 2mm 2.8mm; margin-bottom: 2.2mm; border-radius: 1mm; font-size: 8.2pt; }
+.b-risk-row p { margin: 1mm 0 0; color: #333; }
+.sev-border-high { border-left-color: var(--danger); }
+.sev-border-medium { border-left-color: var(--warn); }
+.sev-border-low { border-left-color: var(--accent); }
+.sev-border-info { border-left-color: var(--muted); }
+
+/* ---- VARIANT C STYLES (Asymmetric Editorial Rail + Main) ---- */
+.c-split-overview { display: grid; grid-template-columns: 52mm 1fr; gap: 5mm; min-height: 265mm; }
+.c-rail { background: var(--accent-dark); color: #fff; padding: 4.5mm 4mm; border-radius: 2mm; display: flex; flex-direction: column; gap: 3mm; }
+.c-rail-brand { font-size: 8pt; letter-spacing: 0.12em; opacity: 0.75; border-bottom: 0.4pt solid rgba(255,255,255,0.25); padding-bottom: 2mm; }
+.c-rail-block label { display: block; font-size: 7pt; opacity: 0.72; margin-bottom: 0.5mm; }
+.c-rail-big { font-size: 15pt; font-weight: 700; }
+.c-rail-val { font-size: 9.5pt; font-weight: 600; }
+.c-rail-sub { font-size: 7.5pt; opacity: 0.82; }
+.c-rail-tags { display: flex; flex-wrap: wrap; gap: 1mm; margin-top: 0.8mm; }
+.c-rail-tags span { background: rgba(255,255,255,0.16); padding: 0.5mm 1.5mm; border-radius: 1mm; font-size: 7.2pt; }
+.c-rail-warn { background: rgba(229, 183, 135, 0.2); border-left: 2pt solid #f0b875; padding: 2mm; border-radius: 1mm; font-size: 7.6pt; margin-top: auto; }
+.c-title { color: var(--accent-dark); font-size: 16.5pt; margin: 0 0 1.8mm; line-height: 1.25; }
+.c-subtitle { color: var(--muted); font-size: 8.6pt; margin-bottom: 3.5mm; }
+.c-reco-banner { display: flex; justify-content: space-between; align-items: center; background: var(--accent-soft); border-left: 3pt solid var(--accent); padding: 2.5mm 3mm; margin-bottom: 3.5mm; }
+.c-reco-banner label { display: block; font-size: 7.3pt; color: var(--muted); }
+.c-reco-banner strong { font-size: 10.5pt; color: var(--accent-dark); }
+.c-reco-amt { text-align: right; }
+.c-reco-amt strong { font-size: 13pt; display: block; }
+.c-reco-amt span { font-size: 7.2pt; color: var(--muted); }
+
+.c-rank-box { background: var(--panel); border: 0.4pt solid var(--line-soft); padding: 2.5mm 3mm; border-radius: 1.5mm; margin-bottom: 3.5mm; }
+.c-box-title { font-size: 8.2pt; font-weight: 700; color: var(--accent-dark); margin-bottom: 2mm; }
+.c-bar-row { display: grid; grid-template-columns: 58mm 1fr 48mm; gap: 2mm; align-items: center; margin-bottom: 1.5mm; font-size: 7.6pt; }
+.c-bar-track { background: #dfe7e9; height: 3.2mm; border-radius: 1mm; overflow: hidden; }
+.c-bar-fill { height: 100%; background: #6b8e99; }
+.c-bar-fill.is-reco { background: var(--accent); }
+.c-bar-fill.is-bc { background: var(--warn); }
+.c-bar-val { text-align: right; font-variant-numeric: tabular-nums; }
+.c-master-detail { display: grid; grid-template-columns: 1.38fr 1fr; gap: 4mm; }
+.c-delta-card { border: 0.4pt solid var(--line); border-radius: 1.5mm; padding: 2mm 2.4mm; margin-bottom: 2.2mm; font-size: 7.8pt; }
+.c-delta-head { margin-bottom: 1mm; }
+.c-delta-nums { display: flex; justify-content: space-between; background: var(--panel); padding: 1mm 1.5mm; border-radius: 1mm; margin-bottom: 0.8mm; }
+.c-delta-sub { font-size: 7.3pt; color: var(--muted); }
+.c-na-box { background: var(--faint); border-left: 2pt solid var(--muted); padding: 1.8mm 2.2mm; font-size: 7.4pt; color: var(--muted); }
+
+.c-day-split { display: grid; grid-template-columns: 52mm 1fr; gap: 4.5mm; min-height: 265mm; }
+.c-day-rail { background: var(--panel); border-right: 1pt solid var(--line-soft); padding: 3.5mm 3mm; display: flex; flex-direction: column; gap: 2.5mm; }
+.c-day-badge { background: var(--accent); color: #fff; font-weight: 800; font-size: 11pt; padding: 1mm 2.2mm; display: inline-block; align-self: flex-start; border-radius: 1mm; }
+.c-day-date { font-size: 11pt; font-weight: 700; color: var(--accent-dark); }
+.c-day-tz { font-size: 7.6pt; color: var(--muted); border-bottom: 0.4pt solid var(--line); padding-bottom: 2mm; }
+.c-rail-card { border-bottom: 0.3pt solid var(--line-soft); padding-bottom: 2mm; font-size: 7.8pt; }
+.c-rail-card label { display: block; font-size: 7pt; font-weight: 700; color: var(--accent); text-transform: uppercase; margin-bottom: 0.6mm; }
+.c-day-title { font-size: 14.5pt; color: var(--accent-dark); margin: 0 0 2mm; }
+.c-day-title span { display: block; font-size: 8.6pt; font-weight: 400; color: var(--muted); }
+.c-flight-inline { background: #f2f8f9; border-left: 2.5pt solid var(--accent); padding: 1.8mm 2.5mm; margin-bottom: 2.5mm; font-size: 8.3pt; }
+.c-fl-no { background: var(--accent); color: #fff; font-weight: 700; padding: 0.3mm 1.5mm; border-radius: 1mm; margin-right: 1.5mm; font-size: 7.6pt; }
+.c-tl-list { border-left: 1.2pt solid var(--line); margin-left: 2mm; padding-left: 3mm; }
+.c-tl-item { display: grid; grid-template-columns: 24mm 1fr; gap: 2mm; margin-bottom: 2.2mm; font-size: 8.2pt; position: relative; }
+.c-tl-item::before { content: ""; position: absolute; left: -4.1mm; top: 1.8mm; width: 2mm; height: 2mm; border-radius: 50%; background: var(--accent); }
+.c-tl-time span { display: block; font-size: 7pt; color: var(--muted); }
+.c-checklist { list-style: none; padding: 0; margin: 0 0 3mm; font-size: 8.1pt; }
+.c-checklist li { padding: 1.4mm 0; border-bottom: 0.3pt dotted var(--line-soft); }
+.c-check-card { border: 0.4pt solid var(--line); border-radius: 1.5mm; padding: 2.2mm 2.6mm; font-size: 7.8pt; }
+.c-check-title { font-weight: 700; color: var(--accent-dark); font-size: 8.8pt; }
+.c-check-card ul { list-style: none; padding: 0; margin: 1.5mm 0; }
+.c-check-card li { margin-bottom: 0.6mm; }
+.c-check-card p { margin: 1.2mm 0; }
+
+/* ---- FINAL HYBRID COMPACT BOARDING CARD (inside C right column ~126mm) ---- */
+.f-boarding {
+  display: grid; grid-template-columns: 1fr 40mm 1fr; gap: 1.8mm; align-items: center;
+  background: #f2f8f9; border: 0.6pt solid var(--accent); border-left: 2.8pt solid var(--accent);
+  border-radius: 1.6mm; padding: 1.8mm 2.4mm; margin-bottom: 2.4mm;
+}
+.f-bp-end.right { text-align: right; }
+.f-bp-code { font-size: 9.8pt; font-weight: 800; color: var(--accent-dark); line-height: 1.2; }
+.f-bp-code span { font-size: 9.2pt; font-weight: 700; color: var(--ink); margin-left: 0.8mm; }
+.f-bp-code b { color: var(--warn); font-size: 7.4pt; margin-left: 0.4mm; }
+.f-bp-code em { font-style: normal; font-size: 6.8pt; color: var(--muted); font-weight: 500; margin-left: 0.5mm; }
+.f-bp-name { font-size: 6.9pt; color: var(--muted); margin-top: 0.4mm; }
+.f-bp-mid { text-align: center; }
+.f-bp-fno { font-size: 7.4pt; font-weight: 700; color: var(--accent-dark); }
+.f-bp-line { color: var(--accent); font-size: 7pt; line-height: 1.1; }
+.f-bp-bag { font-size: 6.6pt; color: var(--muted); }
+
+/* ---- SCREEN VIEWPORT & FLOATING PROTOTYPE SWITCHER ---- */
+@media screen {
+  body { background: #e6ecee; padding: 8mm 0 24mm; }
+  .page-shell { box-shadow: 0 2.5mm 10mm rgba(20, 45, 50, 0.14); margin: 0 auto 7mm; }
+  .proto-banner {
+    width: 210mm; margin: 0 auto 5mm; background: #14262e; color: #e8f3f5;
+    padding: 3mm 4.5mm; border-radius: 2mm; font-size: 8.5pt; display: flex; justify-content: space-between; align-items: center; gap: 4mm;
+  }
+  .proto-banner strong { color: #7be0c3; }
+  .proto-banner .proto-struct { font-size: 7.8pt; color: #b9d2d8; margin-top: 0.8mm; }
+  .proto-switcher {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: #102027; color: #fff; border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: 0 8px 28px rgba(0,0,0,0.35); border-radius: 999px;
+    display: flex; align-items: center; gap: 12px; padding: 8px 14px; z-index: 9999;
+    font-family: system-ui, -apple-system, sans-serif; font-size: 13px;
+  }
+  .proto-switcher button {
+    background: rgba(255,255,255,0.12); border: none; color: #fff; width: 32px; height: 32px;
+    border-radius: 50%; cursor: pointer; font-size: 16px; display: grid; place-items: center;
+  }
+  .proto-switcher button:hover { background: rgba(255,255,255,0.25); }
+  .proto-label { text-align: center; min-width: 240px; }
+  .proto-label .p-name { font-weight: 700; color: #7be0c3; }
+  .proto-label .p-hint { font-size: 11px; color: #b8ced4; }
+}
+@media print {
+  body { background: #fff !important; padding: 0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page-shell { box-shadow: none !important; margin: 0 auto !important; }
+  .proto-switcher, .proto-banner { display: none !important; }
+  th { background: var(--accent) !important; color: #fff !important; }
+  tbody tr:nth-child(even) td { background: var(--panel) !important; }
+}
+.variant-container { display: none; }
+.variant-container.active { display: block; }
+</style>
+</head>
+<body>
+  
+  <div class="variant-container" id="variant-A" data-variant="A">
+    <div class="proto-banner">
+      <div>
+        <div><strong>PROTOTYPE Variant A — 经典报表扩展 · 嵌入附录</strong>（共 12 页 A4）</div>
+        <div class="proto-struct">设计特征：严守 5 段骨干；成本页拆 2a 总表 + 2b 转置 13 科目矩阵；表格内双行双语；Travel Prep 嵌入第 5 段附录</div>
+        <div class="proto-struct">页序骨架：1 总览 → 2a/2b 成本矩阵 → 3 每日(4页) → 4 酒店 → 5a 行前准备 → 5b 风险 → 5c 来源(2页)</div>
+      </div>
+      <div style="font-size:7.6pt;color:#9cc;white-space:nowrap">← / → 切换方案<br>Ctrl+P 预览打印</div>
+    </div>
+    
+  <section class="page page-shell overview" id="a-overview">
+    <div class="page-body">
+      
+      <div class="a-badge-bar">方案形态：跨境双语 · 严守 5 段固定骨干（Travel Prep 融入第 5 段附录）</div>
+      <h1 class="cover-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本）</h1>
+      <p class="cover-meta">上海 Shanghai (PVG) → 苏黎世 Zürich (ZRH) → 科莫湖 Bellagio → 米兰 Milano (MXP) → 上海 | 2026-05-01 至 2026-05-04</p>
+      <div class="route-statement">推荐主线：上海 → 苏黎世 → 科莫湖贝拉焦 → 米兰 → 上海（开口程直飞 + 跨国自驾）。</div>
+      <div class="summary-grid">
+        <div class="summary-cell"><div class="summary-label">行程日期 / 天数</div><div class="summary-value">05-01 至 05-04（4天）</div></div>
+        <div class="summary-cell"><div class="summary-label">人数 / 房间</div><div class="summary-value">2 人 · 1 间房</div></div>
+        <div class="summary-cell"><div class="summary-label">主推方案（条件推荐）</div><div class="summary-value">直飞苏黎世 + 跨国租车 +…</div></div>
+        <div class="summary-cell"><div class="summary-label">估算总额（CNY）</div><div class="summary-value">¥27,243.90</div></div>
+      </div>
+      <div class="alert-warn">
+        <strong>条件推荐提示（Blocked Contender）：</strong>「香港自助中转拆票航班 + 城际铁路」已知下界（¥18,692.02）低于主推方案，因缺税费与行李费暂不参与排名。
+      </div>
+      <ul class="lead-list">
+        <li><strong>区域与跨境：</strong>涉中国大陆 + 境外（申根区 CH/IT），跨时区 <strong>-6 小时</strong>，第 1/4 晚为跨夜直飞航班。</li>
+        <li><strong>原币汇总与参考汇率：</strong>CNY 16,220 + EUR 1,170 + CHF 230；汇率基准：1 CHF = 8.15 CNY（2026-04-28）；1 EUR = 7.82 CNY（2026-04-28）。</li>
+        <li><strong>偏好权重（均衡 balanced）：</strong>成本 40% · 门到门耗时 30% · 中转 15% · 驾驶轻松度 15%。</li>
+      </ul>
+      <h2 class="section-title">日程总览（主推方案）</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:20%">日期 / 时区</th><th style="width:25%">地区（中 / 原文）</th><th style="width:27%">当日主线</th><th style="width:28%">住宿状态</th></tr></thead>
+        <tbody><tr><td><strong>D1</strong> · 2026-05-01<div class='sub-local'>UTC+8</div></td><td><strong>上海 → 飞往苏黎世</strong><div class='sub-local'>Shanghai → Flight to Zürich</div></td><td>当日无自驾段（市内打车/磁悬浮赴浦东机场）</td><td><span class='pill-muted'>机上过夜</span> 瑞航 LX189 跨洲际红眼航班<div class='sub-local'>SWISS LX189 Overnight Flight (PVG → ZRH)</div></td></tr><tr><td><strong>D2</strong> · 2026-05-02<div class='sub-local'>UTC+2</div></td><td><strong>苏黎世 → 科莫湖贝拉焦</strong><div class='sub-local'>Zürich → Bellagio, Lago di Como</div></td><td>苏黎世机场 → 圣哥达隧道 → 卢加诺 → 贝拉焦，约 225 km / 3h 20m（跨申根内境 CH→IT，需瑞士 e-Vignette）。</td><td><span class='pill-muted'>酒店入住</span> 贝拉焦观景酒店<div class='sub-local'>Hotel Belvedere Bellagio</div></td></tr><tr><td><strong>D3</strong> · 2026-05-03<div class='sub-local'>UTC+2</div></td><td><strong>科莫湖 → 米兰市中心</strong><div class='sub-local'>Bellagio → Milano</div></td><td>贝拉焦 → 米兰外围 P+R 停车场（Lampugnano），约 90 km / 1h 35m；规避米兰 Area C / ZTL 限行区，换乘地铁 M1 入城。</td><td><span class='pill-muted'>酒店入住</span> 米兰大教堂斯帕达里酒店<div class='sub-local'>Hotel Spadari al Duomo</div></td></tr><tr><td><strong>D4</strong> · 2026-05-04<div class='sub-local'>UTC+2</div></td><td><strong>米兰 → 返程抵上海</strong><div class='sub-local'>Milano → Return to Shanghai</div></td><td>米兰外围 P+R 车库 → 马尔彭萨机场 T1 还车点，约 52 km / 50 min（含沿途加油补满）。</td><td><span class='pill-muted'>返程抵家</span> 国航 CA968 跨夜返程航班（次日 06:40 抵沪）<div class='sub-local'>Air China CA968 Return Flight (MXP → PVG)</div></td></tr></tbody>
+      </table>
+      <p class="source-note">注：境外入境与自驾合规要求见末尾「第 5 段 · 风险、跨境准备与来源索引」；所有事实均带可审计 Source Entry。</p>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 1 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell costs" id="a-costs-1">
+    <div class="page-body">
+      
+      <h1 class="page-title">交通与成本结论（1/2：多维方案总览）</h1>
+      <div class="alert-info">
+        <strong>核心结论：</strong>条件推荐「直飞苏黎世 + 跨国租车 + 米兰直飞返程」（综合分 85.6，估算总额 ¥27,243.90）；存在 1 个未补全潜在竞争方案（香港自助中转拆票）。
+      </div>
+      <ul class="lead-list">
+        <li>双开口直飞比多哈中转联程往返节省 11h 50m 门到门耗时，极大保护 4 日短途有效游玩时间。</li><li>阿尔卑斯—科莫湖段租车衔接行李与湖区景点最顺畅，峰值单日仅 225 km / 3h 20m（低疲劳）。</li><li>次优方案「直飞 + 瑞意城际铁路」零驾驶，但折算总额略高 ¥384.12 且意铁为参考区间价。</li>
+      </ul>
+      <h2 class="section-title">适用方案多维对比（权重：成本40 / 耗时30 / 中转15 / 驾驶15）</h2>
+      <table class="cost-table">
+        <thead>
+          <tr>
+            <th style="width:27%">交通方案</th>
+            <th style="width:10%">状态</th>
+            <th style="width:23%">结算总额（CNY）与原币</th>
+            <th style="width:11%">门到门</th>
+            <th style="width:10%">中转</th>
+            <th style="width:10%">驾驶疲劳</th>
+            <th style="width:9%">综合分</th>
+          </tr>
+        </thead>
+        <tbody><tr class='row-reco'><td><strong>直飞苏黎世 + 跨国租车 + 米兰直飞</strong><div><span class='tag-mini'>条件推荐</span><span class='tag-mini'>最快门到门</span></div></td><td><span class='st-pill st-complete'>完整</span></td><td class='num'><strong>¥27,243.90</strong><div class='sub-local'>CNY 16,220 + EUR 1,170 + CHF 230</div></td><td class='num'>32h 50m</td><td class='num'>1 次</td><td class='num'>低<div class='sub-local'>367 km</div></td><td class='num'><strong>85.6</strong></td></tr><tr class=''><td><strong>直飞苏黎世 + 瑞意城际铁路 + 米兰直飞</strong><div><span class='tag-mini'>免驾车</span><span class='tag-mini'>低体力</span></div></td><td><span class='st-pill st-estimated'>区间估算</span></td><td class='num'><strong>¥27,628.02</strong><div class='sub-local'>区间 ¥27,088.02–¥28,168.02</div><div class='sub-local'>CNY 16,220 + CHF 612 + EUR 821</div></td><td class='num'>34h 15m</td><td class='num'>2 次</td><td class='num'>无驾驶</td><td class='num'><strong>83.9</strong></td></tr><tr class=''><td><strong>多哈中转联程航班 + 城际铁路</strong><div><span class='tag-mini'>最低总价</span></div></td><td><span class='st-pill st-complete'>完整</span></td><td class='num'><strong>¥25,168.02</strong><div class='sub-local'>CNY 13,760 + CHF 612 + EUR 821</div></td><td class='num'>44h 40m</td><td class='num'>4 次</td><td class='num'>无驾驶</td><td class='num'><strong>78.4</strong></td></tr><tr class=''><td><strong>香港自助中转拆票航班 + 城际铁路</strong><div><span class='tag-mini'>Blocked Contender</span></div></td><td><span class='st-pill st-incomplete'>缺数据</span></td><td class='num'><strong class='warn-text'>≥ ¥18,692.02</strong><div class='sub-local'>仅已知下界</div><div class='sub-local'>CNY 9,240 + CHF 372 + EUR 821</div></td><td class='num'>41h 50m</td><td class='num'>4 次<div class='sub-local warn-text'>含 2 自助</div></td><td class='num'>无驾驶</td><td class='num'><span class='warn-text'>待补全</span></td></tr></tbody>
+      </table>
+      <h2 class="section-title">已评估但不适用方案（not_applicable）</h2>
+      <ul class="notes-list"><li><strong>上海全程自有车自驾</strong>（<code>self_drive</code> · 不适用）：跨欧亚大陆单程超 9,000 km 且涉及多国过境签与车辆 ATA 单证册，4 日短途行程不可行。</li></ul>
+      <p class="source-note">FX Snapshot：1 CHF = 8.15 CNY（2026-04-28）；1 EUR = 7.82 CNY（2026-04-28）（零隐性汇差，先科目舍入后累加；分项成本与缺失项明细见下一页 2/2）。</p>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 2 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell costs" id="a-costs-2">
+    <div class="page-body">
+      
+      <h1 class="page-title">交通与成本结论（2/2：转置分项成本矩阵）</h1>
+      <p class="source-note">为避免 4–5 个方案横向表格过窄，本页以「科目为行、方案为列」展示各适用方案的结算币（CNY）分项及外币原价，确保分项之和严格等于总额。</p>
+      <table class="cost-table matrix-table">
+        <thead><tr><th style="width:28%">成本科目（仅展示非零项）</th><th style='width:18%'>直飞苏黎世 + 跨国租…</th><th style='width:18%'>直飞苏黎世 + 瑞意城…</th><th style='width:18%'>多哈中转联程航班 + …</th><th style='width:18%'>香港自助中转拆票航班 …</th></tr></thead>
+        <tbody>
+          <tr><td><strong>票务（机票/火车）</strong></td><td class='num'>¥11,800.00</td><td class='num'>¥13,669.68<div class='sub-local'>CHF 168 + EUR 64</div></td><td class='num'>¥11,349.68<div class='sub-local'>CHF 168 + EUR 64</div></td><td class='num'>¥9,509.68<div class='sub-local'>CHF 168 + EUR 64</div></td></tr><tr><td><strong>税费与托运行李</strong></td><td class='num'>¥2,420.00</td><td class='num'>¥2,420.00</td><td class='num'>¥2,280.00</td><td class='num muted'>—</td></tr><tr><td><strong>枢纽接驳</strong></td><td class='num muted'>—</td><td class='num'>¥317.42<div class='sub-local'>CHF 14 + EUR 26</div></td><td class='num'>¥317.42<div class='sub-local'>CHF 14 + EUR 26</div></td><td class='num'>¥317.42<div class='sub-local'>CHF 14 + EUR 26</div></td></tr><tr><td><strong>住宿</strong></td><td class='num'>¥3,558.10<div class='sub-local'>EUR 455</div></td><td class='num'>¥3,558.10<div class='sub-local'>EUR 455</div></td><td class='num'>¥3,558.10<div class='sub-local'>EUR 455</div></td><td class='num'>¥3,558.10<div class='sub-local'>EUR 455</div></td></tr><tr><td><strong>目的地租车</strong></td><td class='num'>¥2,267.80<div class='sub-local'>EUR 290</div></td><td class='num muted'>—</td><td class='num muted'>—</td><td class='num muted'>—</td></tr><tr><td><strong>燃油 / 补能</strong></td><td class='num'>¥437.92<div class='sub-local'>EUR 56</div></td><td class='num muted'>—</td><td class='num muted'>—</td><td class='num muted'>—</td></tr><tr><td><strong>高速 / 过路费</strong></td><td class='num'>¥140.76<div class='sub-local'>EUR 18</div></td><td class='num muted'>—</td><td class='num muted'>—</td><td class='num muted'>—</td></tr><tr><td><strong>通票 / 高速贴</strong></td><td class='num'>¥326.00<div class='sub-local'>CHF 40</div></td><td class='num'>¥1,956.00<div class='sub-local'>CHF 240</div></td><td class='num'>¥1,956.00<div class='sub-local'>CHF 240</div></td><td class='num muted'>—</td></tr><tr><td><strong>停车</strong></td><td class='num'>¥203.32<div class='sub-local'>EUR 26</div></td><td class='num muted'>—</td><td class='num muted'>—</td><td class='num muted'>—</td></tr><tr><td><strong>市内交通</strong></td><td class='num muted'>—</td><td class='num'>¥281.52<div class='sub-local'>EUR 36</div></td><td class='num'>¥281.52<div class='sub-local'>EUR 36</div></td><td class='num'>¥281.52<div class='sub-local'>EUR 36</div></td></tr><tr><td><strong>签证与方案附加费</strong></td><td class='num'>¥2,264.70<div class='sub-local'>EUR 85</div></td><td class='num'>¥1,600.00</td><td class='num'>¥1,600.00</td><td class='num'>¥1,600.00</td></tr><tr><td><strong>餐饮估算</strong></td><td class='num'>¥3,425.30<div class='sub-local'>CHF 190 + EUR 240</div></td><td class='num'>¥3,425.30<div class='sub-local'>CHF 190 + EUR 240</div></td><td class='num'>¥3,425.30<div class='sub-local'>CHF 190 + EUR 240</div></td><td class='num'>¥3,425.30<div class='sub-local'>CHF 190 + EUR 240</div></td></tr><tr><td><strong>杂项备用</strong></td><td class='num'>¥400.00</td><td class='num'>¥400.00</td><td class='num'>¥400.00</td><td class='num muted'>—</td></tr>
+          <tr class="row-total"><td><strong>合计（结算币 CNY）</strong></td><td class='num'><strong>¥27,243.90</strong></td><td class='num'><strong>¥27,628.02</strong></td><td class='num'><strong>¥25,168.02</strong></td><td class='num'><strong>≥ ¥18,692.02</strong></td></tr>
+          <tr><td><strong>原币报价汇总</strong></td><td class='sub-cell'>CNY 16,220 + EUR 1,170 + CHF 230</td><td class='sub-cell'>CNY 16,220 + CHF 612 + EUR 821</td><td class='sub-cell'>CNY 13,760 + CHF 612 + EUR 821</td><td class='sub-cell'>CNY 9,240 + CHF 372 + EUR 821</td></tr>
+          <tr><td><strong>缺失必选数据</strong></td><td class='sub-cell muted'>无</td><td class='sub-cell muted'>无</td><td class='sub-cell muted'>无</td><td class='sub-cell warn-text'>香港—苏黎世段托运行李费（需托运但未标明）；香港—苏黎世段机场税费（taxes_included=null）</td></tr>
+        </tbody>
+      </table>
+      <h2 class="section-title">关键估算假设与口径说明</h2>
+      <ul class="notes-list"><li><strong>直飞苏黎世 + 跨国租车 + 米兰直飞：</strong>租车按紧凑型燃油车保守默认规格估算（安全续航 440 km，油耗 7.5 L/100km）； 瑞士高速年票 e-Vignette CHF 40 归入通票科目，不重复计入过路费； 参考中间汇率不含银行结售汇点差与信用卡外币手续费。</li><li><strong>直飞苏黎世 + 瑞意城际铁路 + 米兰直飞：</strong>苏黎世—科莫—米兰 EuroCity 票价采官网参考区间中位数（±540 CNY 波动）； 瑞士半价卡按每人 1 份（CHF 120 × 2）计入通票科目。</li><li><strong>多哈中转联程航班 + 城际铁路：</strong>多哈联程直挂行李按航司含 23kg 托运计入，单程多哈中转候机约 3h 20m。</li><li><strong>香港自助中转拆票航班 + 城际铁路：</strong>Kiwi 拆票自助中转需入境提取行李并重新值机，缺口费用未计入下界。</li></ul>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 3 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="a-day-1">
+    <div class="page-body">
+      
+      <h1 class="page-title">D1 | 2026-05-01 | 上海 → 飞往苏黎世 <span class="title-local">Shanghai → Flight to Zürich</span></h1>
+      <div class="facts"><div class="fact-row"><div class="fact-label">当地时区</div><div class="fact-value">Asia/Shanghai（UTC+8）</div></div><div class="fact-row"><div class="fact-label">当日天气</div><div class="fact-value">上海：晴转多云 17–24°C（出发地）</div></div><div class="fact-row"><div class="fact-label">航班班次</div><div class="fact-value">LX189（瑞士国际航空 SWISS）上海浦东国际机场 PVG T2 23:45 UTC+8 → 苏黎世机场 ZRH 06:15+1天 UTC+2 | 12h 30m · 直飞 | 含 1×23kg 托运 · 经济舱含税</div></div><div class="fact-row"><div class="fact-label">交通 / 自驾</div><div class="fact-value">当日无自驾段（市内打车/磁悬浮赴浦东机场）</div></div><div class="fact-row"><div class="fact-label">住宿状态</div><div class="fact-value">[机上过夜] 瑞航 LX189 跨洲际红眼航班（SWISS LX189 Overnight Flight (PVG → ZRH)）— 无酒店房晚，次日 06:15 当地时间落地苏黎世</div></div><div class="fact-row"><div class="fact-label">补能结论</div><div class="fact-value">不适用（当日无自驾）</div></div></div>
+      <h2 class="section-title">时间轴（默认 UTC+8，跨时区项单独标出）</h2>
+      <table class="timeline-table compact-table">
+        <thead><tr><th style="width:22%">当地时间</th><th>行程安排</th></tr></thead>
+        <tbody><tr><td><strong>19:30-20:45</strong></td><td><span class='pill-muted'>接驳</span> 上海市区出发前往上海浦东国际机场 T2 航站楼（Shanghai Pudong Intl, PVG T2）。</td></tr><tr><td><strong>21:00-23:15</strong></td><td><span class='pill-muted'>缓冲</span> 办理瑞航 LX189 国际值机、行李托运、出境边检及安检（满足 150 min 国际出发推荐缓冲）。</td></tr><tr><td><strong>23:45 → 06:15+1</strong><div class='sub-local'>UTC+8 → UTC+2</div></td><td><span class='pill-muted'>航班</span> 搭乘 LX189 直飞苏黎世机场（Zürich Airport, ZRH），航程 12h 30m，机上过夜（时差 -6 小时）。</td></tr></tbody>
+      </table>
+      <h2 class="section-title">美食推荐（双语标注）</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:24%">名称（中 / 原文）</th><th style="width:14%">类型</th><th style="width:23%">当地地址</th><th style="width:25%">推荐理由</th><th style="width:14%">参考人均</th></tr></thead>
+        <tbody><tr><td><strong>浦东机场 T2 国际出发区餐饮简餐</strong><div class='sub-local'>PVG Terminal 2 Airside Dining</div></td><td>出发前简餐</td><td>浦东机场 T2 国际安检后候机区</td><td>红眼航班登机前垫餐，避免过晚进食影响机上睡眠。</td><td class='num'>CNY 60–110 / 人</td></tr></tbody>
+      </table>
+      <h2 class="section-title">当日备注</h2>
+      <ul class="notes-list"><li>随身登机包备好护照、申根险打印件、酒店预订单、驾照原件及认证翻译件，切勿托运。</li><li>苏黎世次日清晨约 9°C，随身带一件轻便防风外套，落地即可穿着。</li></ul>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 4 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="a-day-2">
+    <div class="page-body">
+      
+      <h1 class="page-title">D2 | 2026-05-02 | 苏黎世 → 科莫湖贝拉焦 <span class="title-local">Zürich → Bellagio, Lago di Como</span></h1>
+      <div class="facts"><div class="fact-row"><div class="fact-label">当地时区</div><div class="fact-value">Europe/Zurich（UTC+2）</div></div><div class="fact-row"><div class="fact-label">当日天气</div><div class="fact-value">苏黎世/湖区：多云间晴 9–18°C（Open-Meteo）</div></div><div class="fact-row"><div class="fact-label">交通 / 自驾</div><div class="fact-value">苏黎世机场 → 圣哥达隧道 → 卢加诺 → 贝拉焦，约 225 km / 3h 20m（跨申根内境 CH→IT，需瑞士 e-Vignette）。</div></div><div class="fact-row"><div class="fact-label">住宿状态</div><div class="fact-value">[酒店入住] 贝拉焦观景酒店（Hotel Belvedere Bellagio）— Via Valassina 31, 22021 Bellagio CO, Italy</div></div><div class="fact-row"><div class="fact-label">补能结论</div><div class="fact-value">单日 225 km / 紧凑燃油车安全续航 440 km（累计 225 km），无需必停；沿途卢加诺 Agrola 加油站可随时补油。</div></div></div>
+      <h2 class="section-title">时间轴（默认 UTC+2，跨时区项单独标出）</h2>
+      <table class="timeline-table compact-table">
+        <thead><tr><th style="width:22%">当地时间</th><th>行程安排</th></tr></thead>
+        <tbody><tr><td><strong>06:15-07:30</strong><div class='sub-local'>UTC+2</div></td><td><span class='pill-muted'>通关</span> 抵达苏黎世机场（ZRH），办理申根入境边检、提取托运行李并稍作洗漱休整（60+ min 缓冲）。</td></tr><tr><td><strong>07:45-08:30</strong></td><td><span class='pill-muted'>取车</span> 机场租车中心取车，现场核验：瑞士电子高速年票、CH→IT 书面跨国授权函、车况拍照。</td></tr><tr><td><strong>09:00-11:00</strong></td><td><span class='pill-muted'>游览</span> 苏黎世老城轻散步：班霍夫大街（Bahnhofstrasse）→ 林登霍夫山丘（Lindenhof）→ 利马特河畔，缓解红眼倒时差。</td></tr><tr><td><strong>12:15-16:00</strong></td><td><span class='pill-muted'>自驾</span> 沿 A2 高速经圣哥达隧道（Gotthard-Strassentunnel）南下，途径卢加诺（Lugano）短休后进入意大利科莫湖区（225 km / 约 3h 20m）。</td></tr><tr><td><strong>16:30-18:30</strong></td><td><span class='pill-muted'>入住</span> 抵达贝拉焦观景酒店办理入住并停妥车辆，傍晚漫步贝拉焦湖畔阶梯老街（Salita Serbelloni）。</td></tr></tbody>
+      </table>
+      <h2 class="section-title">美食推荐（双语标注）</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:24%">名称（中 / 原文）</th><th style="width:14%">类型</th><th style="width:23%">当地地址</th><th style="width:25%">推荐理由</th><th style="width:14%">参考人均</th></tr></thead>
+        <tbody><tr><td><strong>斯普林利百年甜品早午餐</strong><div class='sub-local'>Confiserie Sprüngli (Paradeplatz)</div></td><td>瑞士早午餐</td><td>Bahnhofstrasse 21, 8001 Zürich</td><td>落地后醒神热饮与招牌马卡龙 Luxemburgerli，步行可达老城景点。</td><td class='num'>CHF 22–35 / 人</td></tr><tr><td><strong>卢加诺老城湖畔小馆</strong><div class='sub-local'>Ristorante Grand Café Al Porto</div></td><td>瑞意融合简餐</td><td>Via Pessina 3, 6900 Lugano</td><td>长途跨阿尔卑斯中段休息点，提神意式咖啡与轻食午餐。</td><td class='num'>CHF 28–42 / 人</td></tr><tr><td><strong>贝拉焦比利海鲜湖鱼馆</strong><div class='sub-local'>Ristorante Bilacus</div></td><td>科莫湖传统菜</td><td>Salita Serbelloni 32, 22021 Bellagio CO</td><td>高分湖鱼烩饭与露台用餐体验，步行距酒店 8 分钟。</td><td class='num'>EUR 35–55 / 人</td></tr></tbody>
+      </table>
+      <h2 class="section-title">当日备注</h2>
+      <ul class="notes-list"><li>红眼落地首日故意控低景点密度（≤ 2 处核心区），切勿疲劳驾驶；圣哥达隧道节假日易拥堵，出发前查看实时路况。</li><li>意大利科莫湖沿岸弯道偏窄，谨慎错车并提前确认酒店免费停车位。</li></ul>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 5 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="a-day-3">
+    <div class="page-body">
+      
+      <h1 class="page-title">D3 | 2026-05-03 | 科莫湖 → 米兰市中心 <span class="title-local">Bellagio → Milano</span></h1>
+      <div class="facts"><div class="fact-row"><div class="fact-label">当地时区</div><div class="fact-value">Europe/Rome（UTC+2）</div></div><div class="fact-row"><div class="fact-label">当日天气</div><div class="fact-value">米兰：晴 13–23°C（Open-Meteo）</div></div><div class="fact-row"><div class="fact-label">交通 / 自驾</div><div class="fact-value">贝拉焦 → 米兰外围 P+R 停车场（Lampugnano），约 90 km / 1h 35m；规避米兰 Area C / ZTL 限行区，换乘地铁 M1 入城。</div></div><div class="fact-row"><div class="fact-label">住宿状态</div><div class="fact-value">[酒店入住] 米兰大教堂斯帕达里酒店（Hotel Spadari al Duomo）— Via Spadari 11, 20123 Milano MI, Italy</div></div><div class="fact-row"><div class="fact-label">补能结论</div><div class="fact-value">两日累计 315 km / 安全续航 440 km（剩余余量 125 km）；次日赴机场前须在 A8 高速加油站加满油箱以便满油还车。</div></div></div>
+      <h2 class="section-title">时间轴（默认 UTC+2，跨时区项单独标出）</h2>
+      <table class="timeline-table compact-table">
+        <thead><tr><th style="width:22%">当地时间</th><th>行程安排</th></tr></thead>
+        <tbody><tr><td><strong>09:00-10:45</strong></td><td><span class='pill-muted'>游览</span> 梅尔齐别墅湖滨花园（Giardini di Villa Melzi）晨游，避开午后团客高峰。</td></tr><tr><td><strong>11:00-12:45</strong></td><td><span class='pill-muted'>自驾</span> 退房驾车前往米兰西郊 P+R 停车场（ATM Parcheggio Lampugnano，90 km / 1h 35m），切勿驶入市中心 ZTL / Area C。</td></tr><tr><td><strong>13:00-13:45</strong></td><td><span class='pill-muted'>入住</span> 乘地铁 M1 红线至 Duomo 站，步行 3 分钟至米兰大教堂斯帕达里酒店寄存/入住。</td></tr><tr><td><strong>14:30-17:30</strong></td><td><span class='pill-muted'>游览</span> 米兰大教堂（Duomo di Milano）登顶 + 埃马努埃莱二世长廊（Galleria Vittorio Emanuele II）+ 斯卡拉广场步行游览。</td></tr><tr><td><strong>18:00-20:00</strong></td><td><span class='pill-muted'>漫步</span> 布雷拉艺术区（Brera）街区散步与晚餐，步行回酒店休息。</td></tr></tbody>
+      </table>
+      <h2 class="section-title">美食推荐（双语标注）</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:24%">名称（中 / 原文）</th><th style="width:14%">类型</th><th style="width:23%">当地地址</th><th style="width:25%">推荐理由</th><th style="width:14%">参考人均</th></tr></thead>
+        <tbody><tr><td><strong>卢伊尼百年油炸披萨饺</strong><div class='sub-local'>Luini Panzerotti</div></td><td>米兰经典小吃</td><td>Via Santa Radegonda 16, 20121 Milano MI</td><td>大教堂旁必吃平价手工油炸披萨饺，适合午后快餐。</td><td class='num'>EUR 6–12 / 人</td></tr><tr><td><strong>布雷拉传统伦巴第小馆</strong><div class='sub-local'>Trattoria Torre di Pisa</div></td><td>传统米兰菜</td><td>Via Fiori Chiari 21/5, 20121 Milano MI</td><td>招牌米兰藏红花烩饭（Risotto alla Milanese）与小牛排。</td><td class='num'>EUR 35–50 / 人</td></tr><tr><td><strong>克莱奥拉手工意式冰淇淋</strong><div class='sub-local'>Cioccolatitaliani (Via Torino)</div></td><td>甜品 / Gelato</td><td>Via Torino 21, 20123 Milano MI</td><td>距酒店步行 4 分钟，现淋热巧克力蛋筒口碑稳定。</td><td class='num'>EUR 5–9 / 人</td></tr></tbody>
+      </table>
+      <h2 class="section-title">当日备注</h2>
+      <ul class="notes-list"><li>米兰大教堂登顶电梯票建议提前官网预约，避免现场排队超过 45 分钟。</li><li>意大利酒店现场另收米兰市政府城市税（约 EUR 5/人/晚，不在预付房费内）。</li></ul>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 6 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="a-day-4">
+    <div class="page-body">
+      
+      <h1 class="page-title">D4 | 2026-05-04 | 米兰 → 返程抵上海 <span class="title-local">Milano → Return to Shanghai</span></h1>
+      <div class="facts"><div class="fact-row"><div class="fact-label">当地时区</div><div class="fact-value">Europe/Rome（UTC+2）</div></div><div class="fact-row"><div class="fact-label">当日天气</div><div class="fact-value">米兰：多云 14–22°C（Open-Meteo）</div></div><div class="fact-row"><div class="fact-label">航班班次</div><div class="fact-value">CA968（中国国际航空 Air China）米兰马尔彭萨机场 MXP T1 13:30 UTC+2 → 上海浦东国际机场 PVG T2 06:40+1天 UTC+8 | 11h 10m · 直飞 | 含 2×23kg 托运 · 经济舱含税</div></div><div class="fact-row"><div class="fact-label">交通 / 自驾</div><div class="fact-value">米兰外围 P+R 车库 → 马尔彭萨机场 T1 还车点，约 52 km / 50 min（含沿途加油补满）。</div></div><div class="fact-row"><div class="fact-label">住宿状态</div><div class="fact-value">[返程抵家] 国航 CA968 跨夜返程航班（次日 06:40 抵沪）（Air China CA968 Return Flight (MXP → PVG)）— 无酒店住宿，抵达浦东后返回住所</div></div><div class="fact-row"><div class="fact-label">补能结论</div><div class="fact-value">累计总里程 367 km（触达还车满油提醒）；在距机场 6 km 处 Q8 加油站（SS336）加满油并保留小票备查。</div></div></div>
+      <h2 class="section-title">时间轴（默认 UTC+2，跨时区项单独标出）</h2>
+      <table class="timeline-table compact-table">
+        <thead><tr><th style="width:22%">当地时间</th><th>行程安排</th></tr></thead>
+        <tbody><tr><td><strong>08:30-09:15</strong></td><td><span class='pill-muted'>接驳</span> 退房乘地铁 M1 返回 Lampugnano 停车场取车。</td></tr><tr><td><strong>09:15-10:25</strong></td><td><span class='pill-muted'>自驾/补能</span> 驾车 52 km 前往马尔彭萨机场（MXP T1），机场前 Q8 加油站加满油箱并留存收据，完成还车验收（15 min）。</td></tr><tr><td><strong>10:30-13:00</strong></td><td><span class='pill-muted'>退税/值机</span> 办理欧盟离境退税盖章（Global Blue / Planet）、CA968 托运值机、出境边检及安检（满足 150 min 国际缓冲）。</td></tr><tr><td><strong>13:30 → 06:40+1</strong><div class='sub-local'>UTC+2 → UTC+8</div></td><td><span class='pill-muted'>航班</span> 搭乘 CA968 直飞返回上海浦东国际机场（PVG T2），航程 11h 10m，次日 06:40 当地时间抵达。</td></tr></tbody>
+      </table>
+      <h2 class="section-title">美食推荐（双语标注）</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:24%">名称（中 / 原文）</th><th style="width:14%">类型</th><th style="width:23%">当地地址</th><th style="width:25%">推荐理由</th><th style="width:14%">参考人均</th></tr></thead>
+        <tbody><tr><td><strong>马尔彭萨 T1 意式咖啡与帕尼尼吧</strong><div class='sub-local'>Ferrari Spazio Bollicine / Panino Giusto (MXP T1)</div></td><td>候机简餐</td><td>Milano Malpensa Airport Terminal 1, Airside</td><td>过关后轻松解决午餐，品尝返程前最后一杯意式浓缩。</td><td class='num'>EUR 14–24 / 人</td></tr></tbody>
+      </table>
+      <h2 class="section-title">当日备注</h2>
+      <ul class="notes-list"><li>若需托运行李内商品退税，务必先在值机前持未封箱商品至海关柜台验货盖章，再办理托运。</li><li>租车还车时拍摄仪表盘油表、里程数与车身四角留档，防止异地/跨国还车争议。</li></ul>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 7 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell hotels" id="a-hotels">
+    <div class="page-body">
+      
+      <h1 class="page-title">住宿总览</h1>
+      <p class="source-note">主推方案共 4 天 3 晚：D1 机上过夜（in_transit），D2–D3 酒店 2 晚（已对账），D4 返程航班抵家（return_home）。</p>
+      <table class="compact-table">
+        <thead><tr><th style="width:13%">城市</th><th style="width:19%">酒店（中 / 原文）</th><th style="width:29%">当地地址与停车依据</th><th style="width:14%">入住日期</th><th style="width:18%">每晚原价 / 折算</th><th style="width:7%">评分</th></tr></thead>
+        <tbody><tr><td><strong>科莫湖贝拉焦</strong><div class='sub-local'>Bellagio (IT)</div></td><td><strong>贝拉焦观景酒店</strong><div class='sub-local'>Hotel Belvedere Bellagio</div></td><td>Via Valassina 31, 22021 Bellagio CO, Italy<div class='sub-local'>停车：住客免费露天车位（建议预订时备注车牌）</div></td><td>2026-05-02<br>至 2026-05-03（1晚）</td><td class='num'><strong>EUR 210.00</strong><div class='sub-local'>≈ ¥1642.20</div><div class='sub-local'>不含当地城市税约 EUR 3/人/晚（到店现付）</div></td><td class='num'>4.7</td></tr><tr><td><strong>米兰</strong><div class='sub-local'>Milano (IT)</div></td><td><strong>米兰大教堂斯帕达里酒店</strong><div class='sub-local'>Hotel Spadari al Duomo</div></td><td>Via Spadari 11, 20123 Milano MI, Italy<div class='sub-local'>停车：位于 ZTL 限行区内，自驾须停外围 P+R 车库（Lampugnano）乘 M1 入城</div></td><td>2026-05-03<br>至 2026-05-04（1晚）</td><td class='num'><strong>EUR 245.00</strong><div class='sub-local'>≈ ¥1915.90</div><div class='sub-local'>不含米兰城市税约 EUR 5/人/晚（到店现付）</div></td><td class='num'>4.8</td></tr></tbody>
+      </table>
+      <h2 class="section-title">跨境预订核对项</h2>
+      <ul class="lead-list">
+        <li>入住前以酒店原名与当地地址核对导航位置，确认米兰酒店位于 ZTL 限行区内须停外围车库。</li>
+        <li>核实酒店免费取消截止时间（按酒店当地时区 UTC+2 计算）及到店现付城市税标准。</li>
+        <li>申根签证递签前确保酒店预订单覆盖全部陆地住宿晚数且入住人姓名与护照拼音一致。</li>
+      </ul>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 8 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix" id="a-appendix-prep">
+    <div class="page-body">
+      
+      <h1 class="page-title">附录 1：跨境行前准备与自驾合规（Travel Prep）</h1>
+      <div class="alert-warn">重要免责声明：签证、签注、过境及境外自驾法规随时可能调整，以下信息仅作规划参考，绝不构成官方通关或驾驶许可保证。出行前请务必通过目的地使领馆/移民局官网、交通管理部门官网及承运航司二次复核最新政策。</div>
+      <h2 class="section-title">入境与过境政策指引（Entry Advisories）</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:28%">适用范围与证件口径</th><th>政策要点与官方核验入口</th></tr></thead>
+        <tbody><tr><td><strong>申根区多国联游入境（瑞士 CH + 意大利 IT）</strong><div class='sub-local'>护照口径：中国内地普通护照（CN）</div></td><td>须提前办理申根 C 类短期旅游签证；瑞士与意大利停留晚数相同且首入国为瑞士，应向瑞士使领馆/签证中心递交。瑞意陆路跨境属申根内部无常态边检，但须全程随身携带护照原件、有效签证及申根医疗保险单（保额 ≥ 3 万欧元）。<div class='sub-local mono'>https://www.sem.admin.ch/sem/en/home/themen/einreise.html</div></td></tr><tr><td><strong>备选中转方案过境提示（多哈 QA / 香港 HK）</strong><div class='sub-local'>护照口径：中国内地普通护照（CN）</div></td><td>若改选多哈联程直挂航班，在哈马德国际机场禁区内 24 小时转机无需过境签；若改选香港自助中转拆票方案，须提行李入境再值机，持护照+联程机票通常可获 7 天过境逗留但须留足 ≥ 180 分钟衔接并核实无行李延误风险。<div class='sub-local mono'>https://www.immd.gov.hk/eng/services/visas/visit-transit/</div></td></tr></tbody>
+      </table>
+      <h2 class="section-title">境外自驾合规指引（Driving Advisories）</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:28%">法域与通行方向</th><th>证件、收费、限行区与停车规范</th></tr></thead>
+        <tbody><tr><td><strong>瑞士 Switzerland</strong><div class='sub-local'>单边有条件认可（入境 12 个月内）</div><div class='sub-local'>右行左舵（与中国大陆一致） · km/h</div></td><td><strong>必带证件：</strong>中国内地驾照原件、英文公证件 / 官方认可翻译件、护照原件、主驾名下国际实体信用卡（租车押金）<br><strong>收费与限行：</strong>全国高速公路强制购买年度高速贴（e-Vignette CHF 40），无按次收费站。 无米兰式 ZTL，但老城步行区禁止驶入，请停入带 P 标识公共车库。<br><strong>停车：</strong>白线付费计时，蓝线需配合蓝色停车盘（Parkscheibe）限停 1 小时，黄线私用禁停。<div class='sub-local mono'>https://www.astra.admin.ch/</div></td></tr><tr><td><strong>意大利 Italy</strong><div class='sub-local'>单边有条件认可（须认证译本）</div><div class='sub-local'>右行左舵（与中国大陆一致） · km/h</div></td><td><strong>必带证件：</strong>中国内地驾照原件、使领馆认证/宣誓意大利语翻译件、租车行书面跨国行驶授权函（CH→IT）、主驾实体信用卡<br><strong>收费与限行：</strong>Autostrada 按里程取卡缴费（走白/蓝 Cash/Card 通道，勿误入黄色 Telepass 道）；米兰工作日有 Area C 拥堵费。 高危：米兰市中心及历史老城设 ZTL 限行区与 Area C，摄像头自动抓拍罚款（EUR 80+），本行程已安排停外围 P+R 换乘地铁。<br><strong>停车：</strong>白线免费、蓝线付费计时、黄线居民/残疾人专用严禁停放；科莫湖老城泊位紧张优先用酒店车位。<div class='sub-local mono'>https://www.mit.gov.it/</div></td></tr></tbody>
+      </table>
+      <h2 class="section-title">目的地通用实用信息（Practical Essentials）</h2>
+      <div class="facts">
+        <div class="fact-row"><div class="fact-label">支付与货币</div><div class="fact-value">瑞士使用瑞郎 CHF、意大利使用欧元 EUR；Visa/Mastercard 芯片卡与非接支付极普及，建议备 CHF 40 + EUR 50 零钱用于停车与城市税。</div></div>
+        <div class="fact-row"><div class="fact-label">通讯与流量</div><div class="fact-value">欧洲漫游 eSIM/流量包需特别确认覆盖非欧盟成员国瑞士（CH），避免入境瑞士触发高额漫游费。</div></div>
+        <div class="fact-row"><div class="fact-label">电源与插头</div><div class="fact-value">230V / 50Hz；瑞士为 Type J 三圆孔，意大利为 Type L/F，带欧标双细圆脚（Type C）转换头可通用多数小功率设备。</div></div>
+        <div class="fact-row"><div class="fact-label">急救与习俗</div><div class="fact-value">欧盟与瑞士统一紧急电话 112；瑞士周日多数商超关闭；意大利餐厅常收桌位费 Coperto（EUR 2–4/人），离境机场退税需留足排队时间。</div></div>
+      </div>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 9 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix" id="a-appendix-risks">
+    <div class="page-body">
+      
+      <h1 class="page-title">附录 2：风险与未采纳方案</h1>
+      <table class="compact-table">
+        <thead><tr><th style="width:11%">级别</th><th style="width:26%">风险项 / 淘汰方案</th><th>详细说明与应对建议</th></tr></thead>
+        <tbody><tr><td><span class='sev-high'>HIGH</span></td><td><strong>条件推荐预警（Blocked Contender）</strong></td><td>「香港自助中转拆票航班」已知下界低于主推方案，因缺失第 2 段税费及托运行李费而标记为 incomplete；如用户倾向低价且可接受自助中转风险，须补齐票规后重算。</td></tr><tr><td><span class='sev-high'>HIGH</span></td><td><strong>跨国租车书面授权与异地还车</strong></td><td>瑞士取车、意大利行驶及还车（CH → IT）必须提前获租车行书面跨国许可，并确认已含异地还车费（当前按 EUR 85 计入）。</td></tr><tr><td><span class='sev-high'>HIGH</span></td><td><strong>米兰 ZTL / Area C 自动抓拍限行</strong></td><td>米兰市中心酒店位于历史限行区内，自驾车误入将产生 EUR 80+ 罚单及车行代缴手续费；务必按行程停放于外围 P+R 车库。</td></tr><tr><td><span class='sev-medium'>MEDIUM</span></td><td><strong>租车车款按保守默认物理规格估算</strong></td><td>目的地紧凑型燃油车未锁定具体车款，续航与油耗按保守默认档位（440 km / 7.5 L/100km）测算，实际取车后以实车为准。</td></tr><tr><td><span class='sev-medium'>MEDIUM</span></td><td><strong>汇率基准与刷卡点差</strong></td><td>多币种折算采用 2026-04-28 央行参考中间价（CHF=8.15 / EUR=7.82 CNY），不含银行购汇点差与外币交易费。</td></tr><tr><td><span class='sev-low'>LOW</span></td><td><strong>意大利酒店到店现付城市税</strong></td><td>科莫湖及米兰酒店报价通常不含当地城市税（EUR 3–5/人/晚），需入住时另行支付。</td></tr><tr><td><span class='sev-info'>INFO</span></td><td><strong>未采纳方案：上海全程自有车自驾</strong></td><td>跨欧亚大陆单程超 9,000 km 且需多国过境签与车辆 ATA 单证册，4 日短途行程不可行，标为 not_applicable。</td></tr></tbody>
+      </table>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 10 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix source-index" id="a-src-1">
+    <div class="page-body">
+      
+      <h1 class="page-title">来源索引 (1/2)</h1>
+      <p class="source-note">本方案所有航班、路线、汇率、酒店、天气与官方入境/自驾信息均对应下列可审计 Source Entry；Open-Meteo 天气数据遵循 CC BY 4.0 许可。</p>
+      <table class="source-table">
+        <thead><tr><th style="width:19%">ID</th><th style="width:16%">数据来源</th><th style="width:22%">标签</th><th style="width:16%">检索时间</th><th style="width:27%">详情与署名</th></tr></thead>
+        <tbody><tr><td class='mono'>src-flyai-lx189</td><td>Fliggy FlyAI MCP</td><td>航班 LX189 PVG→ZRH 经济舱含税报价</td><td class='mono'>2026-04-28T10:15+08:00</td><td>直飞 12h30m，含 23kg 托运，CNY 5,900+税 1,210/人</td></tr><tr><td class='mono'>src-flyai-ca968</td><td>Fliggy FlyAI MCP</td><td>航班 CA968 MXP→PVG 经济舱含税报价</td><td class='mono'>2026-04-28T10:18+08:00</td><td>直飞 11h10m，含 2×23kg 托运</td></tr><tr><td class='mono'>src-kiwi-1stop</td><td>Kiwi.com MCP</td><td>多哈中转联程及香港自助中转候选</td><td class='mono'>2026-04-28T10:22+08:00</td><td>联程总价 CNY 11,760；香港拆票缺第 2 段行李及税费</td></tr><tr><td class='mono'>src-tomtom-ch-it</td><td>TomTom Maps MCP</td><td>苏黎世→贝拉焦→米兰→MXP 路由</td><td class='mono'>2026-04-28T10:30+08:00</td><td>225 km (200m) + 90 km (95m) + 52 km (50m)；含卢加诺/Q8 加油 POI</td></tr><tr><td class='mono'>src-rail-sbb-ti</td><td>Overseas Rail Portal</td><td>SBB / Trenitalia EuroCity 参考票价区间</td><td class='mono'>2026-04-28T10:35+08:00</td><td>ZRH–Como–Milano 参考区间，含瑞士半价卡 CHF 120/人</td></tr><tr><td class='mono'>src-fx-chf-cny</td><td>Frankfurter v2 (ECB)</td><td>FX Snapshot: CHF → CNY</td><td class='mono'>2026-04-28T09:00+08:00</td><td>1 CHF = 8.15 CNY (reference_mid, 2026-04-28)</td></tr><tr><td class='mono'>src-fx-eur-cny</td><td>Frankfurter v2 (ECB)</td><td>FX Snapshot: EUR → CNY</td><td class='mono'>2026-04-28T09:00+08:00</td><td>1 EUR = 7.82 CNY (reference_mid, 2026-04-28)</td></tr><tr><td class='mono'>src-tripcom-hotels</td><td>Trip.com snapshot</td><td>贝拉焦与米兰酒店含税前报价快照</td><td class='mono'>2026-04-28T10:40+08:00</td><td>Belvedere EUR 210/晚 (4.7)；Spadari EUR 245/晚 (4.8)</td></tr><tr><td class='mono'>src-amap-weather-sh-d1</td><td>Amap MCP</td><td>上海 2026-05-01 天气预报</td><td class='mono'>2026-04-28T10:45+08:00</td><td>晴转多云 17–24°C (exact)</td></tr><tr><td class='mono'>src-om-weather-zrh-d2</td><td>Open-Meteo (CC BY 4.0)</td><td>苏黎世/科莫湖/米兰 05-02~04 天气预报</td><td class='mono'>2026-04-28T10:46+08:00</td><td>Weather data by Open-Meteo.com (CC BY 4.0); exact 3-day window</td></tr></tbody>
+      </table>
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 11 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix source-index" id="a-src-2">
+    <div class="page-body">
+      
+      <h1 class="page-title">来源索引 (2/2)</h1>
+      <p class="source-note">本方案所有航班、路线、汇率、酒店、天气与官方入境/自驾信息均对应下列可审计 Source Entry；Open-Meteo 天气数据遵循 CC BY 4.0 许可。</p>
+      <table class="source-table">
+        <thead><tr><th style="width:19%">ID</th><th style="width:16%">数据来源</th><th style="width:22%">标签</th><th style="width:16%">检索时间</th><th style="width:27%">详情与署名</th></tr></thead>
+        <tbody><tr><td class='mono'>src-official-ch-sem</td><td>Official Portal (SEM)</td><td>瑞士联邦移民局申根入境指南</td><td class='mono'>2026-04-28T10:50+08:00</td><td>sem.admin.ch — 申根 C 类签与首入国递交规则</td></tr><tr><td class='mono'>src-official-hk-immd</td><td>Official Portal (ImmD)</td><td>香港入境事务处过境逗留说明</td><td class='mono'>2026-04-28T10:52+08:00</td><td>immd.gov.hk — 持中国护照过境香港 7 天条件</td></tr><tr><td class='mono'>src-official-ch-astra</td><td>Official Portal (ASTRA)</td><td>瑞士联邦公路局外国驾照与 e-Vignette 规则</td><td class='mono'>2026-04-28T10:55+08:00</td><td>astra.admin.ch — 12 个月内认证译本驾驶与 CHF 40 年票</td></tr><tr><td class='mono'>src-official-it-mit</td><td>Official Portal (MIT)</td><td>意大利交通部外籍驾驶与米兰 Area C / ZTL 说明</td><td class='mono'>2026-04-28T10:56+08:00</td><td>mit.gov.it &amp; comune.milano.it — 译本要求与限行区规定</td></tr></tbody>
+      </table>
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | A</span>
+      <span class="footer-page">第 12 / 12 页</span>
+    </footer>
+  </section>
+  </div>
+  
+  <div class="variant-container" id="variant-B" data-variant="B">
+    <div class="proto-banner">
+      <div>
+        <div><strong>PROTOTYPE Variant B — 现代卡片看板 · 独立行前页</strong>（共 11 页 A4）</div>
+        <div class="proto-struct">设计特征：2×2 方案对比卡片；成本后条件插入独立 Travel Prep 页；每日页配登机牌航班头卡、语义徽章与灰色 NAV 导航地址条</div>
+        <div class="proto-struct">页序骨架：1 封面总览 → 2 卡片成本看板 → ★ 独立行前准备 → 3 每日(4页) → 4 酒店导航卡 → 5 风险 + 来源(2页)</div>
+      </div>
+      <div style="font-size:7.6pt;color:#9cc;white-space:nowrap">← / → 切换方案<br>Ctrl+P 预览打印</div>
+    </div>
+    
+  <section class="page page-shell overview" id="b-overview">
+    <div class="page-body">
+      
+      <div class="b-hero">
+        <div class="b-hero-kicker">TRAVEL MASTER v2 · 跨境开口程方案（条件插入独立行前页）</div>
+        <h1 class="b-hero-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本）</h1>
+        <div class="b-hero-route">
+          <span>上海 <b>PVG</b></span><i>→</i><span>苏黎世 <b>ZRH</b></span><i>→</i><span>科莫湖 <b>Bellagio</b></span><i>→</i><span>米兰 <b>MXP</b></span><i>→</i><span>上海 <b>PVG</b></span>
+        </div>
+        <div class="b-hero-kpis">
+          <div><label>日期</label><strong>05-01 ~ 05-04 (4天)</strong></div>
+          <div><label>人数 / 房间</label><strong>2人 · 1间</strong></div>
+          <div><label>跨时区</label><strong>UTC+8 → UTC+2 (-6h)</strong></div>
+          <div><label>主推总额 (CNY)</label><strong>¥27,243.90</strong></div>
+        </div>
+      </div>
+      <div class="alert-warn">
+        <strong>条件推荐（Conditional）：</strong>主推「直飞苏黎世 + 跨国租车 + 米兰直飞」（综合分 85.6）；另有 1 个缺数据竞争方案「香港自助中转拆票航班 + 城际铁路」下界更低，详见成本看板页。
+      </div>
+      <div class="b-pill-strip">
+        <span><b>偏好：</b>均衡 (40/30/15/15)</span>
+        <span><b>原币：</b>CNY 16,220 + EUR 1,170 + CHF 230</span>
+        <span><b>汇率：</b>1 CHF=8.15 / 1 EUR=7.82 CNY</span>
+      </div>
+      <h2 class="section-title">主推日程速览</h2>
+      <div class="b-day-list"><div class='b-day-strip'><div class='b-day-num'>D1<span>05-01</span></div><div class='b-day-main'><div class='b-day-loc'><strong>上海 → 飞往苏黎世</strong> <span class='b-local-inline'>Shanghai → Flight to Zürich</span> <span class='b-tz-chip'>UTC+8</span></div><div class='b-day-sub'>当日无自驾段（市内打车/磁悬浮赴浦东机场）</div></div><div class='b-day-lodging'><span class='pill-muted'>机上过夜</span><div>瑞航 LX189 跨洲际红眼航班</div></div></div><div class='b-day-strip'><div class='b-day-num'>D2<span>05-02</span></div><div class='b-day-main'><div class='b-day-loc'><strong>苏黎世 → 科莫湖贝拉焦</strong> <span class='b-local-inline'>Zürich → Bellagio, Lago di Como</span> <span class='b-tz-chip'>UTC+2</span></div><div class='b-day-sub'>苏黎世机场 → 圣哥达隧道 → 卢加诺 → 贝拉焦，约 225 km / 3h 20m（跨申根内境 CH→IT，需瑞士 e-Vignette）。</div></div><div class='b-day-lodging'><span class='pill-muted'>酒店入住</span><div>贝拉焦观景酒店</div></div></div><div class='b-day-strip'><div class='b-day-num'>D3<span>05-03</span></div><div class='b-day-main'><div class='b-day-loc'><strong>科莫湖 → 米兰市中心</strong> <span class='b-local-inline'>Bellagio → Milano</span> <span class='b-tz-chip'>UTC+2</span></div><div class='b-day-sub'>贝拉焦 → 米兰外围 P+R 停车场（Lampugnano），约 90 km / 1h 35m；规避米兰 Area C / ZTL 限行区，换乘地铁 M1 入城。</div></div><div class='b-day-lodging'><span class='pill-muted'>酒店入住</span><div>米兰大教堂斯帕达里酒店</div></div></div><div class='b-day-strip'><div class='b-day-num'>D4<span>05-04</span></div><div class='b-day-main'><div class='b-day-loc'><strong>米兰 → 返程抵上海</strong> <span class='b-local-inline'>Milano → Return to Shanghai</span> <span class='b-tz-chip'>UTC+2</span></div><div class='b-day-sub'>米兰外围 P+R 车库 → 马尔彭萨机场 T1 还车点，约 52 km / 50 min（含沿途加油补满）。</div></div><div class='b-day-lodging'><span class='pill-muted'>返程抵家</span><div>国航 CA968 跨夜返程航班（次日 06:40 抵沪）</div></div></div></div>
+      <div class="b-toc-bar">
+        <span><b>导读页序：</b></span>
+        <span>① 总览</span> → <span>② 交通方案卡片看板</span> → <span class="b-toc-cond">★ 跨境行前准备（条件页）</span> → <span>③ 每日计划 (D1–D4)</span> → <span>④ 酒店总览</span> → <span>⑤ 风险与来源</span>
+      </div>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 1 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell costs" id="b-costs">
+    <div class="page-body">
+      
+      <h1 class="page-title">交通与成本对比看板（1页总览 5 方案）</h1>
+      <div class="alert-info">
+        <strong>推荐理由：</strong>双开口直飞比多哈中转联程往返节省 11h 50m 门到门耗时，极大保护 4 日短途有效游玩时间。 阿尔卑斯—科莫湖段租车衔接行李与湖区景点最顺畅，峰值单日仅 225 km / 3h 20m（低疲劳）。
+      </div>
+      <div class="b-card-grid"><div class='b-opt-card is-reco'><div class='b-card-top'>  <div><span class='st-pill st-complete'>完整</span> <span class='tag-mini'>条件推荐</span><span class='tag-mini'>最快门到门</span></div>  <div class='b-card-score'><div class='b-score-bar'><div style='width:85.6%'></div></div><span class='b-score-num'>85.6分</span></div></div><div class='b-card-title'>直飞苏黎世 + 跨国租车 + 米兰直飞</div><div class='b-card-price'>¥27,243.90<span>CNY 16,220 + EUR 1,170 + CHF 230</span></div><div class='b-card-metrics'>  <div><label>门到门</label><b>32h 50m</b></div>  <div><label>中转</label><b>1次</b></div>  <div><label>驾驶疲劳</label><b>低</b></div></div><div class='b-card-comps'><div class='b-kv'><span>票务（机票/火车）</span><b>¥11,800.00</b></div><div class='b-kv'><span>住宿</span><b>¥3,558.10</b></div><div class='b-kv'><span>餐饮估算</span><b>¥3,425.30</b></div><div class='b-kv'><span>税费与托运行李</span><b>¥2,420.00</b></div><div class='b-kv'><span>目的地租车</span><b>¥2,267.80</b></div><div class='b-kv'><span>签证与方案附加费</span><b>¥2,264.70</b></div><div class='b-kv muted'><span>其余 5 项（停车/过路/杂项等）</span><b>¥1,508.00</b></div></div><div class='b-card-note'>租车按紧凑型燃油车保守默认规格估算（安全续航 440 km，油耗 7.5 L/100km）；</div></div><div class='b-opt-card'><div class='b-card-top'>  <div><span class='st-pill st-estimated'>区间估算</span> <span class='tag-mini'>免驾车</span><span class='tag-mini'>低体力</span></div>  <div class='b-card-score'><div class='b-score-bar'><div style='width:83.9%'></div></div><span class='b-score-num'>83.9分</span></div></div><div class='b-card-title'>直飞苏黎世 + 瑞意城际铁路 + 米兰直飞</div><div class='b-card-price'>¥27,628.02<span>估算区间 ¥27,088.02–¥28,168.02</span></div><div class='b-card-metrics'>  <div><label>门到门</label><b>34h 15m</b></div>  <div><label>中转</label><b>2次</b></div>  <div><label>驾驶疲劳</label><b>无驾驶</b></div></div><div class='b-card-comps'><div class='b-kv'><span>票务（机票/火车）</span><b>¥13,669.68</b></div><div class='b-kv'><span>住宿</span><b>¥3,558.10</b></div><div class='b-kv'><span>餐饮估算</span><b>¥3,425.30</b></div><div class='b-kv'><span>税费与托运行李</span><b>¥2,420.00</b></div><div class='b-kv'><span>通票 / 高速贴</span><b>¥1,956.00</b></div><div class='b-kv'><span>签证与方案附加费</span><b>¥1,600.00</b></div><div class='b-kv muted'><span>其余 3 项（停车/过路/杂项等）</span><b>¥998.94</b></div></div><div class='b-card-note'>苏黎世—科莫—米兰 EuroCity 票价采官网参考区间中位数（±540 CNY 波动）；</div></div><div class='b-opt-card'><div class='b-card-top'>  <div><span class='st-pill st-complete'>完整</span> <span class='tag-mini'>最低总价</span></div>  <div class='b-card-score'><div class='b-score-bar'><div style='width:78.4%'></div></div><span class='b-score-num'>78.4分</span></div></div><div class='b-card-title'>多哈中转联程航班 + 城际铁路</div><div class='b-card-price'>¥25,168.02<span>CNY 13,760 + CHF 612 + EUR 821</span></div><div class='b-card-metrics'>  <div><label>门到门</label><b>44h 40m</b></div>  <div><label>中转</label><b>4次</b></div>  <div><label>驾驶疲劳</label><b>无驾驶</b></div></div><div class='b-card-comps'><div class='b-kv'><span>票务（机票/火车）</span><b>¥11,349.68</b></div><div class='b-kv'><span>住宿</span><b>¥3,558.10</b></div><div class='b-kv'><span>餐饮估算</span><b>¥3,425.30</b></div><div class='b-kv'><span>税费与托运行李</span><b>¥2,280.00</b></div><div class='b-kv'><span>通票 / 高速贴</span><b>¥1,956.00</b></div><div class='b-kv'><span>签证与方案附加费</span><b>¥1,600.00</b></div><div class='b-kv muted'><span>其余 3 项（停车/过路/杂项等）</span><b>¥998.94</b></div></div><div class='b-card-note'>多哈联程直挂行李按航司含 23kg 托运计入，单程多哈中转候机约 3h 20m。</div></div><div class='b-opt-card is-bc'><div class='b-card-top'>  <div><span class='st-pill st-incomplete'>缺数据</span> <span class='tag-mini'>Blocked Contender</span></div>  <div class='b-card-score'><span class='warn-text' style='font-size:8pt;font-weight:600'>不参与正式评分</span></div></div><div class='b-card-title'>香港自助中转拆票航班 + 城际铁路</div><div class='b-card-price'>≥ ¥18,692.02<span>仅已知下界（含缺失必选费用）</span></div><div class='b-card-metrics'>  <div><label>门到门</label><b>41h 50m</b></div>  <div><label>中转</label><b>4次(含自助)</b></div>  <div><label>驾驶疲劳</label><b>无驾驶</b></div></div><div class='b-card-comps'><div class='b-kv'><span>票务（机票/火车）</span><b>¥9,509.68</b></div><div class='b-kv'><span>住宿</span><b>¥3,558.10</b></div><div class='b-kv'><span>餐饮估算</span><b>¥3,425.30</b></div><div class='b-kv'><span>签证与方案附加费</span><b>¥1,600.00</b></div><div class='b-kv'><span>枢纽接驳</span><b>¥317.42</b></div><div class='b-kv'><span>市内交通</span><b>¥281.52</b></div></div><div class='b-card-warn'><b>缺项：</b>香港—苏黎世段托运行李费（需托运但未标明）；香港—苏黎世段机场税费（taxes_included=null）</div></div></div>
+      <div class="b-na-strip">
+        <strong>已淘汰方案（not_applicable）：</strong>「上海全程自有车自驾」(跨欧亚大陆单程超 9,000 km 且涉及多国过境签与车辆 ATA 单证册，4 日短途行程不可行。)
+      </div>
+      <p class="source-note">汇率快照（2026-04-28 Frankfurter v2）：1 CHF = 8.15 CNY，1 EUR = 7.82 CNY（参考中间价，不含刷卡点差）；若适用方案超过 4 个，卡片自动按每页 4 张分页。</p>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 2 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell travel-prep" id="b-travel-prep">
+    <div class="page-body">
+      
+      <h1 class="page-title">行前跨境准备（Travel Prep · 条件插页）</h1>
+      <div class="alert-warn">重要免责声明：签证、签注、过境及境外自驾法规随时可能调整，以下信息仅作规划参考，绝不构成官方通关或驾驶许可保证。出行前请务必通过目的地使领馆/移民局官网、交通管理部门官网及承运航司二次复核最新政策。</div>
+      <h2 class="section-title">入境与过境政策（Entry Advisories）</h2>
+      <div class="b-two-col"><div class='b-prep-card'><div class='b-prep-head'><strong>申根区多国联游入境（瑞士 CH + 意大利 IT）</strong><span class='b-code-badge'>CH / IT</span></div><div class='b-prep-meta'>证件口径：中国内地普通护照（CN） · 状态：已核对官方门户</div><p>须提前办理申根 C 类短期旅游签证；瑞士与意大利停留晚数相同且首入国为瑞士，应向瑞士使领馆/签证中心递交。瑞意陆路跨境属申根内部无常态边检，但须全程随身携带护照原件、有效签证及申根医疗保险单（保额 ≥ 3 万欧元）。</p><div class='b-prep-url'>官方复核：https://www.sem.admin.ch/sem/en/home/themen/einreise.html</div></div><div class='b-prep-card'><div class='b-prep-head'><strong>备选中转方案过境提示（多哈 QA / 香港 HK）</strong><span class='b-code-badge'>QA / HK</span></div><div class='b-prep-meta'>证件口径：中国内地普通护照（CN） · 状态：已核对官方门户</div><p>若改选多哈联程直挂航班，在哈马德国际机场禁区内 24 小时转机无需过境签；若改选香港自助中转拆票方案，须提行李入境再值机，持护照+联程机票通常可获 7 天过境逗留但须留足 ≥ 180 分钟衔接并核实无行李延误风险。</p><div class='b-prep-url'>官方复核：https://www.immd.gov.hk/eng/services/visas/visit-transit/</div></div></div>
+      <h2 class="section-title">境外自驾合规护栏（Driving Advisories）</h2>
+      <div class="b-two-col"><div class='b-prep-card'><div class='b-prep-head'><strong>瑞士 Switzerland</strong><span class='b-code-badge'>RHT · km/h</span></div><div class='b-prep-meta'>单边有条件认可（入境 12 个月内）</div><div class='b-doc-chips'><span>✓ 中国内地驾照原件</span><span>✓ 英文公证件 / 官方认可翻译件</span><span>✓ 护照原件</span><span>✓ 主驾名下国际实体信用卡（租车押金）</span></div><p><b>收费/限行：</b>全国高速公路强制购买年度高速贴（e-Vignette CHF 40），无按次收费站。 无米兰式 ZTL，但老城步行区禁止驶入，请停入带 P 标识公共车库。</p><p><b>停车：</b>白线付费计时，蓝线需配合蓝色停车盘（Parkscheibe）限停 1 小时，黄线私用禁停。</p><div class='b-prep-url'>交通局官网：https://www.astra.admin.ch/</div></div><div class='b-prep-card'><div class='b-prep-head'><strong>意大利 Italy</strong><span class='b-code-badge'>RHT · km/h</span></div><div class='b-prep-meta'>单边有条件认可（须认证译本）</div><div class='b-doc-chips'><span>✓ 中国内地驾照原件</span><span>✓ 使领馆认证/宣誓意大利语翻译件</span><span>✓ 租车行书面跨国行驶授权函（CH→IT）</span><span>✓ 主驾实体信用卡</span></div><p><b>收费/限行：</b>Autostrada 按里程取卡缴费（走白/蓝 Cash/Card 通道，勿误入黄色 Telepass 道）；米兰工作日有 Area C 拥堵费。 高危：米兰市中心及历史老城设 ZTL 限行区与 Area C，摄像头自动抓拍罚款（EUR 80+），本行程已安排停外围 P+R 换乘地铁。</p><p><b>停车：</b>白线免费、蓝线付费计时、黄线居民/残疾人专用严禁停放；科莫湖老城泊位紧张优先用酒店车位。</p><div class='b-prep-url'>交通局官网：https://www.mit.gov.it/</div></div></div>
+      <h2 class="section-title">目的地实用速查（Practical Essentials）</h2>
+      <div class="b-ess-grid">
+        <div><label>支付 / 货币</label><p>瑞士使用瑞郎 CHF、意大利使用欧元 EUR；Visa/Mastercard 芯片卡与非接支付极普及，建议备 CHF 40 + EUR 50 零钱用于停车与城市税。</p></div>
+        <div><label>通讯 / 漫游</label><p>欧洲漫游 eSIM/流量包需特别确认覆盖非欧盟成员国瑞士（CH），避免入境瑞士触发高额漫游费。</p></div>
+        <div><label>电源 / 插头</label><p>230V / 50Hz；瑞士为 Type J 三圆孔，意大利为 Type L/F，带欧标双细圆脚（Type C）转换头可通用多数小功率设备。</p></div>
+        <div><label>紧急 / 习俗</label><p>欧盟与瑞士统一紧急电话 112；瑞士周日多数商超关闭；意大利餐厅常收桌位费 Coperto（EUR 2–4/人），离境机场退税需留足排队时间。</p></div>
+      </div>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 3 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="b-day-1">
+    <div class="page-body">
+      
+      <div class="b-day-header">
+        <div>
+          <h1 class="page-title" style="margin:0">D1 · 2026-05-01 · 上海 → 飞往苏黎世</h1>
+          <div class="b-sub-headline">Shanghai → Flight to Zürich</div>
+        </div>
+        <div class="b-day-badges">
+          <span class="b-tz-chip dark">Asia/Shanghai (UTC+8)</span>
+          <span class="b-weather-chip">上海：晴转多云 17–24°C（出发地）</span>
+        </div>
+      </div>
+      
+      <div class="b-boarding">
+        <div class="b-bp-end">
+          <div class="b-bp-code">PVG T2</div>
+          <div class="b-bp-time">23:45 <span>UTC+8</span></div>
+          <div class="b-bp-name">上海浦东国际机场 · Shanghai Pudong Intl</div>
+        </div>
+        <div class="b-bp-mid">
+          <div class="b-bp-fno">LX189 · 瑞士国际航空 SWISS</div>
+          <div class="b-bp-line">──────── ✈ ────────</div>
+          <div class="b-bp-dur">12h 30m · 直飞</div>
+          <div class="b-bp-bag">含 1×23kg 托运 · 经济舱含税</div>
+        </div>
+        <div class="b-bp-end right">
+          <div class="b-bp-code">ZRH</div>
+          <div class="b-bp-time">06:15<em>+1天</em> <span>UTC+2</span></div>
+          <div class="b-bp-name">苏黎世机场 · Zürich Airport</div>
+        </div>
+      </div>
+      <div class="b-meta-boxes">
+        <div class="b-meta-box">
+          <label>住宿 · 机上过夜</label>
+          <div class="b-meta-title">瑞航 LX189 跨洲际红眼航班 <span class="b-local-inline">SWISS LX189 Overnight Flight (PVG → ZRH)</span></div>
+          <div class="b-nav-strip">NAV：无酒店房晚，次日 06:15 当地时间落地苏黎世</div>
+        </div>
+        <div class="b-meta-box">
+          <label>交通与补能</label>
+          <div class="b-meta-text">当日无自驾段（市内打车/磁悬浮赴浦东机场）</div>
+          <div class="b-meta-energy">补能：不适用（当日无自驾）</div>
+        </div>
+      </div>
+      <h2 class="section-title">当日时间轴</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:22%">当地时间</th><th style="width:11%">类别</th><th>行程安排</th></tr></thead>
+        <tbody><tr><td><strong>19:30-20:45</strong></td><td><span class='kind-pill k-transport'>接驳</span></td><td>上海市区出发前往上海浦东国际机场 T2 航站楼（Shanghai Pudong Intl, PVG T2）。</td></tr><tr><td><strong>21:00-23:15</strong></td><td><span class='kind-pill k-buffer'>缓冲</span></td><td>办理瑞航 LX189 国际值机、行李托运、出境边检及安检（满足 150 min 国际出发推荐缓冲）。</td></tr><tr><td><strong>23:45 → 06:15+1</strong> <span class='b-tz-chip'>UTC+8 → UTC+2</span></td><td><span class='kind-pill k-transport'>航班</span></td><td>搭乘 LX189 直飞苏黎世机场（Zürich Airport, ZRH），航程 12h 30m，机上过夜（时差 -6 小时）。</td></tr></tbody>
+      </table>
+      <h2 class="section-title">双语美食与导航卡</h2>
+      <div class="b-food-list"><div class='b-food-item'><div class='b-food-top'><strong>浦东机场 T2 国际出发区餐饮简餐</strong> <span class='b-local-inline'>PVG Terminal 2 Airside Dining</span> <span class='b-price-chip'>CNY 60–110 / 人</span></div><div class='b-food-desc'>出发前简餐 · 红眼航班登机前垫餐，避免过晚进食影响机上睡眠。</div><div class='b-nav-strip'>NAV / 导航地址：浦东机场 T2 国际安检后候机区</div></div></div>
+      <h2 class="section-title">备注</h2>
+      <ul class="notes-list"><li>随身登机包备好护照、申根险打印件、酒店预订单、驾照原件及认证翻译件，切勿托运。</li><li>苏黎世次日清晨约 9°C，随身带一件轻便防风外套，落地即可穿着。</li></ul>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 4 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="b-day-2">
+    <div class="page-body">
+      
+      <div class="b-day-header">
+        <div>
+          <h1 class="page-title" style="margin:0">D2 · 2026-05-02 · 苏黎世 → 科莫湖贝拉焦</h1>
+          <div class="b-sub-headline">Zürich → Bellagio, Lago di Como</div>
+        </div>
+        <div class="b-day-badges">
+          <span class="b-tz-chip dark">Europe/Zurich (UTC+2)</span>
+          <span class="b-weather-chip">苏黎世/湖区：多云间晴 9–18°C（Open-Meteo）</span>
+        </div>
+      </div>
+      
+      <div class="b-meta-boxes">
+        <div class="b-meta-box">
+          <label>住宿 · 酒店入住</label>
+          <div class="b-meta-title">贝拉焦观景酒店 <span class="b-local-inline">Hotel Belvedere Bellagio</span></div>
+          <div class="b-nav-strip">NAV：Via Valassina 31, 22021 Bellagio CO, Italy</div>
+        </div>
+        <div class="b-meta-box">
+          <label>交通与补能</label>
+          <div class="b-meta-text">苏黎世机场 → 圣哥达隧道 → 卢加诺 → 贝拉焦，约 225 km / 3h 20m（跨申根内境 CH→IT，需瑞士 e-Vignette）。</div>
+          <div class="b-meta-energy">补能：单日 225 km / 紧凑燃油车安全续航 440 km（累计 225 km），无需必停；沿途卢加诺 Agrola 加油站可随时补油。</div>
+        </div>
+      </div>
+      <h2 class="section-title">当日时间轴</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:22%">当地时间</th><th style="width:11%">类别</th><th>行程安排</th></tr></thead>
+        <tbody><tr><td><strong>06:15-07:30</strong> <span class='b-tz-chip'>UTC+2</span></td><td><span class='kind-pill k-buffer'>通关</span></td><td>抵达苏黎世机场（ZRH），办理申根入境边检、提取托运行李并稍作洗漱休整（60+ min 缓冲）。</td></tr><tr><td><strong>07:45-08:30</strong></td><td><span class='kind-pill k-practical'>取车</span></td><td>机场租车中心取车，现场核验：瑞士电子高速年票、CH→IT 书面跨国授权函、车况拍照。</td></tr><tr><td><strong>09:00-11:00</strong></td><td><span class='kind-pill k-sightseeing'>游览</span></td><td>苏黎世老城轻散步：班霍夫大街（Bahnhofstrasse）→ 林登霍夫山丘（Lindenhof）→ 利马特河畔，缓解红眼倒时差。</td></tr><tr><td><strong>12:15-16:00</strong></td><td><span class='kind-pill k-transport'>自驾</span></td><td>沿 A2 高速经圣哥达隧道（Gotthard-Strassentunnel）南下，途径卢加诺（Lugano）短休后进入意大利科莫湖区（225 km / 约 3h 20m）。</td></tr><tr><td><strong>16:30-18:30</strong></td><td><span class='kind-pill k-lodging'>入住</span></td><td>抵达贝拉焦观景酒店办理入住并停妥车辆，傍晚漫步贝拉焦湖畔阶梯老街（Salita Serbelloni）。</td></tr></tbody>
+      </table>
+      <h2 class="section-title">双语美食与导航卡</h2>
+      <div class="b-food-list"><div class='b-food-item'><div class='b-food-top'><strong>斯普林利百年甜品早午餐</strong> <span class='b-local-inline'>Confiserie Sprüngli (Paradeplatz)</span> <span class='b-price-chip'>CHF 22–35 / 人</span></div><div class='b-food-desc'>瑞士早午餐 · 落地后醒神热饮与招牌马卡龙 Luxemburgerli，步行可达老城景点。</div><div class='b-nav-strip'>NAV / 导航地址：Bahnhofstrasse 21, 8001 Zürich</div></div><div class='b-food-item'><div class='b-food-top'><strong>卢加诺老城湖畔小馆</strong> <span class='b-local-inline'>Ristorante Grand Café Al Porto</span> <span class='b-price-chip'>CHF 28–42 / 人</span></div><div class='b-food-desc'>瑞意融合简餐 · 长途跨阿尔卑斯中段休息点，提神意式咖啡与轻食午餐。</div><div class='b-nav-strip'>NAV / 导航地址：Via Pessina 3, 6900 Lugano</div></div><div class='b-food-item'><div class='b-food-top'><strong>贝拉焦比利海鲜湖鱼馆</strong> <span class='b-local-inline'>Ristorante Bilacus</span> <span class='b-price-chip'>EUR 35–55 / 人</span></div><div class='b-food-desc'>科莫湖传统菜 · 高分湖鱼烩饭与露台用餐体验，步行距酒店 8 分钟。</div><div class='b-nav-strip'>NAV / 导航地址：Salita Serbelloni 32, 22021 Bellagio CO</div></div></div>
+      <h2 class="section-title">备注</h2>
+      <ul class="notes-list"><li>红眼落地首日故意控低景点密度（≤ 2 处核心区），切勿疲劳驾驶；圣哥达隧道节假日易拥堵，出发前查看实时路况。</li><li>意大利科莫湖沿岸弯道偏窄，谨慎错车并提前确认酒店免费停车位。</li></ul>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 5 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="b-day-3">
+    <div class="page-body">
+      
+      <div class="b-day-header">
+        <div>
+          <h1 class="page-title" style="margin:0">D3 · 2026-05-03 · 科莫湖 → 米兰市中心</h1>
+          <div class="b-sub-headline">Bellagio → Milano</div>
+        </div>
+        <div class="b-day-badges">
+          <span class="b-tz-chip dark">Europe/Rome (UTC+2)</span>
+          <span class="b-weather-chip">米兰：晴 13–23°C（Open-Meteo）</span>
+        </div>
+      </div>
+      
+      <div class="b-meta-boxes">
+        <div class="b-meta-box">
+          <label>住宿 · 酒店入住</label>
+          <div class="b-meta-title">米兰大教堂斯帕达里酒店 <span class="b-local-inline">Hotel Spadari al Duomo</span></div>
+          <div class="b-nav-strip">NAV：Via Spadari 11, 20123 Milano MI, Italy</div>
+        </div>
+        <div class="b-meta-box">
+          <label>交通与补能</label>
+          <div class="b-meta-text">贝拉焦 → 米兰外围 P+R 停车场（Lampugnano），约 90 km / 1h 35m；规避米兰 Area C / ZTL 限行区，换乘地铁 M1 入城。</div>
+          <div class="b-meta-energy">补能：两日累计 315 km / 安全续航 440 km（剩余余量 125 km）；次日赴机场前须在 A8 高速加油站加满油箱以便满油还车。</div>
+        </div>
+      </div>
+      <h2 class="section-title">当日时间轴</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:22%">当地时间</th><th style="width:11%">类别</th><th>行程安排</th></tr></thead>
+        <tbody><tr><td><strong>09:00-10:45</strong></td><td><span class='kind-pill k-sightseeing'>游览</span></td><td>梅尔齐别墅湖滨花园（Giardini di Villa Melzi）晨游，避开午后团客高峰。</td></tr><tr><td><strong>11:00-12:45</strong></td><td><span class='kind-pill k-transport'>自驾</span></td><td>退房驾车前往米兰西郊 P+R 停车场（ATM Parcheggio Lampugnano，90 km / 1h 35m），切勿驶入市中心 ZTL / Area C。</td></tr><tr><td><strong>13:00-13:45</strong></td><td><span class='kind-pill k-lodging'>入住</span></td><td>乘地铁 M1 红线至 Duomo 站，步行 3 分钟至米兰大教堂斯帕达里酒店寄存/入住。</td></tr><tr><td><strong>14:30-17:30</strong></td><td><span class='kind-pill k-sightseeing'>游览</span></td><td>米兰大教堂（Duomo di Milano）登顶 + 埃马努埃莱二世长廊（Galleria Vittorio Emanuele II）+ 斯卡拉广场步行游览。</td></tr><tr><td><strong>18:00-20:00</strong></td><td><span class='kind-pill k-sightseeing'>漫步</span></td><td>布雷拉艺术区（Brera）街区散步与晚餐，步行回酒店休息。</td></tr></tbody>
+      </table>
+      <h2 class="section-title">双语美食与导航卡</h2>
+      <div class="b-food-list"><div class='b-food-item'><div class='b-food-top'><strong>卢伊尼百年油炸披萨饺</strong> <span class='b-local-inline'>Luini Panzerotti</span> <span class='b-price-chip'>EUR 6–12 / 人</span></div><div class='b-food-desc'>米兰经典小吃 · 大教堂旁必吃平价手工油炸披萨饺，适合午后快餐。</div><div class='b-nav-strip'>NAV / 导航地址：Via Santa Radegonda 16, 20121 Milano MI</div></div><div class='b-food-item'><div class='b-food-top'><strong>布雷拉传统伦巴第小馆</strong> <span class='b-local-inline'>Trattoria Torre di Pisa</span> <span class='b-price-chip'>EUR 35–50 / 人</span></div><div class='b-food-desc'>传统米兰菜 · 招牌米兰藏红花烩饭（Risotto alla Milanese）与小牛排。</div><div class='b-nav-strip'>NAV / 导航地址：Via Fiori Chiari 21/5, 20121 Milano MI</div></div><div class='b-food-item'><div class='b-food-top'><strong>克莱奥拉手工意式冰淇淋</strong> <span class='b-local-inline'>Cioccolatitaliani (Via Torino)</span> <span class='b-price-chip'>EUR 5–9 / 人</span></div><div class='b-food-desc'>甜品 / Gelato · 距酒店步行 4 分钟，现淋热巧克力蛋筒口碑稳定。</div><div class='b-nav-strip'>NAV / 导航地址：Via Torino 21, 20123 Milano MI</div></div></div>
+      <h2 class="section-title">备注</h2>
+      <ul class="notes-list"><li>米兰大教堂登顶电梯票建议提前官网预约，避免现场排队超过 45 分钟。</li><li>意大利酒店现场另收米兰市政府城市税（约 EUR 5/人/晚，不在预付房费内）。</li></ul>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 6 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="b-day-4">
+    <div class="page-body">
+      
+      <div class="b-day-header">
+        <div>
+          <h1 class="page-title" style="margin:0">D4 · 2026-05-04 · 米兰 → 返程抵上海</h1>
+          <div class="b-sub-headline">Milano → Return to Shanghai</div>
+        </div>
+        <div class="b-day-badges">
+          <span class="b-tz-chip dark">Europe/Rome (UTC+2)</span>
+          <span class="b-weather-chip">米兰：多云 14–22°C（Open-Meteo）</span>
+        </div>
+      </div>
+      
+      <div class="b-boarding">
+        <div class="b-bp-end">
+          <div class="b-bp-code">MXP T1</div>
+          <div class="b-bp-time">13:30 <span>UTC+2</span></div>
+          <div class="b-bp-name">米兰马尔彭萨机场 · Milano Malpensa Airport</div>
+        </div>
+        <div class="b-bp-mid">
+          <div class="b-bp-fno">CA968 · 中国国际航空 Air China</div>
+          <div class="b-bp-line">──────── ✈ ────────</div>
+          <div class="b-bp-dur">11h 10m · 直飞</div>
+          <div class="b-bp-bag">含 2×23kg 托运 · 经济舱含税</div>
+        </div>
+        <div class="b-bp-end right">
+          <div class="b-bp-code">PVG T2</div>
+          <div class="b-bp-time">06:40<em>+1天</em> <span>UTC+8</span></div>
+          <div class="b-bp-name">上海浦东国际机场 · Shanghai Pudong Intl</div>
+        </div>
+      </div>
+      <div class="b-meta-boxes">
+        <div class="b-meta-box">
+          <label>住宿 · 返程抵家</label>
+          <div class="b-meta-title">国航 CA968 跨夜返程航班（次日 06:40 抵沪） <span class="b-local-inline">Air China CA968 Return Flight (MXP → PVG)</span></div>
+          <div class="b-nav-strip">NAV：无酒店住宿，抵达浦东后返回住所</div>
+        </div>
+        <div class="b-meta-box">
+          <label>交通与补能</label>
+          <div class="b-meta-text">米兰外围 P+R 车库 → 马尔彭萨机场 T1 还车点，约 52 km / 50 min（含沿途加油补满）。</div>
+          <div class="b-meta-energy">补能：累计总里程 367 km（触达还车满油提醒）；在距机场 6 km 处 Q8 加油站（SS336）加满油并保留小票备查。</div>
+        </div>
+      </div>
+      <h2 class="section-title">当日时间轴</h2>
+      <table class="compact-table">
+        <thead><tr><th style="width:22%">当地时间</th><th style="width:11%">类别</th><th>行程安排</th></tr></thead>
+        <tbody><tr><td><strong>08:30-09:15</strong></td><td><span class='kind-pill k-transport'>接驳</span></td><td>退房乘地铁 M1 返回 Lampugnano 停车场取车。</td></tr><tr><td><strong>09:15-10:25</strong></td><td><span class='kind-pill k-transport'>自驾/补能</span></td><td>驾车 52 km 前往马尔彭萨机场（MXP T1），机场前 Q8 加油站加满油箱并留存收据，完成还车验收（15 min）。</td></tr><tr><td><strong>10:30-13:00</strong></td><td><span class='kind-pill k-buffer'>退税/值机</span></td><td>办理欧盟离境退税盖章（Global Blue / Planet）、CA968 托运值机、出境边检及安检（满足 150 min 国际缓冲）。</td></tr><tr><td><strong>13:30 → 06:40+1</strong> <span class='b-tz-chip'>UTC+2 → UTC+8</span></td><td><span class='kind-pill k-transport'>航班</span></td><td>搭乘 CA968 直飞返回上海浦东国际机场（PVG T2），航程 11h 10m，次日 06:40 当地时间抵达。</td></tr></tbody>
+      </table>
+      <h2 class="section-title">双语美食与导航卡</h2>
+      <div class="b-food-list"><div class='b-food-item'><div class='b-food-top'><strong>马尔彭萨 T1 意式咖啡与帕尼尼吧</strong> <span class='b-local-inline'>Ferrari Spazio Bollicine / Panino Giusto (MXP T1)</span> <span class='b-price-chip'>EUR 14–24 / 人</span></div><div class='b-food-desc'>候机简餐 · 过关后轻松解决午餐，品尝返程前最后一杯意式浓缩。</div><div class='b-nav-strip'>NAV / 导航地址：Milano Malpensa Airport Terminal 1, Airside</div></div></div>
+      <h2 class="section-title">备注</h2>
+      <ul class="notes-list"><li>若需托运行李内商品退税，务必先在值机前持未封箱商品至海关柜台验货盖章，再办理托运。</li><li>租车还车时拍摄仪表盘油表、里程数与车身四角留档，防止异地/跨国还车争议。</li></ul>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 7 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell hotels" id="b-hotels">
+    <div class="page-body">
+      
+      <h1 class="page-title">住宿总览与导航卡</h1>
+      <div class="b-lodging-reconcile">
+        <span>D1：机上过夜 (LX189)</span> · <span>D2：贝拉焦酒店 (1晚)</span> · <span>D3：米兰酒店 (1晚)</span> · <span>D4：返程抵家 (CA968)</span>
+      </div>
+      <div class='b-hotel-card'><div class='b-hotel-top'>  <div><span class='b-code-badge'>科莫湖贝拉焦 · Bellagio (IT)</span> <strong>贝拉焦观景酒店</strong> <span class='b-local-inline'>Hotel Belvedere Bellagio</span></div>  <div class='b-hotel-price'><strong>EUR 210.00/晚</strong> <span>≈ ¥1642.20 · 评分 4.7</span></div></div><div class='b-nav-strip'>出租车/地图导航地址：Hotel Belvedere Bellagio, Via Valassina 31, 22021 Bellagio CO, Italy</div><div class='b-hotel-meta'>  <span><b>入住：</b>2026-05-02 → 2026-05-03（1晚）</span>  <span><b>停车：</b>住客免费露天车位（建议预订时备注车牌）</span>  <span><b>税费：</b>不含当地城市税约 EUR 3/人/晚（到店现付）</span></div></div><div class='b-hotel-card'><div class='b-hotel-top'>  <div><span class='b-code-badge'>米兰 · Milano (IT)</span> <strong>米兰大教堂斯帕达里酒店</strong> <span class='b-local-inline'>Hotel Spadari al Duomo</span></div>  <div class='b-hotel-price'><strong>EUR 245.00/晚</strong> <span>≈ ¥1915.90 · 评分 4.8</span></div></div><div class='b-nav-strip'>出租车/地图导航地址：Hotel Spadari al Duomo, Via Spadari 11, 20123 Milano MI, Italy</div><div class='b-hotel-meta'>  <span><b>入住：</b>2026-05-03 → 2026-05-04（1晚）</span>  <span><b>停车：</b>位于 ZTL 限行区内，自驾须停外围 P+R 车库（Lampugnano）乘 M1 入城</span>  <span><b>税费：</b>不含米兰城市税约 EUR 5/人/晚（到店现付）</span></div></div>
+      <h2 class="section-title">预订前核对</h2>
+      <ul class="lead-list">
+        <li>直接出示灰色 NAV 栏内的酒店原名与当地街区地址给司机或粘贴进导航软件。</li>
+        <li>复核免费取消截止时区（UTC+2）、到店城市税及米兰 ZTL 限行区外围停车方案。</li>
+      </ul>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 8 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix" id="b-risks">
+    <div class="page-body">
+      
+      <h1 class="page-title">风险与未采纳方案</h1>
+      <div class='b-risk-row sev-border-high'><div class='b-risk-head'><span class='sev-high'>HIGH</span> <strong>条件推荐预警（Blocked Contender）</strong></div><p>「香港自助中转拆票航班」已知下界低于主推方案，因缺失第 2 段税费及托运行李费而标记为 incomplete；如用户倾向低价且可接受自助中转风险，须补齐票规后重算。</p></div><div class='b-risk-row sev-border-high'><div class='b-risk-head'><span class='sev-high'>HIGH</span> <strong>跨国租车书面授权与异地还车</strong></div><p>瑞士取车、意大利行驶及还车（CH → IT）必须提前获租车行书面跨国许可，并确认已含异地还车费（当前按 EUR 85 计入）。</p></div><div class='b-risk-row sev-border-high'><div class='b-risk-head'><span class='sev-high'>HIGH</span> <strong>米兰 ZTL / Area C 自动抓拍限行</strong></div><p>米兰市中心酒店位于历史限行区内，自驾车误入将产生 EUR 80+ 罚单及车行代缴手续费；务必按行程停放于外围 P+R 车库。</p></div><div class='b-risk-row sev-border-medium'><div class='b-risk-head'><span class='sev-medium'>MEDIUM</span> <strong>租车车款按保守默认物理规格估算</strong></div><p>目的地紧凑型燃油车未锁定具体车款，续航与油耗按保守默认档位（440 km / 7.5 L/100km）测算，实际取车后以实车为准。</p></div><div class='b-risk-row sev-border-medium'><div class='b-risk-head'><span class='sev-medium'>MEDIUM</span> <strong>汇率基准与刷卡点差</strong></div><p>多币种折算采用 2026-04-28 央行参考中间价（CHF=8.15 / EUR=7.82 CNY），不含银行购汇点差与外币交易费。</p></div><div class='b-risk-row sev-border-low'><div class='b-risk-head'><span class='sev-low'>LOW</span> <strong>意大利酒店到店现付城市税</strong></div><p>科莫湖及米兰酒店报价通常不含当地城市税（EUR 3–5/人/晚），需入住时另行支付。</p></div><div class='b-risk-row sev-border-info'><div class='b-risk-head'><span class='sev-info'>INFO</span> <strong>未采纳方案：上海全程自有车自驾</strong></div><p>跨欧亚大陆单程超 9,000 km 且需多国过境签与车辆 ATA 单证册，4 日短途行程不可行，标为 not_applicable。</p></div>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 9 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix source-index" id="b-src-1">
+    <div class="page-body">
+      
+      <h1 class="page-title">来源索引 (1/2)</h1>
+      <p class="source-note">本方案所有航班、路线、汇率、酒店、天气与官方入境/自驾信息均对应下列可审计 Source Entry；Open-Meteo 天气数据遵循 CC BY 4.0 许可。</p>
+      <table class="source-table">
+        <thead><tr><th style="width:19%">ID</th><th style="width:16%">数据来源</th><th style="width:22%">标签</th><th style="width:16%">检索时间</th><th style="width:27%">详情与署名</th></tr></thead>
+        <tbody><tr><td class='mono'>src-flyai-lx189</td><td>Fliggy FlyAI MCP</td><td>航班 LX189 PVG→ZRH 经济舱含税报价</td><td class='mono'>2026-04-28T10:15+08:00</td><td>直飞 12h30m，含 23kg 托运，CNY 5,900+税 1,210/人</td></tr><tr><td class='mono'>src-flyai-ca968</td><td>Fliggy FlyAI MCP</td><td>航班 CA968 MXP→PVG 经济舱含税报价</td><td class='mono'>2026-04-28T10:18+08:00</td><td>直飞 11h10m，含 2×23kg 托运</td></tr><tr><td class='mono'>src-kiwi-1stop</td><td>Kiwi.com MCP</td><td>多哈中转联程及香港自助中转候选</td><td class='mono'>2026-04-28T10:22+08:00</td><td>联程总价 CNY 11,760；香港拆票缺第 2 段行李及税费</td></tr><tr><td class='mono'>src-tomtom-ch-it</td><td>TomTom Maps MCP</td><td>苏黎世→贝拉焦→米兰→MXP 路由</td><td class='mono'>2026-04-28T10:30+08:00</td><td>225 km (200m) + 90 km (95m) + 52 km (50m)；含卢加诺/Q8 加油 POI</td></tr><tr><td class='mono'>src-rail-sbb-ti</td><td>Overseas Rail Portal</td><td>SBB / Trenitalia EuroCity 参考票价区间</td><td class='mono'>2026-04-28T10:35+08:00</td><td>ZRH–Como–Milano 参考区间，含瑞士半价卡 CHF 120/人</td></tr><tr><td class='mono'>src-fx-chf-cny</td><td>Frankfurter v2 (ECB)</td><td>FX Snapshot: CHF → CNY</td><td class='mono'>2026-04-28T09:00+08:00</td><td>1 CHF = 8.15 CNY (reference_mid, 2026-04-28)</td></tr><tr><td class='mono'>src-fx-eur-cny</td><td>Frankfurter v2 (ECB)</td><td>FX Snapshot: EUR → CNY</td><td class='mono'>2026-04-28T09:00+08:00</td><td>1 EUR = 7.82 CNY (reference_mid, 2026-04-28)</td></tr><tr><td class='mono'>src-tripcom-hotels</td><td>Trip.com snapshot</td><td>贝拉焦与米兰酒店含税前报价快照</td><td class='mono'>2026-04-28T10:40+08:00</td><td>Belvedere EUR 210/晚 (4.7)；Spadari EUR 245/晚 (4.8)</td></tr><tr><td class='mono'>src-amap-weather-sh-d1</td><td>Amap MCP</td><td>上海 2026-05-01 天气预报</td><td class='mono'>2026-04-28T10:45+08:00</td><td>晴转多云 17–24°C (exact)</td></tr><tr><td class='mono'>src-om-weather-zrh-d2</td><td>Open-Meteo (CC BY 4.0)</td><td>苏黎世/科莫湖/米兰 05-02~04 天气预报</td><td class='mono'>2026-04-28T10:46+08:00</td><td>Weather data by Open-Meteo.com (CC BY 4.0); exact 3-day window</td></tr></tbody>
+      </table>
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 10 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix source-index" id="b-src-2">
+    <div class="page-body">
+      
+      <h1 class="page-title">来源索引 (2/2)</h1>
+      <p class="source-note">本方案所有航班、路线、汇率、酒店、天气与官方入境/自驾信息均对应下列可审计 Source Entry；Open-Meteo 天气数据遵循 CC BY 4.0 许可。</p>
+      <table class="source-table">
+        <thead><tr><th style="width:19%">ID</th><th style="width:16%">数据来源</th><th style="width:22%">标签</th><th style="width:16%">检索时间</th><th style="width:27%">详情与署名</th></tr></thead>
+        <tbody><tr><td class='mono'>src-official-ch-sem</td><td>Official Portal (SEM)</td><td>瑞士联邦移民局申根入境指南</td><td class='mono'>2026-04-28T10:50+08:00</td><td>sem.admin.ch — 申根 C 类签与首入国递交规则</td></tr><tr><td class='mono'>src-official-hk-immd</td><td>Official Portal (ImmD)</td><td>香港入境事务处过境逗留说明</td><td class='mono'>2026-04-28T10:52+08:00</td><td>immd.gov.hk — 持中国护照过境香港 7 天条件</td></tr><tr><td class='mono'>src-official-ch-astra</td><td>Official Portal (ASTRA)</td><td>瑞士联邦公路局外国驾照与 e-Vignette 规则</td><td class='mono'>2026-04-28T10:55+08:00</td><td>astra.admin.ch — 12 个月内认证译本驾驶与 CHF 40 年票</td></tr><tr><td class='mono'>src-official-it-mit</td><td>Official Portal (MIT)</td><td>意大利交通部外籍驾驶与米兰 Area C / ZTL 说明</td><td class='mono'>2026-04-28T10:56+08:00</td><td>mit.gov.it &amp; comune.milano.it — 译本要求与限行区规定</td></tr></tbody>
+      </table>
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | B</span>
+      <span class="footer-page">第 11 / 11 页</span>
+    </footer>
+  </section>
+  </div>
+  
+  <div class="variant-container" id="variant-C" data-variant="C">
+    <div class="proto-banner">
+      <div>
+        <div><strong>PROTOTYPE Variant C — 双栏旅行手账 · 核对清单</strong>（共 11 页 A4）</div>
+        <div class="proto-struct">设计特征：双栏主副布局；成本页用主推完整多币种账本+备选差额对比；中/原文分栏对照；酒店后插可勾选出发前核对清单</div>
+        <div class="proto-struct">页序骨架：1 双栏总览 → 2 主推账本+差额 → 3 双栏每日(4页) → 4 双语酒店表 → ★ 出发前核对清单 → 5 风险 + 来源(2页)</div>
+      </div>
+      <div style="font-size:7.6pt;color:#9cc;white-space:nowrap">← / → 切换方案<br>Ctrl+P 预览打印</div>
+    </div>
+    
+  <section class="page page-shell overview" id="c-overview">
+    <div class="page-body">
+      
+      <div class="c-split-overview">
+        <aside class="c-rail">
+          <div class="c-rail-brand">TRAVEL MASTER v2</div>
+          <div class="c-rail-block">
+            <label>行程周期</label>
+            <div class="c-rail-big">4 天 3 晚</div>
+            <div class="c-rail-sub">2026-05-01 至 05-04</div>
+          </div>
+          <div class="c-rail-block">
+            <label>同行与房间</label>
+            <div class="c-rail-val">2 人 · 1 间房</div>
+          </div>
+          <div class="c-rail-block">
+            <label>区域与时差</label>
+            <div class="c-rail-val">大陆 + 申根境外</div>
+            <div class="c-rail-sub">UTC+8 → UTC+2（-6h）</div>
+          </div>
+          <div class="c-rail-block">
+            <label>结算币与汇率</label>
+            <div class="c-rail-val">CNY（人民币）</div>
+            <div class="c-rail-sub">CHF 8.15 · EUR 7.82</div>
+          </div>
+          <div class="c-rail-block">
+            <label>跨境必备标签</label>
+            <div class="c-rail-tags">
+              <span>申根签证</span><span>驾照认证译本</span><span>瑞士高速贴</span><span>米兰 ZTL 规避</span>
+            </div>
+          </div>
+          <div class="c-rail-block c-rail-warn">
+            <label>条件推荐预警</label>
+            <div>存在 1 个未补全低价竞争方案（香港自助中转），详见成本页。</div>
+          </div>
+        </aside>
+        <div class="c-main">
+          <h1 class="c-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本）</h1>
+          <div class="c-subtitle">开口程路线：上海 PVG → 苏黎世 ZRH → 科莫湖 Bellagio → 米兰 MXP → 上海 PVG</div>
+          <div class="c-reco-banner">
+            <div><label>主推方案（条件推荐 · 85.6 分）</label><strong>直飞苏黎世 + 跨国租车 + 米兰直飞</strong></div>
+            <div class="c-reco-amt"><label>估算总额</label><strong>¥27,243.90</strong><span>CNY 16,220 + EUR 1,170 + CHF 230</span></div>
+          </div>
+          <ul class="lead-list">
+            <li>双开口直飞比多哈中转联程往返节省 11h 50m 门到门耗时，极大保护 4 日短途有效游玩时间。</li><li>阿尔卑斯—科莫湖段租车衔接行李与湖区景点最顺畅，峰值单日仅 225 km / 3h 20m（低疲劳）。</li><li>次优方案「直飞 + 瑞意城际铁路」零驾驶，但折算总额略高 ¥384.12 且意铁为参考区间价。</li>
+          </ul>
+          <h2 class="section-title">日程骨架</h2>
+          <table class="compact-table">
+            <thead><tr><th style="width:16%">日程</th><th style="width:44%">核心地区（双语）</th><th style="width:40%">晚间住宿状态</th></tr></thead>
+            <tbody><tr><td><strong>D1</strong><div class='sub-local'>05-01</div></td><td><strong>上海 → 飞往苏黎世</strong><div class='sub-local'>Shanghai → Flight to Zürich</div></td><td>机上过夜 · 瑞航 LX189 跨洲际红眼航班</td></tr><tr><td><strong>D2</strong><div class='sub-local'>05-02</div></td><td><strong>苏黎世 → 科莫湖贝拉焦</strong><div class='sub-local'>Zürich → Bellagio, Lago di Como</div></td><td>酒店入住 · 贝拉焦观景酒店</td></tr><tr><td><strong>D3</strong><div class='sub-local'>05-03</div></td><td><strong>科莫湖 → 米兰市中心</strong><div class='sub-local'>Bellagio → Milano</div></td><td>酒店入住 · 米兰大教堂斯帕达里酒店</td></tr><tr><td><strong>D4</strong><div class='sub-local'>05-04</div></td><td><strong>米兰 → 返程抵上海</strong><div class='sub-local'>Milano → Return to Shanghai</div></td><td>返程抵家 · 国航 CA968 跨夜返程航班（次日 06:40 抵沪）</td></tr></tbody>
+          </table>
+          <p class="source-note">行前合规与实用核对清单置于第 4 段「住宿总览」之后、第 5 段「风险与来源索引」之前，顺应「看行程 → 核预订 → 出发前打包核对」阅读习惯。</p>
+        </div>
+      </div>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 1 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell costs" id="c-costs">
+    <div class="page-body">
+      
+      <h1 class="page-title">交通方案比选与主推多币种账本</h1>
+      <div class="c-rank-box">
+        <div class="c-box-title">全方案总成本与门到门耗时横评（均衡权重：成本40 / 耗时30 / 中转15 / 驾驶15）</div>
+        <div class='c-bar-row'><div class='c-bar-label'><strong>直飞苏黎世 + 跨国租车 + 米兰直飞</strong> <span class='st-pill st-complete'>完整</span></div><div class='c-bar-track'><div class='c-bar-fill is-reco' style='width:98.6%'></div></div><div class='c-bar-val'><b>¥27,243.90</b> · 32h 50m · 85.6分</div></div><div class='c-bar-row'><div class='c-bar-label'><strong>直飞苏黎世 + 瑞意城际铁路 + 米兰直飞</strong> <span class='st-pill st-estimated'>区间估算</span></div><div class='c-bar-track'><div class='c-bar-fill ' style='width:100.0%'></div></div><div class='c-bar-val'><b>¥27,628.02</b> · 34h 15m · 83.9分</div></div><div class='c-bar-row'><div class='c-bar-label'><strong>多哈中转联程航班 + 城际铁路</strong> <span class='st-pill st-complete'>完整</span></div><div class='c-bar-track'><div class='c-bar-fill ' style='width:91.1%'></div></div><div class='c-bar-val'><b>¥25,168.02</b> · 44h 40m · 78.4分</div></div><div class='c-bar-row'><div class='c-bar-label'><strong>香港自助中转拆票航班 + 城际铁路</strong> <span class='st-pill st-incomplete'>缺数据</span></div><div class='c-bar-track'><div class='c-bar-fill is-bc' style='width:67.7%'></div></div><div class='c-bar-val'><b>≥ ¥18,692.02</b> · 41h 50m · 待补全</div></div>
+      </div>
+      <div class="c-master-detail">
+        <div class="c-md-main">
+          <h2 class="section-title" style="margin-top:0">主推方案分项账本：直飞苏黎世 + 跨国租车 + 米兰直飞</h2>
+          <table class="cost-table">
+            <thead><tr><th style="width:30%">规范科目</th><th style="width:28%">原始报价</th><th style="width:20%">汇率</th><th style="width:22%">折算 CNY</th></tr></thead>
+            <tbody>
+              <tr><td>票务（机票/火车）</td><td class='num'>CNY 11,800.00</td><td class='num muted'>原币 CNY</td><td class='num'><strong>¥11,800.00</strong></td></tr><tr><td>税费与托运行李</td><td class='num'>CNY 2,420.00</td><td class='num muted'>原币 CNY</td><td class='num'><strong>¥2,420.00</strong></td></tr><tr><td>住宿</td><td class='num'>EUR 455.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥3,558.10</strong></td></tr><tr><td>目的地租车</td><td class='num'>EUR 290.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥2,267.80</strong></td></tr><tr><td>燃油 / 补能</td><td class='num'>EUR 56.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥437.92</strong></td></tr><tr><td>高速 / 过路费</td><td class='num'>EUR 18.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥140.76</strong></td></tr><tr><td>通票 / 高速贴</td><td class='num'>CHF 40.00</td><td class='num muted'>CHF×8.15</td><td class='num'><strong>¥326.00</strong></td></tr><tr><td>停车</td><td class='num'>EUR 26.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥203.32</strong></td></tr><tr><td>签证与方案附加费</td><td class='num'>CNY 1,600.00 + EUR 85.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥2,264.70</strong></td></tr><tr><td>餐饮估算</td><td class='num'>CHF 190.00 + EUR 240.00</td><td class='num muted'>CHF×8.15 / EUR×7.82</td><td class='num'><strong>¥3,425.30</strong></td></tr><tr><td>杂项备用</td><td class='num'>CNY 400.00</td><td class='num muted'>原币 CNY</td><td class='num'><strong>¥400.00</strong></td></tr>
+              <tr class="row-total"><td colspan="3"><strong>主推方案折算总额（先科目舍入后累加）</strong></td><td class="num"><strong>¥27,243.90</strong></td></tr>
+            </tbody>
+          </table>
+          <p class="source-note">主推假设：租车按紧凑型燃油车保守默认规格估算（安全续航 440 km，油耗 7.5 L/100km）； 瑞士高速年票 e-Vignette CHF 40 归入通票科目，不重复计入过路费； 参考中间汇率不含银行结售汇点差与信用卡外币手续费。</p>
+        </div>
+        <div class="c-md-rail">
+          <h2 class="section-title" style="margin-top:0">备选方案差额对比（相对主推）</h2>
+          <div class='c-delta-card'><div class='c-delta-head'><strong>直飞苏黎世 + 瑞意城际铁路 + 米兰直飞</strong> <span class='st-pill st-estimated'>区间估算</span></div><div class='c-delta-nums'><span>费用差：<b>+¥384</b></span><span>耗时差：<b>+1h 25m</b></span></div><div class='c-delta-sub'>中转 2 次 · 疲劳 无驾驶</div><div class='muted' style='font-size:7.6pt;margin-top:1mm'>区间：¥27,088.02–¥28,168.02</div></div><div class='c-delta-card'><div class='c-delta-head'><strong>多哈中转联程航班 + 城际铁路</strong> <span class='st-pill st-complete'>完整</span></div><div class='c-delta-nums'><span>费用差：<b>¥-2,076</b></span><span>耗时差：<b>+11h 50m</b></span></div><div class='c-delta-sub'>中转 4 次 · 疲劳 无驾驶</div></div><div class='c-delta-card'><div class='c-delta-head'><strong>香港自助中转拆票航班 + 城际铁路</strong> <span class='st-pill st-incomplete'>缺数据</span></div><div class='c-delta-nums'><span>费用差：<b>¥-8,552</b></span><span>耗时差：<b>+9h 00m</b></span></div><div class='c-delta-sub'>中转 4 次 · 疲劳 无驾驶</div><div class='warn-text' style='font-size:7.6pt;margin-top:1mm'>缺项：香港—苏黎世段托运行李费（需托运但未标明）；香港—苏黎世段机场税费（taxes_included=null）</div></div>
+          <div class="c-na-box"><strong>不适用方案：</strong>上海全程自有车自驾（跨欧亚大陆单程超 9,000 km 且涉及多国过境签与车辆 ATA 单证册，4 日短途行程不可行。）</div>
+        </div>
+      </div>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 2 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="c-day-1">
+    <div class="page-body">
+      
+      <div class="c-day-split">
+        <aside class="c-day-rail">
+          <div class="c-day-badge">DAY 1</div>
+          <div class="c-day-date">2026-05-01</div>
+          <div class="c-day-tz">Asia/Shanghai<br>(UTC+8)</div>
+          <div class="c-rail-card">
+            <label>当日天气</label>
+            <div>上海：晴转多云 17–24°C（出发地）</div>
+          </div>
+          <div class="c-rail-card">
+            <label>住宿 · 机上过夜</label>
+            <div><strong>瑞航 LX189 跨洲际红眼航班</strong></div>
+            <div class="sub-local">SWISS LX189 Overnight Flight (PVG → ZRH)</div>
+            <div class="sub-local">无酒店房晚，次日 06:15 当地时间落地苏黎世</div>
+          </div>
+          <div class="c-rail-card">
+            <label>交通 / 自驾</label>
+            <div>当日无自驾段（市内打车/磁悬浮赴浦东机场）</div>
+          </div>
+          <div class="c-rail-card">
+            <label>补能与还车</label>
+            <div>不适用（当日无自驾）</div>
+          </div>
+        </aside>
+        <div class="c-day-main">
+          <h1 class="c-day-title">上海 → 飞往苏黎世 <span>Shanghai → Flight to Zürich</span></h1>
+          
+          <div class="c-flight-inline">
+            <span class="c-fl-no">LX189</span>
+            <strong>PVG T2 23:45 (UTC+8) → ZRH 06:15+1天 (UTC+2)</strong>
+            <div class="sub-local">瑞士国际航空 SWISS · 12h 30m · 直飞 · 含 1×23kg 托运 · 经济舱含税</div>
+          </div>
+          <h2 class="section-title" style="margin-top:3mm">中文主线时间轴</h2>
+          <div class="c-tl-list"><div class='c-tl-item'><div class='c-tl-time'><strong>19:30-20:45</strong></div><div class='c-tl-body'><span class='kind-pill k-transport'>接驳</span> 上海市区出发前往上海浦东国际机场 T2 航站楼（Shanghai Pudong Intl, PVG T2）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>21:00-23:15</strong></div><div class='c-tl-body'><span class='kind-pill k-buffer'>缓冲</span> 办理瑞航 LX189 国际值机、行李托运、出境边检及安检（满足 150 min 国际出发推荐缓冲）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>23:45 → 06:15+1</strong><span>UTC+8 → UTC+2</span></div><div class='c-tl-body'><span class='kind-pill k-transport'>航班</span> 搭乘 LX189 直飞苏黎世机场（Zürich Airport, ZRH），航程 12h 30m，机上过夜（时差 -6 小时）。</div></div></div>
+          <h2 class="section-title">美食双语对照</h2>
+          <table class="compact-table">
+            <thead><tr><th style="width:28%">中文名称</th><th style="width:52%">当地原文与地址（导航用）</th><th style="width:20%">参考人均</th></tr></thead>
+            <tbody><tr><td><strong>浦东机场 T2 国际出发区餐饮简餐</strong></td><td>PVG Terminal 2 Airside Dining<div class='sub-local'>浦东机场 T2 国际安检后候机区</div></td><td class='num'>CNY 60–110 / 人</td></tr></tbody>
+          </table>
+          <h2 class="section-title">备注</h2>
+          <ul class="notes-list"><li>随身登机包备好护照、申根险打印件、酒店预订单、驾照原件及认证翻译件，切勿托运。</li><li>苏黎世次日清晨约 9°C，随身带一件轻便防风外套，落地即可穿着。</li></ul>
+        </div>
+      </div>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 3 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="c-day-2">
+    <div class="page-body">
+      
+      <div class="c-day-split">
+        <aside class="c-day-rail">
+          <div class="c-day-badge">DAY 2</div>
+          <div class="c-day-date">2026-05-02</div>
+          <div class="c-day-tz">Europe/Zurich<br>(UTC+2)</div>
+          <div class="c-rail-card">
+            <label>当日天气</label>
+            <div>苏黎世/湖区：多云间晴 9–18°C（Open-Meteo）</div>
+          </div>
+          <div class="c-rail-card">
+            <label>住宿 · 酒店入住</label>
+            <div><strong>贝拉焦观景酒店</strong></div>
+            <div class="sub-local">Hotel Belvedere Bellagio</div>
+            <div class="sub-local">Via Valassina 31, 22021 Bellagio CO, Italy</div>
+          </div>
+          <div class="c-rail-card">
+            <label>交通 / 自驾</label>
+            <div>苏黎世机场 → 圣哥达隧道 → 卢加诺 → 贝拉焦，约 225 km / 3h 20m（跨申根内境 CH→IT，需瑞士 e-Vignette）。</div>
+          </div>
+          <div class="c-rail-card">
+            <label>补能与还车</label>
+            <div>单日 225 km / 紧凑燃油车安全续航 440 km（累计 225 km），无需必停；沿途卢加诺 Agrola 加油站可随时补油。</div>
+          </div>
+        </aside>
+        <div class="c-day-main">
+          <h1 class="c-day-title">苏黎世 → 科莫湖贝拉焦 <span>Zürich → Bellagio, Lago di Como</span></h1>
+          
+          <h2 class="section-title" style="margin-top:3mm">中文主线时间轴</h2>
+          <div class="c-tl-list"><div class='c-tl-item'><div class='c-tl-time'><strong>06:15-07:30</strong><span>UTC+2</span></div><div class='c-tl-body'><span class='kind-pill k-buffer'>通关</span> 抵达苏黎世机场（ZRH），办理申根入境边检、提取托运行李并稍作洗漱休整（60+ min 缓冲）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>07:45-08:30</strong></div><div class='c-tl-body'><span class='kind-pill k-practical'>取车</span> 机场租车中心取车，现场核验：瑞士电子高速年票、CH→IT 书面跨国授权函、车况拍照。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>09:00-11:00</strong></div><div class='c-tl-body'><span class='kind-pill k-sightseeing'>游览</span> 苏黎世老城轻散步：班霍夫大街（Bahnhofstrasse）→ 林登霍夫山丘（Lindenhof）→ 利马特河畔，缓解红眼倒时差。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>12:15-16:00</strong></div><div class='c-tl-body'><span class='kind-pill k-transport'>自驾</span> 沿 A2 高速经圣哥达隧道（Gotthard-Strassentunnel）南下，途径卢加诺（Lugano）短休后进入意大利科莫湖区（225 km / 约 3h 20m）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>16:30-18:30</strong></div><div class='c-tl-body'><span class='kind-pill k-lodging'>入住</span> 抵达贝拉焦观景酒店办理入住并停妥车辆，傍晚漫步贝拉焦湖畔阶梯老街（Salita Serbelloni）。</div></div></div>
+          <h2 class="section-title">美食双语对照</h2>
+          <table class="compact-table">
+            <thead><tr><th style="width:28%">中文名称</th><th style="width:52%">当地原文与地址（导航用）</th><th style="width:20%">参考人均</th></tr></thead>
+            <tbody><tr><td><strong>斯普林利百年甜品早午餐</strong></td><td>Confiserie Sprüngli (Paradeplatz)<div class='sub-local'>Bahnhofstrasse 21, 8001 Zürich</div></td><td class='num'>CHF 22–35 / 人</td></tr><tr><td><strong>卢加诺老城湖畔小馆</strong></td><td>Ristorante Grand Café Al Porto<div class='sub-local'>Via Pessina 3, 6900 Lugano</div></td><td class='num'>CHF 28–42 / 人</td></tr><tr><td><strong>贝拉焦比利海鲜湖鱼馆</strong></td><td>Ristorante Bilacus<div class='sub-local'>Salita Serbelloni 32, 22021 Bellagio CO</div></td><td class='num'>EUR 35–55 / 人</td></tr></tbody>
+          </table>
+          <h2 class="section-title">备注</h2>
+          <ul class="notes-list"><li>红眼落地首日故意控低景点密度（≤ 2 处核心区），切勿疲劳驾驶；圣哥达隧道节假日易拥堵，出发前查看实时路况。</li><li>意大利科莫湖沿岸弯道偏窄，谨慎错车并提前确认酒店免费停车位。</li></ul>
+        </div>
+      </div>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 4 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="c-day-3">
+    <div class="page-body">
+      
+      <div class="c-day-split">
+        <aside class="c-day-rail">
+          <div class="c-day-badge">DAY 3</div>
+          <div class="c-day-date">2026-05-03</div>
+          <div class="c-day-tz">Europe/Rome<br>(UTC+2)</div>
+          <div class="c-rail-card">
+            <label>当日天气</label>
+            <div>米兰：晴 13–23°C（Open-Meteo）</div>
+          </div>
+          <div class="c-rail-card">
+            <label>住宿 · 酒店入住</label>
+            <div><strong>米兰大教堂斯帕达里酒店</strong></div>
+            <div class="sub-local">Hotel Spadari al Duomo</div>
+            <div class="sub-local">Via Spadari 11, 20123 Milano MI, Italy</div>
+          </div>
+          <div class="c-rail-card">
+            <label>交通 / 自驾</label>
+            <div>贝拉焦 → 米兰外围 P+R 停车场（Lampugnano），约 90 km / 1h 35m；规避米兰 Area C / ZTL 限行区，换乘地铁 M1 入城。</div>
+          </div>
+          <div class="c-rail-card">
+            <label>补能与还车</label>
+            <div>两日累计 315 km / 安全续航 440 km（剩余余量 125 km）；次日赴机场前须在 A8 高速加油站加满油箱以便满油还车。</div>
+          </div>
+        </aside>
+        <div class="c-day-main">
+          <h1 class="c-day-title">科莫湖 → 米兰市中心 <span>Bellagio → Milano</span></h1>
+          
+          <h2 class="section-title" style="margin-top:3mm">中文主线时间轴</h2>
+          <div class="c-tl-list"><div class='c-tl-item'><div class='c-tl-time'><strong>09:00-10:45</strong></div><div class='c-tl-body'><span class='kind-pill k-sightseeing'>游览</span> 梅尔齐别墅湖滨花园（Giardini di Villa Melzi）晨游，避开午后团客高峰。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>11:00-12:45</strong></div><div class='c-tl-body'><span class='kind-pill k-transport'>自驾</span> 退房驾车前往米兰西郊 P+R 停车场（ATM Parcheggio Lampugnano，90 km / 1h 35m），切勿驶入市中心 ZTL / Area C。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>13:00-13:45</strong></div><div class='c-tl-body'><span class='kind-pill k-lodging'>入住</span> 乘地铁 M1 红线至 Duomo 站，步行 3 分钟至米兰大教堂斯帕达里酒店寄存/入住。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>14:30-17:30</strong></div><div class='c-tl-body'><span class='kind-pill k-sightseeing'>游览</span> 米兰大教堂（Duomo di Milano）登顶 + 埃马努埃莱二世长廊（Galleria Vittorio Emanuele II）+ 斯卡拉广场步行游览。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>18:00-20:00</strong></div><div class='c-tl-body'><span class='kind-pill k-sightseeing'>漫步</span> 布雷拉艺术区（Brera）街区散步与晚餐，步行回酒店休息。</div></div></div>
+          <h2 class="section-title">美食双语对照</h2>
+          <table class="compact-table">
+            <thead><tr><th style="width:28%">中文名称</th><th style="width:52%">当地原文与地址（导航用）</th><th style="width:20%">参考人均</th></tr></thead>
+            <tbody><tr><td><strong>卢伊尼百年油炸披萨饺</strong></td><td>Luini Panzerotti<div class='sub-local'>Via Santa Radegonda 16, 20121 Milano MI</div></td><td class='num'>EUR 6–12 / 人</td></tr><tr><td><strong>布雷拉传统伦巴第小馆</strong></td><td>Trattoria Torre di Pisa<div class='sub-local'>Via Fiori Chiari 21/5, 20121 Milano MI</div></td><td class='num'>EUR 35–50 / 人</td></tr><tr><td><strong>克莱奥拉手工意式冰淇淋</strong></td><td>Cioccolatitaliani (Via Torino)<div class='sub-local'>Via Torino 21, 20123 Milano MI</div></td><td class='num'>EUR 5–9 / 人</td></tr></tbody>
+          </table>
+          <h2 class="section-title">备注</h2>
+          <ul class="notes-list"><li>米兰大教堂登顶电梯票建议提前官网预约，避免现场排队超过 45 分钟。</li><li>意大利酒店现场另收米兰市政府城市税（约 EUR 5/人/晚，不在预付房费内）。</li></ul>
+        </div>
+      </div>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 5 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="c-day-4">
+    <div class="page-body">
+      
+      <div class="c-day-split">
+        <aside class="c-day-rail">
+          <div class="c-day-badge">DAY 4</div>
+          <div class="c-day-date">2026-05-04</div>
+          <div class="c-day-tz">Europe/Rome<br>(UTC+2)</div>
+          <div class="c-rail-card">
+            <label>当日天气</label>
+            <div>米兰：多云 14–22°C（Open-Meteo）</div>
+          </div>
+          <div class="c-rail-card">
+            <label>住宿 · 返程抵家</label>
+            <div><strong>国航 CA968 跨夜返程航班（次日 06:40 抵沪）</strong></div>
+            <div class="sub-local">Air China CA968 Return Flight (MXP → PVG)</div>
+            <div class="sub-local">无酒店住宿，抵达浦东后返回住所</div>
+          </div>
+          <div class="c-rail-card">
+            <label>交通 / 自驾</label>
+            <div>米兰外围 P+R 车库 → 马尔彭萨机场 T1 还车点，约 52 km / 50 min（含沿途加油补满）。</div>
+          </div>
+          <div class="c-rail-card">
+            <label>补能与还车</label>
+            <div>累计总里程 367 km（触达还车满油提醒）；在距机场 6 km 处 Q8 加油站（SS336）加满油并保留小票备查。</div>
+          </div>
+        </aside>
+        <div class="c-day-main">
+          <h1 class="c-day-title">米兰 → 返程抵上海 <span>Milano → Return to Shanghai</span></h1>
+          
+          <div class="c-flight-inline">
+            <span class="c-fl-no">CA968</span>
+            <strong>MXP T1 13:30 (UTC+2) → PVG T2 06:40+1天 (UTC+8)</strong>
+            <div class="sub-local">中国国际航空 Air China · 11h 10m · 直飞 · 含 2×23kg 托运 · 经济舱含税</div>
+          </div>
+          <h2 class="section-title" style="margin-top:3mm">中文主线时间轴</h2>
+          <div class="c-tl-list"><div class='c-tl-item'><div class='c-tl-time'><strong>08:30-09:15</strong></div><div class='c-tl-body'><span class='kind-pill k-transport'>接驳</span> 退房乘地铁 M1 返回 Lampugnano 停车场取车。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>09:15-10:25</strong></div><div class='c-tl-body'><span class='kind-pill k-transport'>自驾/补能</span> 驾车 52 km 前往马尔彭萨机场（MXP T1），机场前 Q8 加油站加满油箱并留存收据，完成还车验收（15 min）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>10:30-13:00</strong></div><div class='c-tl-body'><span class='kind-pill k-buffer'>退税/值机</span> 办理欧盟离境退税盖章（Global Blue / Planet）、CA968 托运值机、出境边检及安检（满足 150 min 国际缓冲）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>13:30 → 06:40+1</strong><span>UTC+2 → UTC+8</span></div><div class='c-tl-body'><span class='kind-pill k-transport'>航班</span> 搭乘 CA968 直飞返回上海浦东国际机场（PVG T2），航程 11h 10m，次日 06:40 当地时间抵达。</div></div></div>
+          <h2 class="section-title">美食双语对照</h2>
+          <table class="compact-table">
+            <thead><tr><th style="width:28%">中文名称</th><th style="width:52%">当地原文与地址（导航用）</th><th style="width:20%">参考人均</th></tr></thead>
+            <tbody><tr><td><strong>马尔彭萨 T1 意式咖啡与帕尼尼吧</strong></td><td>Ferrari Spazio Bollicine / Panino Giusto (MXP T1)<div class='sub-local'>Milano Malpensa Airport Terminal 1, Airside</div></td><td class='num'>EUR 14–24 / 人</td></tr></tbody>
+          </table>
+          <h2 class="section-title">备注</h2>
+          <ul class="notes-list"><li>若需托运行李内商品退税，务必先在值机前持未封箱商品至海关柜台验货盖章，再办理托运。</li><li>租车还车时拍摄仪表盘油表、里程数与车身四角留档，防止异地/跨国还车争议。</li></ul>
+        </div>
+      </div>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 6 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell hotels" id="c-hotels">
+    <div class="page-body">
+      
+      <h1 class="page-title">住宿总览（中 / 当地原名对照表）</h1>
+      <p class="source-note">房晚对账：D1 机上过夜（0晚酒店）+ D2 贝拉焦（1晚）+ D3 米兰（1晚）+ D4 返程抵家（0晚）= 共 2 晚酒店。</p>
+      <table class="compact-table">
+        <thead><tr><th style="width:30%">中文名与入住日期</th><th style="width:37%">当地原文名与导航地址</th><th style="width:33%">价格、税费与停车说明</th></tr></thead>
+        <tbody><tr><td><strong>科莫湖贝拉焦 · 贝拉焦观景酒店</strong><div class='sub-local'>2026-05-02 至 2026-05-03（1晚） · 评分 4.7</div></td><td><strong>Hotel Belvedere Bellagio</strong><div class='sub-local'>Via Valassina 31, 22021 Bellagio CO, Italy</div></td><td><strong>EUR 210.00</strong>（≈ ¥1642.20）<div class='sub-local'>不含当地城市税约 EUR 3/人/晚（到店现付）</div><div class='sub-local'>停车：住客免费露天车位（建议预订时备注车牌）</div></td></tr><tr><td><strong>米兰 · 米兰大教堂斯帕达里酒店</strong><div class='sub-local'>2026-05-03 至 2026-05-04（1晚） · 评分 4.8</div></td><td><strong>Hotel Spadari al Duomo</strong><div class='sub-local'>Via Spadari 11, 20123 Milano MI, Italy</div></td><td><strong>EUR 245.00</strong>（≈ ¥1915.90）<div class='sub-local'>不含米兰城市税约 EUR 5/人/晚（到店现付）</div><div class='sub-local'>停车：位于 ZTL 限行区内，自驾须停外围 P+R 车库（Lampugnano）乘 M1 入城</div></td></tr></tbody>
+      </table>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 7 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell travel-prep" id="c-checklist">
+    <div class="page-body">
+      
+      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 酒店后条件页）</h1>
+      <h2 class="section-title" style="margin-top:2mm">1. 签证与过境核对（Entry Advisories）</h2>
+      <ul class="c-checklist"><li><strong>[ ] 申根区多国联游入境（瑞士 CH + 意大利 IT）（中国内地普通护照（CN））：</strong>须提前办理申根 C 类短期旅游签证；瑞士与意大利停留晚数相同且首入国为瑞士，应向瑞士使领馆/签证中心递交。瑞意陆路跨境属申根内部无常态边检，但须全程随身携带护照原件、有效签证及申根医疗保险单（保额 ≥ 3 万欧元）。 <span class='mono muted'>[https://www.sem.admin.ch/sem/en/home/themen/einreise.html]</span></li><li><strong>[ ] 备选中转方案过境提示（多哈 QA / 香港 HK）（中国内地普通护照（CN））：</strong>若改选多哈联程直挂航班，在哈马德国际机场禁区内 24 小时转机无需过境签；若改选香港自助中转拆票方案，须提行李入境再值机，持护照+联程机票通常可获 7 天过境逗留但须留足 ≥ 180 分钟衔接并核实无行李延误风险。 <span class='mono muted'>[https://www.immd.gov.hk/eng/services/visas/visit-transit/]</span></li></ul>
+      <h2 class="section-title">2. 境外自驾证件与法规核对（Driving Advisories）</h2>
+      <div class="b-two-col"><div class='c-check-card'><div class='c-check-title'>瑞士 Switzerland · RHT · km/h</div><div class='sub-local'>单边有条件认可（入境 12 个月内）</div><ul><li>[ ] 中国内地驾照原件</li><li>[ ] 英文公证件 / 官方认可翻译件</li><li>[ ] 护照原件</li><li>[ ] 主驾名下国际实体信用卡（租车押金）</li></ul><p><b>收费/限行：</b>全国高速公路强制购买年度高速贴（e-Vignette CHF 40），无按次收费站。 无米兰式 ZTL，但老城步行区禁止驶入，请停入带 P 标识公共车库。</p><div class='mono sub-local'>https://www.astra.admin.ch/</div></div><div class='c-check-card'><div class='c-check-title'>意大利 Italy · RHT · km/h</div><div class='sub-local'>单边有条件认可（须认证译本）</div><ul><li>[ ] 中国内地驾照原件</li><li>[ ] 使领馆认证/宣誓意大利语翻译件</li><li>[ ] 租车行书面跨国行驶授权函（CH→IT）</li><li>[ ] 主驾实体信用卡</li></ul><p><b>收费/限行：</b>Autostrada 按里程取卡缴费（走白/蓝 Cash/Card 通道，勿误入黄色 Telepass 道）；米兰工作日有 Area C 拥堵费。 高危：米兰市中心及历史老城设 ZTL 限行区与 Area C，摄像头自动抓拍罚款（EUR 80+），本行程已安排停外围 P+R 换乘地铁。</p><div class='mono sub-local'>https://www.mit.gov.it/</div></div></div>
+      <h2 class="section-title">3. 支付、通讯、电源与紧急备忘</h2>
+      <table class="compact-table">
+        <tbody>
+          <tr><th style="width:18%">支付与货币</th><td>瑞士使用瑞郎 CHF、意大利使用欧元 EUR；Visa/Mastercard 芯片卡与非接支付极普及，建议备 CHF 40 + EUR 50 零钱用于停车与城市税。</td><th style="width:18%">通讯与流量</th><td>欧洲漫游 eSIM/流量包需特别确认覆盖非欧盟成员国瑞士（CH），避免入境瑞士触发高额漫游费。</td></tr>
+          <tr><th>电源与插头</th><td>230V / 50Hz；瑞士为 Type J 三圆孔，意大利为 Type L/F，带欧标双细圆脚（Type C）转换头可通用多数小功率设备。</td><th>急救与习俗</th><td>欧盟与瑞士统一紧急电话 112；瑞士周日多数商超关闭；意大利餐厅常收桌位费 Coperto（EUR 2–4/人），离境机场退税需留足排队时间。</td></tr>
+        </tbody>
+      </table>
+      <div class="alert-warn" style="margin-top:4mm">重要免责声明：签证、签注、过境及境外自驾法规随时可能调整，以下信息仅作规划参考，绝不构成官方通关或驾驶许可保证。出行前请务必通过目的地使领馆/移民局官网、交通管理部门官网及承运航司二次复核最新政策。</div>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 8 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix" id="c-risks">
+    <div class="page-body">
+      
+      <h1 class="page-title">风险与未采纳方案</h1>
+      <ul class="notes-list"><li><span class='sev-high'>HIGH</span> <strong>条件推荐预警（Blocked Contender）：</strong>「香港自助中转拆票航班」已知下界低于主推方案，因缺失第 2 段税费及托运行李费而标记为 incomplete；如用户倾向低价且可接受自助中转风险，须补齐票规后重算。</li><li><span class='sev-high'>HIGH</span> <strong>跨国租车书面授权与异地还车：</strong>瑞士取车、意大利行驶及还车（CH → IT）必须提前获租车行书面跨国许可，并确认已含异地还车费（当前按 EUR 85 计入）。</li><li><span class='sev-high'>HIGH</span> <strong>米兰 ZTL / Area C 自动抓拍限行：</strong>米兰市中心酒店位于历史限行区内，自驾车误入将产生 EUR 80+ 罚单及车行代缴手续费；务必按行程停放于外围 P+R 车库。</li><li><span class='sev-medium'>MEDIUM</span> <strong>租车车款按保守默认物理规格估算：</strong>目的地紧凑型燃油车未锁定具体车款，续航与油耗按保守默认档位（440 km / 7.5 L/100km）测算，实际取车后以实车为准。</li><li><span class='sev-medium'>MEDIUM</span> <strong>汇率基准与刷卡点差：</strong>多币种折算采用 2026-04-28 央行参考中间价（CHF=8.15 / EUR=7.82 CNY），不含银行购汇点差与外币交易费。</li><li><span class='sev-low'>LOW</span> <strong>意大利酒店到店现付城市税：</strong>科莫湖及米兰酒店报价通常不含当地城市税（EUR 3–5/人/晚），需入住时另行支付。</li><li><span class='sev-info'>INFO</span> <strong>未采纳方案：上海全程自有车自驾：</strong>跨欧亚大陆单程超 9,000 km 且需多国过境签与车辆 ATA 单证册，4 日短途行程不可行，标为 not_applicable。</li></ul>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 9 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix source-index" id="c-src-1">
+    <div class="page-body">
+      
+      <h1 class="page-title">来源索引 (1/2)</h1>
+      <p class="source-note">本方案所有航班、路线、汇率、酒店、天气与官方入境/自驾信息均对应下列可审计 Source Entry；Open-Meteo 天气数据遵循 CC BY 4.0 许可。</p>
+      <table class="source-table">
+        <thead><tr><th style="width:19%">ID</th><th style="width:16%">数据来源</th><th style="width:22%">标签</th><th style="width:16%">检索时间</th><th style="width:27%">详情与署名</th></tr></thead>
+        <tbody><tr><td class='mono'>src-flyai-lx189</td><td>Fliggy FlyAI MCP</td><td>航班 LX189 PVG→ZRH 经济舱含税报价</td><td class='mono'>2026-04-28T10:15+08:00</td><td>直飞 12h30m，含 23kg 托运，CNY 5,900+税 1,210/人</td></tr><tr><td class='mono'>src-flyai-ca968</td><td>Fliggy FlyAI MCP</td><td>航班 CA968 MXP→PVG 经济舱含税报价</td><td class='mono'>2026-04-28T10:18+08:00</td><td>直飞 11h10m，含 2×23kg 托运</td></tr><tr><td class='mono'>src-kiwi-1stop</td><td>Kiwi.com MCP</td><td>多哈中转联程及香港自助中转候选</td><td class='mono'>2026-04-28T10:22+08:00</td><td>联程总价 CNY 11,760；香港拆票缺第 2 段行李及税费</td></tr><tr><td class='mono'>src-tomtom-ch-it</td><td>TomTom Maps MCP</td><td>苏黎世→贝拉焦→米兰→MXP 路由</td><td class='mono'>2026-04-28T10:30+08:00</td><td>225 km (200m) + 90 km (95m) + 52 km (50m)；含卢加诺/Q8 加油 POI</td></tr><tr><td class='mono'>src-rail-sbb-ti</td><td>Overseas Rail Portal</td><td>SBB / Trenitalia EuroCity 参考票价区间</td><td class='mono'>2026-04-28T10:35+08:00</td><td>ZRH–Como–Milano 参考区间，含瑞士半价卡 CHF 120/人</td></tr><tr><td class='mono'>src-fx-chf-cny</td><td>Frankfurter v2 (ECB)</td><td>FX Snapshot: CHF → CNY</td><td class='mono'>2026-04-28T09:00+08:00</td><td>1 CHF = 8.15 CNY (reference_mid, 2026-04-28)</td></tr><tr><td class='mono'>src-fx-eur-cny</td><td>Frankfurter v2 (ECB)</td><td>FX Snapshot: EUR → CNY</td><td class='mono'>2026-04-28T09:00+08:00</td><td>1 EUR = 7.82 CNY (reference_mid, 2026-04-28)</td></tr><tr><td class='mono'>src-tripcom-hotels</td><td>Trip.com snapshot</td><td>贝拉焦与米兰酒店含税前报价快照</td><td class='mono'>2026-04-28T10:40+08:00</td><td>Belvedere EUR 210/晚 (4.7)；Spadari EUR 245/晚 (4.8)</td></tr><tr><td class='mono'>src-amap-weather-sh-d1</td><td>Amap MCP</td><td>上海 2026-05-01 天气预报</td><td class='mono'>2026-04-28T10:45+08:00</td><td>晴转多云 17–24°C (exact)</td></tr><tr><td class='mono'>src-om-weather-zrh-d2</td><td>Open-Meteo (CC BY 4.0)</td><td>苏黎世/科莫湖/米兰 05-02~04 天气预报</td><td class='mono'>2026-04-28T10:46+08:00</td><td>Weather data by Open-Meteo.com (CC BY 4.0); exact 3-day window</td></tr></tbody>
+      </table>
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 10 / 11 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix source-index" id="c-src-2">
+    <div class="page-body">
+      
+      <h1 class="page-title">来源索引 (2/2)</h1>
+      <p class="source-note">本方案所有航班、路线、汇率、酒店、天气与官方入境/自驾信息均对应下列可审计 Source Entry；Open-Meteo 天气数据遵循 CC BY 4.0 许可。</p>
+      <table class="source-table">
+        <thead><tr><th style="width:19%">ID</th><th style="width:16%">数据来源</th><th style="width:22%">标签</th><th style="width:16%">检索时间</th><th style="width:27%">详情与署名</th></tr></thead>
+        <tbody><tr><td class='mono'>src-official-ch-sem</td><td>Official Portal (SEM)</td><td>瑞士联邦移民局申根入境指南</td><td class='mono'>2026-04-28T10:50+08:00</td><td>sem.admin.ch — 申根 C 类签与首入国递交规则</td></tr><tr><td class='mono'>src-official-hk-immd</td><td>Official Portal (ImmD)</td><td>香港入境事务处过境逗留说明</td><td class='mono'>2026-04-28T10:52+08:00</td><td>immd.gov.hk — 持中国护照过境香港 7 天条件</td></tr><tr><td class='mono'>src-official-ch-astra</td><td>Official Portal (ASTRA)</td><td>瑞士联邦公路局外国驾照与 e-Vignette 规则</td><td class='mono'>2026-04-28T10:55+08:00</td><td>astra.admin.ch — 12 个月内认证译本驾驶与 CHF 40 年票</td></tr><tr><td class='mono'>src-official-it-mit</td><td>Official Portal (MIT)</td><td>意大利交通部外籍驾驶与米兰 Area C / ZTL 说明</td><td class='mono'>2026-04-28T10:56+08:00</td><td>mit.gov.it &amp; comune.milano.it — 译本要求与限行区规定</td></tr></tbody>
+      </table>
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | C</span>
+      <span class="footer-page">第 11 / 11 页</span>
+    </footer>
+  </section>
+  </div>
+  
+  <div class="variant-container" id="variant-FINAL" data-variant="FINAL">
+    <div class="proto-banner">
+      <div>
+        <div><strong>PROTOTYPE Variant FINAL — 融合定案版（C 主体 + B 成本看板）</strong>（共 12 页 A4）</div>
+        <div class="proto-struct">设计特征：C 双栏手账骨干 + B 2×2 卡片成本看板 + 条件多币种审计账本 + 右栏紧凑登机牌 + 酒店后核对清单（纯国内自动回归 5 段）</div>
+        <div class="proto-struct">页序骨架：1 双栏总览 → 2 卡片看板 (+2b 多币种账本) → 3 双栏每日(含紧凑登机牌) → 4 双语酒店 → ★ 核对清单 → 5 风险 + 来源</div>
+      </div>
+      <div style="font-size:7.6pt;color:#9cc;white-space:nowrap">← / → 切换方案<br>Ctrl+P 预览打印</div>
+    </div>
+    
+  <section class="page page-shell overview" id="f-overview">
+    <div class="page-body">
+      
+      <div class="c-split-overview">
+        <aside class="c-rail">
+          <div class="c-rail-brand">TRAVEL MASTER v2</div>
+          <div class="c-rail-block">
+            <label>行程周期</label>
+            <div class="c-rail-big">4 天 3 晚</div>
+            <div class="c-rail-sub">2026-05-01 至 05-04</div>
+          </div>
+          <div class="c-rail-block">
+            <label>同行与房间</label>
+            <div class="c-rail-val">2 人 · 1 间房</div>
+          </div>
+          
+          <div class="c-rail-block">
+            <label>区域与时差</label>
+            <div class="c-rail-val">大陆 + 境外跨境</div>
+            <div class="c-rail-sub">UTC+8 → UTC+2（-6h）</div>
+          </div>
+          <div class="c-rail-block">
+            <label>结算币与参考汇率</label>
+            <div class="c-rail-val">CNY（人民币）</div>
+            <div class="c-rail-sub">CHF 8.15 · EUR 7.82</div>
+          </div>
+          <div class="c-rail-block">
+            <label>跨境必备标签</label>
+            <div class="c-rail-tags">
+              <span>申根签证</span><span>驾照认证译本</span><span>瑞士高速贴</span><span>米兰 ZTL 规避</span>
+            </div>
+          </div>
+          <div class="c-rail-block">
+            <label>推荐偏好（balanced）</label>
+            <div class="c-rail-sub">成本 40 / 耗时 30<br>中转 15 / 驾驶 15</div>
+          </div>
+          <div class="c-rail-block c-rail-warn">
+            <label>条件推荐预警</label>
+            <div>存在 1 个未补全低价竞争方案（香港自助中转拆票航班…），详见成本看板。</div>
+          </div>
+        </aside>
+        <div class="c-main">
+          <h1 class="c-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本）</h1>
+          <div class="c-subtitle">上海 → 苏黎世 / 科莫湖 / 米兰（开口程） | 2026-05-01 至 2026-05-04</div>
+          <div class="c-reco-banner">
+            <div><label>主推方案（条件推荐 · 85.6 分）</label><strong>直飞苏黎世 + 跨国租车 + 米兰直飞</strong></div>
+            <div class="c-reco-amt"><label>估算总额</label><strong>¥27,243.90</strong><span>CNY 16,220 + EUR 1,170 + CHF 230</span></div>
+          </div>
+          <ul class="lead-list">
+            <li>双开口直飞比多哈中转联程往返节省 11h 50m 门到门耗时，极大保护 4 日短途有效游玩时间。</li><li>阿尔卑斯—科莫湖段租车衔接行李与湖区景点最顺畅，峰值单日仅 225 km / 3h 20m（低疲劳）。</li><li>次优方案「直飞 + 瑞意城际铁路」零驾驶，但折算总额略高 ¥384.12 且意铁为参考区间价。</li>
+          </ul>
+          <h2 class="section-title">日程骨架</h2>
+          <table class="compact-table">
+            <thead><tr><th style="width:18%">日程</th><th style="width:42%">核心地区（双语）</th><th style="width:40%">晚间住宿状态</th></tr></thead>
+            <tbody><tr><td><strong>D1</strong><div class='sub-local'>05-01</div><div class='sub-local'>UTC+8</div></td><td><strong>上海 → 飞往苏黎世</strong><div class='sub-local'>Shanghai → Flight to Zürich</div></td><td><span class='pill-muted'>机上过夜</span> 瑞航 LX189 跨洲际红眼航班</td></tr><tr><td><strong>D2</strong><div class='sub-local'>05-02</div><div class='sub-local'>UTC+2</div></td><td><strong>苏黎世 → 科莫湖贝拉焦</strong><div class='sub-local'>Zürich → Bellagio, Lago di Como</div></td><td><span class='pill-muted'>酒店入住</span> 贝拉焦观景酒店</td></tr><tr><td><strong>D3</strong><div class='sub-local'>05-03</div><div class='sub-local'>UTC+2</div></td><td><strong>科莫湖 → 米兰市中心</strong><div class='sub-local'>Bellagio → Milano</div></td><td><span class='pill-muted'>酒店入住</span> 米兰大教堂斯帕达里酒店</td></tr><tr><td><strong>D4</strong><div class='sub-local'>05-04</div><div class='sub-local'>UTC+2</div></td><td><strong>米兰 → 返程抵上海</strong><div class='sub-local'>Milano → Return to Shanghai</div></td><td><span class='pill-muted'>返程抵家</span> 国航 CA968 跨夜返程航班（次日 06:40 抵沪）</td></tr></tbody>
+          </table>
+          <p class="source-note">页序：总览 → 2×2 成本看板（+ 主推多币种账本）→ 双栏每日计划 → 双语住宿总览 → 出发前跨境核对清单（条件页）→ 风险与来源索引。</p>
+        </div>
+      </div>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 1 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell costs" id="f-costs-1">
+    <div class="page-body">
+      
+      <h1 class="page-title">交通与成本对比看板</h1>
+      <div class="alert-info">
+        <strong>核心结论：</strong>条件推荐「直飞苏黎世 + 跨国租车 + 米兰直飞返程」（综合分 85.6，估算总额 ¥27,243.90）；存在 1 个未补全潜在竞争方案（香港自助中转拆票）。
+      </div>
+      <div class="b-card-grid"><div class='b-opt-card is-reco'><div class='b-card-top'>  <div><span class='st-pill st-complete'>完整</span> <span class='tag-mini'>条件推荐</span><span class='tag-mini'>最快门到门</span></div>  <div class='b-card-score'><div class='b-score-bar'><div style='width:85.6%'></div></div><span class='b-score-num'>85.6分</span></div></div><div class='b-card-title'>直飞苏黎世 + 跨国租车 + 米兰直飞</div><div class='b-card-price'>¥27,243.90<span>CNY 16,220 + EUR 1,170 + CHF 230</span></div><div class='b-card-metrics'>  <div><label>门到门</label><b>32h 50m</b></div>  <div><label>中转</label><b>1次</b></div>  <div><label>驾驶疲劳</label><b>低</b></div></div><div class='b-card-comps'><div class='b-kv'><span>票务（机票/火车）</span><b>¥11,800.00</b></div><div class='b-kv'><span>住宿</span><b>¥3,558.10</b></div><div class='b-kv'><span>餐饮估算</span><b>¥3,425.30</b></div><div class='b-kv'><span>税费与托运行李</span><b>¥2,420.00</b></div><div class='b-kv'><span>目的地租车</span><b>¥2,267.80</b></div><div class='b-kv'><span>签证与方案附加费</span><b>¥2,264.70</b></div><div class='b-kv muted'><span>其余 5 项（详见下页主推账本）</span><b>¥1,508.00</b></div></div><div class='b-card-note'>租车按紧凑型燃油车保守默认规格估算（安全续航 440 km，油耗 7.5 L/100km）；</div></div><div class='b-opt-card'><div class='b-card-top'>  <div><span class='st-pill st-estimated'>区间估算</span> <span class='tag-mini'>免驾车</span><span class='tag-mini'>低体力</span></div>  <div class='b-card-score'><div class='b-score-bar'><div style='width:83.9%'></div></div><span class='b-score-num'>83.9分</span></div></div><div class='b-card-title'>直飞苏黎世 + 瑞意城际铁路 + 米兰直飞</div><div class='b-card-price'>¥27,628.02<span>估算区间 ¥27,088.02–¥28,168.02</span></div><div class='b-card-metrics'>  <div><label>门到门</label><b>34h 15m</b></div>  <div><label>中转</label><b>2次</b></div>  <div><label>驾驶疲劳</label><b>无驾驶</b></div></div><div class='b-card-comps'><div class='b-kv'><span>票务（机票/火车）</span><b>¥13,669.68</b></div><div class='b-kv'><span>住宿</span><b>¥3,558.10</b></div><div class='b-kv'><span>餐饮估算</span><b>¥3,425.30</b></div><div class='b-kv'><span>税费与托运行李</span><b>¥2,420.00</b></div><div class='b-kv'><span>通票 / 高速贴</span><b>¥1,956.00</b></div><div class='b-kv'><span>签证与方案附加费</span><b>¥1,600.00</b></div><div class='b-kv muted'><span>其余 3 项（详见下页主推账本）</span><b>¥998.94</b></div></div><div class='b-card-note'>苏黎世—科莫—米兰 EuroCity 票价采官网参考区间中位数（±540 CNY 波动）；</div></div><div class='b-opt-card'><div class='b-card-top'>  <div><span class='st-pill st-complete'>完整</span> <span class='tag-mini'>最低总价</span></div>  <div class='b-card-score'><div class='b-score-bar'><div style='width:78.4%'></div></div><span class='b-score-num'>78.4分</span></div></div><div class='b-card-title'>多哈中转联程航班 + 城际铁路</div><div class='b-card-price'>¥25,168.02<span>CNY 13,760 + CHF 612 + EUR 821</span></div><div class='b-card-metrics'>  <div><label>门到门</label><b>44h 40m</b></div>  <div><label>中转</label><b>4次</b></div>  <div><label>驾驶疲劳</label><b>无驾驶</b></div></div><div class='b-card-comps'><div class='b-kv'><span>票务（机票/火车）</span><b>¥11,349.68</b></div><div class='b-kv'><span>住宿</span><b>¥3,558.10</b></div><div class='b-kv'><span>餐饮估算</span><b>¥3,425.30</b></div><div class='b-kv'><span>税费与托运行李</span><b>¥2,280.00</b></div><div class='b-kv'><span>通票 / 高速贴</span><b>¥1,956.00</b></div><div class='b-kv'><span>签证与方案附加费</span><b>¥1,600.00</b></div><div class='b-kv muted'><span>其余 3 项（详见下页主推账本）</span><b>¥998.94</b></div></div><div class='b-card-note'>多哈联程直挂行李按航司含 23kg 托运计入，单程多哈中转候机约 3h 20m。</div></div><div class='b-opt-card is-bc'><div class='b-card-top'>  <div><span class='st-pill st-incomplete'>缺数据</span> <span class='tag-mini'>Blocked Contender</span></div>  <div class='b-card-score'><span class='warn-text' style='font-size:8pt;font-weight:600'>不参与正式评分</span></div></div><div class='b-card-title'>香港自助中转拆票航班 + 城际铁路</div><div class='b-card-price'>≥ ¥18,692.02<span>仅已知下界（含缺失必选费用）</span></div><div class='b-card-metrics'>  <div><label>门到门</label><b>41h 50m</b></div>  <div><label>中转</label><b>4次(含自助)</b></div>  <div><label>驾驶疲劳</label><b>无驾驶</b></div></div><div class='b-card-comps'><div class='b-kv'><span>票务（机票/火车）</span><b>¥9,509.68</b></div><div class='b-kv'><span>住宿</span><b>¥3,558.10</b></div><div class='b-kv'><span>餐饮估算</span><b>¥3,425.30</b></div><div class='b-kv'><span>签证与方案附加费</span><b>¥1,600.00</b></div><div class='b-kv'><span>枢纽接驳</span><b>¥317.42</b></div><div class='b-kv'><span>市内交通</span><b>¥281.52</b></div></div><div class='b-card-warn'><b>缺项：</b>香港—苏黎世段托运行李费（需托运但未标明）；香港—苏黎世段机场税费（taxes_included=null）</div></div></div>
+      <div class='b-na-strip'><strong>已淘汰方案（not_applicable）：</strong>「上海全程自有车自驾」(跨欧亚大陆单程超 9,000 km 且涉及多国过境签与车辆 ATA 单证册，4 日短途行程不可行。)</div>
+      <p class="source-note">汇率快照（2026-04-28 Frankfurter v2）：1 CHF = 8.15 CNY，1 EUR = 7.82 CNY（零隐性汇差，先科目舍入后累加；主推方案完整 13 科目多币种账本见下一页）。</p>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 2 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell costs" id="f-costs-ledger">
+    <div class="page-body">
+      
+      <h1 class="page-title">主推方案多币种分项账本（条件审计页）</h1>
+      <p class="source-note">本页仅在涉多币种折算或主推方案非零科目超过 6 项时自动展开，确保每笔外币报价与参考汇率均可逐项审计且分项之和严格等于总额。</p>
+      <h2 class="section-title" style="margin-top:2mm">1. 主推方案逐项折算：直飞苏黎世 + 跨国租车 + 米兰直飞</h2>
+      <table class="cost-table">
+        <thead><tr><th style="width:28%">规范成本科目（13 科目体系）</th><th style="width:30%">原始币种报价</th><th style="width:20%">FX Snapshot 汇率</th><th style="width:22%">折算结算币（CNY）</th></tr></thead>
+        <tbody>
+          <tr><td><strong>票务（机票/火车）</strong></td><td class='num'>CNY 11,800.00</td><td class='num muted'>原币 CNY</td><td class='num'><strong>¥11,800.00</strong></td></tr><tr><td><strong>税费与托运行李</strong></td><td class='num'>CNY 2,420.00</td><td class='num muted'>原币 CNY</td><td class='num'><strong>¥2,420.00</strong></td></tr><tr><td><strong>住宿</strong></td><td class='num'>EUR 455.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥3,558.10</strong></td></tr><tr><td><strong>目的地租车</strong></td><td class='num'>EUR 290.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥2,267.80</strong></td></tr><tr><td><strong>燃油 / 补能</strong></td><td class='num'>EUR 56.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥437.92</strong></td></tr><tr><td><strong>高速 / 过路费</strong></td><td class='num'>EUR 18.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥140.76</strong></td></tr><tr><td><strong>通票 / 高速贴</strong></td><td class='num'>CHF 40.00</td><td class='num muted'>CHF×8.15</td><td class='num'><strong>¥326.00</strong></td></tr><tr><td><strong>停车</strong></td><td class='num'>EUR 26.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥203.32</strong></td></tr><tr><td><strong>签证与方案附加费</strong></td><td class='num'>CNY 1,600.00 + EUR 85.00</td><td class='num muted'>EUR×7.82</td><td class='num'><strong>¥2,264.70</strong></td></tr><tr><td><strong>餐饮估算</strong></td><td class='num'>CHF 190.00 + EUR 240.00</td><td class='num muted'>CHF×8.15 / EUR×7.82</td><td class='num'><strong>¥3,425.30</strong></td></tr><tr><td><strong>杂项备用</strong></td><td class='num'>CNY 400.00</td><td class='num muted'>原币 CNY</td><td class='num'><strong>¥400.00</strong></td></tr>
+          <tr class="row-total"><td><strong>主推方案合计（先科目舍入后累加）</strong></td><td class="num"><strong>CNY 16,220 + EUR 1,170 + CHF 230</strong></td><td class="num muted">零隐性汇差</td><td class="num"><strong>¥27,243.90</strong></td></tr>
+        </tbody>
+      </table>
+      <h2 class="section-title">2. 备选方案相对主推差额与缺项备忘</h2>
+      <table class="cost-table">
+        <thead><tr><th style="width:30%">备选方案</th><th style="width:14%">费用差额</th><th style="width:13%">耗时差额</th><th style="width:43%">区间 / 缺项 / 关键假设</th></tr></thead>
+        <tbody><tr><td><strong>直飞苏黎世 + 瑞意城际铁路 + 米兰直飞</strong> <span class='st-pill st-estimated'>区间估算</span></td><td class='num'>+¥384.12</td><td class='num'>+1h 25m</td><td>区间 ¥27,088.02–¥28,168.02</td></tr><tr><td><strong>多哈中转联程航班 + 城际铁路</strong> <span class='st-pill st-complete'>完整</span></td><td class='num'>¥-2,075.88</td><td class='num'>+11h 50m</td><td>多哈联程直挂行李按航司含 23kg 托运计入，单程多哈中转候机约 3h 20m。</td></tr><tr><td><strong>香港自助中转拆票航班 + 城际铁路</strong> <span class='st-pill st-incomplete'>缺数据</span></td><td class='num'>¥-8,551.88</td><td class='num'>+9h 00m</td><td>缺项：香港—苏黎世段托运行李费（需托运但未标明）；香港—苏黎世段机场税费（taxes_included=null）</td></tr></tbody>
+      </table>
+      <h2 class="section-title">3. 主推方案估算假设</h2>
+      <ul class="notes-list"><li>租车按紧凑型燃油车保守默认规格估算（安全续航 440 km，油耗 7.5 L/100km）；</li><li>瑞士高速年票 e-Vignette CHF 40 归入通票科目，不重复计入过路费；</li><li>参考中间汇率不含银行结售汇点差与信用卡外币手续费。</li></ul>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 3 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="f-day-1">
+    <div class="page-body">
+      
+      <div class="c-day-split">
+        <aside class="c-day-rail">
+          <div class="c-day-badge">DAY 1</div>
+          <div class="c-day-date">2026-05-01</div>
+          <div class='c-day-tz'>Asia/Shanghai<br>(UTC+8)</div>
+          <div class="c-rail-card">
+            <label>当日天气</label>
+            <div>上海：晴转多云 17–24°C（出发地）</div>
+          </div>
+          <div class="c-rail-card">
+            <label>住宿 · 机上过夜</label>
+            <div><strong>瑞航 LX189 跨洲际红眼航班</strong></div>
+            <div class='sub-local'>SWISS LX189 Overnight Flight (PVG → ZRH)</div>
+            <div class="sub-local">无酒店房晚，次日 06:15 当地时间落地苏黎世</div>
+          </div>
+          <div class="c-rail-card">
+            <label>交通 / 自驾</label>
+            <div>当日无自驾段（市内打车/磁悬浮赴浦东机场）</div>
+          </div>
+          <div class="c-rail-card">
+            <label>补能与还车</label>
+            <div>不适用（当日无自驾）</div>
+          </div>
+        </aside>
+        <div class="c-day-main">
+          <h1 class="c-day-title">上海 → 飞往苏黎世 <span>Shanghai → Flight to Zürich</span></h1>
+          
+          <div class="f-boarding">
+            <div class="f-bp-end">
+              <div class="f-bp-code">PVG T2 <span>23:45</span> <em>UTC+8</em></div>
+              <div class="f-bp-name">上海浦东国际机场 · Shanghai Pudong Intl</div>
+            </div>
+            <div class="f-bp-mid">
+              <div class="f-bp-fno">LX189 · 12h 30m · 直飞</div>
+              <div class="f-bp-line">───── ✈ ─────</div>
+              <div class="f-bp-bag">含 1×23kg 托运 · 经济舱含税</div>
+            </div>
+            <div class="f-bp-end right">
+              <div class="f-bp-code">ZRH <span>06:15<b>+1天</b></span> <em>UTC+2</em></div>
+              <div class="f-bp-name">苏黎世机场 · Zürich Airport</div>
+            </div>
+          </div>
+          <h2 class="section-title" style="margin-top:2.5mm">中文主线时间轴</h2>
+          <div class="c-tl-list"><div class='c-tl-item'><div class='c-tl-time'><strong>19:30-20:45</strong></div><div class='c-tl-body'><span class='kind-pill k-transport'>接驳</span> 上海市区出发前往上海浦东国际机场 T2 航站楼（Shanghai Pudong Intl, PVG T2）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>21:00-23:15</strong></div><div class='c-tl-body'><span class='kind-pill k-buffer'>缓冲</span> 办理瑞航 LX189 国际值机、行李托运、出境边检及安检（满足 150 min 国际出发推荐缓冲）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>23:45 → 06:15+1</strong><span>UTC+8 → UTC+2</span></div><div class='c-tl-body'><span class='kind-pill k-transport'>航班</span> 搭乘 LX189 直飞苏黎世机场（Zürich Airport, ZRH），航程 12h 30m，机上过夜（时差 -6 小时）。</div></div></div>
+          <h2 class="section-title">美食双语对照</h2>
+          <table class="compact-table">
+            <thead><tr><th style="width:27%">中文名称</th><th style="width:53%">当地原文与地址（导航用）</th><th style="width:20%">参考人均</th></tr></thead>
+            <tbody><tr><td><strong>浦东机场 T2 国际出发区餐饮简餐</strong></td><td>PVG Terminal 2 Airside Dining<div class='sub-local'>浦东机场 T2 国际安检后候机区</div></td><td class='num'>CNY 60–110 / 人</td></tr></tbody>
+          </table>
+          <h2 class="section-title">备注</h2>
+          <ul class="notes-list"><li>随身登机包备好护照、申根险打印件、酒店预订单、驾照原件及认证翻译件，切勿托运。</li><li>苏黎世次日清晨约 9°C，随身带一件轻便防风外套，落地即可穿着。</li></ul>
+        </div>
+      </div>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 4 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="f-day-2">
+    <div class="page-body">
+      
+      <div class="c-day-split">
+        <aside class="c-day-rail">
+          <div class="c-day-badge">DAY 2</div>
+          <div class="c-day-date">2026-05-02</div>
+          <div class='c-day-tz'>Europe/Zurich<br>(UTC+2)</div>
+          <div class="c-rail-card">
+            <label>当日天气</label>
+            <div>苏黎世/湖区：多云间晴 9–18°C（Open-Meteo）</div>
+          </div>
+          <div class="c-rail-card">
+            <label>住宿 · 酒店入住</label>
+            <div><strong>贝拉焦观景酒店</strong></div>
+            <div class='sub-local'>Hotel Belvedere Bellagio</div>
+            <div class="sub-local">Via Valassina 31, 22021 Bellagio CO, Italy</div>
+          </div>
+          <div class="c-rail-card">
+            <label>交通 / 自驾</label>
+            <div>苏黎世机场 → 圣哥达隧道 → 卢加诺 → 贝拉焦，约 225 km / 3h 20m（跨申根内境 CH→IT，需瑞士 e-Vignette）。</div>
+          </div>
+          <div class="c-rail-card">
+            <label>补能与还车</label>
+            <div>单日 225 km / 紧凑燃油车安全续航 440 km（累计 225 km），无需必停；沿途卢加诺 Agrola 加油站可随时补油。</div>
+          </div>
+        </aside>
+        <div class="c-day-main">
+          <h1 class="c-day-title">苏黎世 → 科莫湖贝拉焦 <span>Zürich → Bellagio, Lago di Como</span></h1>
+          
+          <h2 class="section-title" style="margin-top:2.5mm">中文主线时间轴</h2>
+          <div class="c-tl-list"><div class='c-tl-item'><div class='c-tl-time'><strong>06:15-07:30</strong><span>UTC+2</span></div><div class='c-tl-body'><span class='kind-pill k-buffer'>通关</span> 抵达苏黎世机场（ZRH），办理申根入境边检、提取托运行李并稍作洗漱休整（60+ min 缓冲）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>07:45-08:30</strong></div><div class='c-tl-body'><span class='kind-pill k-practical'>取车</span> 机场租车中心取车，现场核验：瑞士电子高速年票、CH→IT 书面跨国授权函、车况拍照。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>09:00-11:00</strong></div><div class='c-tl-body'><span class='kind-pill k-sightseeing'>游览</span> 苏黎世老城轻散步：班霍夫大街（Bahnhofstrasse）→ 林登霍夫山丘（Lindenhof）→ 利马特河畔，缓解红眼倒时差。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>12:15-16:00</strong></div><div class='c-tl-body'><span class='kind-pill k-transport'>自驾</span> 沿 A2 高速经圣哥达隧道（Gotthard-Strassentunnel）南下，途径卢加诺（Lugano）短休后进入意大利科莫湖区（225 km / 约 3h 20m）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>16:30-18:30</strong></div><div class='c-tl-body'><span class='kind-pill k-lodging'>入住</span> 抵达贝拉焦观景酒店办理入住并停妥车辆，傍晚漫步贝拉焦湖畔阶梯老街（Salita Serbelloni）。</div></div></div>
+          <h2 class="section-title">美食双语对照</h2>
+          <table class="compact-table">
+            <thead><tr><th style="width:27%">中文名称</th><th style="width:53%">当地原文与地址（导航用）</th><th style="width:20%">参考人均</th></tr></thead>
+            <tbody><tr><td><strong>斯普林利百年甜品早午餐</strong></td><td>Confiserie Sprüngli (Paradeplatz)<div class='sub-local'>Bahnhofstrasse 21, 8001 Zürich</div></td><td class='num'>CHF 22–35 / 人</td></tr><tr><td><strong>卢加诺老城湖畔小馆</strong></td><td>Ristorante Grand Café Al Porto<div class='sub-local'>Via Pessina 3, 6900 Lugano</div></td><td class='num'>CHF 28–42 / 人</td></tr><tr><td><strong>贝拉焦比利海鲜湖鱼馆</strong></td><td>Ristorante Bilacus<div class='sub-local'>Salita Serbelloni 32, 22021 Bellagio CO</div></td><td class='num'>EUR 35–55 / 人</td></tr></tbody>
+          </table>
+          <h2 class="section-title">备注</h2>
+          <ul class="notes-list"><li>红眼落地首日故意控低景点密度（≤ 2 处核心区），切勿疲劳驾驶；圣哥达隧道节假日易拥堵，出发前查看实时路况。</li><li>意大利科莫湖沿岸弯道偏窄，谨慎错车并提前确认酒店免费停车位。</li></ul>
+        </div>
+      </div>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 5 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="f-day-3">
+    <div class="page-body">
+      
+      <div class="c-day-split">
+        <aside class="c-day-rail">
+          <div class="c-day-badge">DAY 3</div>
+          <div class="c-day-date">2026-05-03</div>
+          <div class='c-day-tz'>Europe/Rome<br>(UTC+2)</div>
+          <div class="c-rail-card">
+            <label>当日天气</label>
+            <div>米兰：晴 13–23°C（Open-Meteo）</div>
+          </div>
+          <div class="c-rail-card">
+            <label>住宿 · 酒店入住</label>
+            <div><strong>米兰大教堂斯帕达里酒店</strong></div>
+            <div class='sub-local'>Hotel Spadari al Duomo</div>
+            <div class="sub-local">Via Spadari 11, 20123 Milano MI, Italy</div>
+          </div>
+          <div class="c-rail-card">
+            <label>交通 / 自驾</label>
+            <div>贝拉焦 → 米兰外围 P+R 停车场（Lampugnano），约 90 km / 1h 35m；规避米兰 Area C / ZTL 限行区，换乘地铁 M1 入城。</div>
+          </div>
+          <div class="c-rail-card">
+            <label>补能与还车</label>
+            <div>两日累计 315 km / 安全续航 440 km（剩余余量 125 km）；次日赴机场前须在 A8 高速加油站加满油箱以便满油还车。</div>
+          </div>
+        </aside>
+        <div class="c-day-main">
+          <h1 class="c-day-title">科莫湖 → 米兰市中心 <span>Bellagio → Milano</span></h1>
+          
+          <h2 class="section-title" style="margin-top:2.5mm">中文主线时间轴</h2>
+          <div class="c-tl-list"><div class='c-tl-item'><div class='c-tl-time'><strong>09:00-10:45</strong></div><div class='c-tl-body'><span class='kind-pill k-sightseeing'>游览</span> 梅尔齐别墅湖滨花园（Giardini di Villa Melzi）晨游，避开午后团客高峰。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>11:00-12:45</strong></div><div class='c-tl-body'><span class='kind-pill k-transport'>自驾</span> 退房驾车前往米兰西郊 P+R 停车场（ATM Parcheggio Lampugnano，90 km / 1h 35m），切勿驶入市中心 ZTL / Area C。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>13:00-13:45</strong></div><div class='c-tl-body'><span class='kind-pill k-lodging'>入住</span> 乘地铁 M1 红线至 Duomo 站，步行 3 分钟至米兰大教堂斯帕达里酒店寄存/入住。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>14:30-17:30</strong></div><div class='c-tl-body'><span class='kind-pill k-sightseeing'>游览</span> 米兰大教堂（Duomo di Milano）登顶 + 埃马努埃莱二世长廊（Galleria Vittorio Emanuele II）+ 斯卡拉广场步行游览。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>18:00-20:00</strong></div><div class='c-tl-body'><span class='kind-pill k-sightseeing'>漫步</span> 布雷拉艺术区（Brera）街区散步与晚餐，步行回酒店休息。</div></div></div>
+          <h2 class="section-title">美食双语对照</h2>
+          <table class="compact-table">
+            <thead><tr><th style="width:27%">中文名称</th><th style="width:53%">当地原文与地址（导航用）</th><th style="width:20%">参考人均</th></tr></thead>
+            <tbody><tr><td><strong>卢伊尼百年油炸披萨饺</strong></td><td>Luini Panzerotti<div class='sub-local'>Via Santa Radegonda 16, 20121 Milano MI</div></td><td class='num'>EUR 6–12 / 人</td></tr><tr><td><strong>布雷拉传统伦巴第小馆</strong></td><td>Trattoria Torre di Pisa<div class='sub-local'>Via Fiori Chiari 21/5, 20121 Milano MI</div></td><td class='num'>EUR 35–50 / 人</td></tr><tr><td><strong>克莱奥拉手工意式冰淇淋</strong></td><td>Cioccolatitaliani (Via Torino)<div class='sub-local'>Via Torino 21, 20123 Milano MI</div></td><td class='num'>EUR 5–9 / 人</td></tr></tbody>
+          </table>
+          <h2 class="section-title">备注</h2>
+          <ul class="notes-list"><li>米兰大教堂登顶电梯票建议提前官网预约，避免现场排队超过 45 分钟。</li><li>意大利酒店现场另收米兰市政府城市税（约 EUR 5/人/晚，不在预付房费内）。</li></ul>
+        </div>
+      </div>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 6 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell daily" id="f-day-4">
+    <div class="page-body">
+      
+      <div class="c-day-split">
+        <aside class="c-day-rail">
+          <div class="c-day-badge">DAY 4</div>
+          <div class="c-day-date">2026-05-04</div>
+          <div class='c-day-tz'>Europe/Rome<br>(UTC+2)</div>
+          <div class="c-rail-card">
+            <label>当日天气</label>
+            <div>米兰：多云 14–22°C（Open-Meteo）</div>
+          </div>
+          <div class="c-rail-card">
+            <label>住宿 · 返程抵家</label>
+            <div><strong>国航 CA968 跨夜返程航班（次日 06:40 抵沪）</strong></div>
+            <div class='sub-local'>Air China CA968 Return Flight (MXP → PVG)</div>
+            <div class="sub-local">无酒店住宿，抵达浦东后返回住所</div>
+          </div>
+          <div class="c-rail-card">
+            <label>交通 / 自驾</label>
+            <div>米兰外围 P+R 车库 → 马尔彭萨机场 T1 还车点，约 52 km / 50 min（含沿途加油补满）。</div>
+          </div>
+          <div class="c-rail-card">
+            <label>补能与还车</label>
+            <div>累计总里程 367 km（触达还车满油提醒）；在距机场 6 km 处 Q8 加油站（SS336）加满油并保留小票备查。</div>
+          </div>
+        </aside>
+        <div class="c-day-main">
+          <h1 class="c-day-title">米兰 → 返程抵上海 <span>Milano → Return to Shanghai</span></h1>
+          
+          <div class="f-boarding">
+            <div class="f-bp-end">
+              <div class="f-bp-code">MXP T1 <span>13:30</span> <em>UTC+2</em></div>
+              <div class="f-bp-name">米兰马尔彭萨机场 · Milano Malpensa Airport</div>
+            </div>
+            <div class="f-bp-mid">
+              <div class="f-bp-fno">CA968 · 11h 10m · 直飞</div>
+              <div class="f-bp-line">───── ✈ ─────</div>
+              <div class="f-bp-bag">含 2×23kg 托运 · 经济舱含税</div>
+            </div>
+            <div class="f-bp-end right">
+              <div class="f-bp-code">PVG T2 <span>06:40<b>+1天</b></span> <em>UTC+8</em></div>
+              <div class="f-bp-name">上海浦东国际机场 · Shanghai Pudong Intl</div>
+            </div>
+          </div>
+          <h2 class="section-title" style="margin-top:2.5mm">中文主线时间轴</h2>
+          <div class="c-tl-list"><div class='c-tl-item'><div class='c-tl-time'><strong>08:30-09:15</strong></div><div class='c-tl-body'><span class='kind-pill k-transport'>接驳</span> 退房乘地铁 M1 返回 Lampugnano 停车场取车。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>09:15-10:25</strong></div><div class='c-tl-body'><span class='kind-pill k-transport'>自驾/补能</span> 驾车 52 km 前往马尔彭萨机场（MXP T1），机场前 Q8 加油站加满油箱并留存收据，完成还车验收（15 min）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>10:30-13:00</strong></div><div class='c-tl-body'><span class='kind-pill k-buffer'>退税/值机</span> 办理欧盟离境退税盖章（Global Blue / Planet）、CA968 托运值机、出境边检及安检（满足 150 min 国际缓冲）。</div></div><div class='c-tl-item'><div class='c-tl-time'><strong>13:30 → 06:40+1</strong><span>UTC+2 → UTC+8</span></div><div class='c-tl-body'><span class='kind-pill k-transport'>航班</span> 搭乘 CA968 直飞返回上海浦东国际机场（PVG T2），航程 11h 10m，次日 06:40 当地时间抵达。</div></div></div>
+          <h2 class="section-title">美食双语对照</h2>
+          <table class="compact-table">
+            <thead><tr><th style="width:27%">中文名称</th><th style="width:53%">当地原文与地址（导航用）</th><th style="width:20%">参考人均</th></tr></thead>
+            <tbody><tr><td><strong>马尔彭萨 T1 意式咖啡与帕尼尼吧</strong></td><td>Ferrari Spazio Bollicine / Panino Giusto (MXP T1)<div class='sub-local'>Milano Malpensa Airport Terminal 1, Airside</div></td><td class='num'>EUR 14–24 / 人</td></tr></tbody>
+          </table>
+          <h2 class="section-title">备注</h2>
+          <ul class="notes-list"><li>若需托运行李内商品退税，务必先在值机前持未封箱商品至海关柜台验货盖章，再办理托运。</li><li>租车还车时拍摄仪表盘油表、里程数与车身四角留档，防止异地/跨国还车争议。</li></ul>
+        </div>
+      </div>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 7 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell hotels" id="f-hotels">
+    <div class="page-body">
+      
+      <h1 class="page-title">住宿总览（中 / 当地原名对照表）</h1>
+      <div class="b-lodging-reconcile">房晚对账：D1 机上过夜（0晚酒店）+ D2 贝拉焦（1晚）+ D3 米兰（1晚）+ D4 返程抵家（0晚）= 共 2 晚酒店。</div>
+      <table class="compact-table">
+        <thead><tr><th style="width:30%">中文名与入住日期</th><th style="width:37%">当地原文名与导航地址</th><th style="width:33%">价格、税费与停车说明</th></tr></thead>
+        <tbody><tr><td><strong>科莫湖贝拉焦 · 贝拉焦观景酒店</strong><div class='sub-local'>2026-05-02 至 2026-05-03（1晚） · 评分 4.7</div></td><td><strong>Hotel Belvedere Bellagio</strong><div class='sub-local'>Via Valassina 31, 22021 Bellagio CO, Italy</div></td><td><strong>EUR 210.00</strong>（≈ ¥1642.20）<div class='sub-local'>不含当地城市税约 EUR 3/人/晚（到店现付）</div><div class='sub-local'>停车：住客免费露天车位（建议预订时备注车牌）</div></td></tr><tr><td><strong>米兰 · 米兰大教堂斯帕达里酒店</strong><div class='sub-local'>2026-05-03 至 2026-05-04（1晚） · 评分 4.8</div></td><td><strong>Hotel Spadari al Duomo</strong><div class='sub-local'>Via Spadari 11, 20123 Milano MI, Italy</div></td><td><strong>EUR 245.00</strong>（≈ ¥1915.90）<div class='sub-local'>不含米兰城市税约 EUR 5/人/晚（到店现付）</div><div class='sub-local'>停车：位于 ZTL 限行区内，自驾须停外围 P+R 车库（Lampugnano）乘 M1 入城</div></td></tr></tbody>
+      </table>
+      <h2 class="section-title">预订核对项</h2>
+      <ul class="lead-list">
+        <li>预订前按实际出行日期复核免费取消截止时间（注意酒店所在当地时区）与含税总价。</li>
+        <li>核实酒店停车位归属、是否需提前报备车牌及限行区限制；新能源车另核充电条件。</li>
+      </ul>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 8 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell travel-prep" id="f-checklist">
+    <div class="page-body">
+      
+      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 条件页）</h1>
+      <h2 class="section-title" style="margin-top:2mm">1. 签证与过境核对（Entry Advisories）</h2>
+      <ul class="c-checklist"><li><strong>[ ] 申根区多国联游入境（瑞士 CH + 意大利 IT）（中国内地普通护照（CN））：</strong>须提前办理申根 C 类短期旅游签证；瑞士与意大利停留晚数相同且首入国为瑞士，应向瑞士使领馆/签证中心递交。瑞意陆路跨境属申根内部无常态边检，但须全程随身携带护照原件、有效签证及申根医疗保险单（保额 ≥ 3 万欧元）。 <span class='mono muted'>[https://www.sem.admin.ch/sem/en/home/themen/einreise.html]</span></li><li><strong>[ ] 备选中转方案过境提示（多哈 QA / 香港 HK）（中国内地普通护照（CN））：</strong>若改选多哈联程直挂航班，在哈马德国际机场禁区内 24 小时转机无需过境签；若改选香港自助中转拆票方案，须提行李入境再值机，持护照+联程机票通常可获 7 天过境逗留但须留足 ≥ 180 分钟衔接并核实无行李延误风险。 <span class='mono muted'>[https://www.immd.gov.hk/eng/services/visas/visit-transit/]</span></li></ul>
+      <h2 class="section-title">2. 境外自驾证件与法规核对（Driving Advisories）</h2>
+      <div class="b-two-col"><div class='c-check-card'><div class='c-check-title'>瑞士 Switzerland · RHT · km/h</div><div class='sub-local'>单边有条件认可（入境 12 个月内）</div><ul><li>[ ] 中国内地驾照原件</li><li>[ ] 英文公证件 / 官方认可翻译件</li><li>[ ] 护照原件</li><li>[ ] 主驾名下国际实体信用卡（租车押金）</li></ul><p><b>收费/限行：</b>全国高速公路强制购买年度高速贴（e-Vignette CHF 40），无按次收费站。 无米兰式 ZTL，但老城步行区禁止驶入，请停入带 P 标识公共车库。</p><div class='mono sub-local'>https://www.astra.admin.ch/</div></div><div class='c-check-card'><div class='c-check-title'>意大利 Italy · RHT · km/h</div><div class='sub-local'>单边有条件认可（须认证译本）</div><ul><li>[ ] 中国内地驾照原件</li><li>[ ] 使领馆认证/宣誓意大利语翻译件</li><li>[ ] 租车行书面跨国行驶授权函（CH→IT）</li><li>[ ] 主驾实体信用卡</li></ul><p><b>收费/限行：</b>Autostrada 按里程取卡缴费（走白/蓝 Cash/Card 通道，勿误入黄色 Telepass 道）；米兰工作日有 Area C 拥堵费。 高危：米兰市中心及历史老城设 ZTL 限行区与 Area C，摄像头自动抓拍罚款（EUR 80+），本行程已安排停外围 P+R 换乘地铁。</p><div class='mono sub-local'>https://www.mit.gov.it/</div></div></div>
+      <h2 class="section-title">3. 支付、通讯、电源与紧急备忘</h2>
+      <table class="compact-table">
+        <tbody>
+          <tr><th style="width:18%">支付与货币</th><td>瑞士使用瑞郎 CHF、意大利使用欧元 EUR；Visa/Mastercard 芯片卡与非接支付极普及，建议备 CHF 40 + EUR 50 零钱用于停车与城市税。</td><th style="width:18%">通讯与流量</th><td>欧洲漫游 eSIM/流量包需特别确认覆盖非欧盟成员国瑞士（CH），避免入境瑞士触发高额漫游费。</td></tr>
+          <tr><th>电源与插头</th><td>230V / 50Hz；瑞士为 Type J 三圆孔，意大利为 Type L/F，带欧标双细圆脚（Type C）转换头可通用多数小功率设备。</td><th>急救与习俗</th><td>欧盟与瑞士统一紧急电话 112；瑞士周日多数商超关闭；意大利餐厅常收桌位费 Coperto（EUR 2–4/人），离境机场退税需留足排队时间。</td></tr>
+        </tbody>
+      </table>
+      <div class="alert-warn" style="margin-top:4mm">重要免责声明：签证、签注、过境及境外自驾法规随时可能调整，以下信息仅作规划参考，绝不构成官方通关或驾驶许可保证。出行前请务必通过目的地使领馆/移民局官网、交通管理部门官网及承运航司二次复核最新政策。</div>
+            
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 9 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix" id="f-risks">
+    <div class="page-body">
+      
+      <h1 class="page-title">风险与未采纳方案</h1>
+      <div class='b-risk-row sev-border-high'><div class='b-risk-head'><span class='sev-high'>HIGH</span> <strong>条件推荐预警（Blocked Contender）</strong></div><p>「香港自助中转拆票航班」已知下界低于主推方案，因缺失第 2 段税费及托运行李费而标记为 incomplete；如用户倾向低价且可接受自助中转风险，须补齐票规后重算。</p></div><div class='b-risk-row sev-border-high'><div class='b-risk-head'><span class='sev-high'>HIGH</span> <strong>跨国租车书面授权与异地还车</strong></div><p>瑞士取车、意大利行驶及还车（CH → IT）必须提前获租车行书面跨国许可，并确认已含异地还车费（当前按 EUR 85 计入）。</p></div><div class='b-risk-row sev-border-high'><div class='b-risk-head'><span class='sev-high'>HIGH</span> <strong>米兰 ZTL / Area C 自动抓拍限行</strong></div><p>米兰市中心酒店位于历史限行区内，自驾车误入将产生 EUR 80+ 罚单及车行代缴手续费；务必按行程停放于外围 P+R 车库。</p></div><div class='b-risk-row sev-border-medium'><div class='b-risk-head'><span class='sev-medium'>MEDIUM</span> <strong>租车车款按保守默认物理规格估算</strong></div><p>目的地紧凑型燃油车未锁定具体车款，续航与油耗按保守默认档位（440 km / 7.5 L/100km）测算，实际取车后以实车为准。</p></div><div class='b-risk-row sev-border-medium'><div class='b-risk-head'><span class='sev-medium'>MEDIUM</span> <strong>汇率基准与刷卡点差</strong></div><p>多币种折算采用 2026-04-28 央行参考中间价（CHF=8.15 / EUR=7.82 CNY），不含银行购汇点差与外币交易费。</p></div><div class='b-risk-row sev-border-low'><div class='b-risk-head'><span class='sev-low'>LOW</span> <strong>意大利酒店到店现付城市税</strong></div><p>科莫湖及米兰酒店报价通常不含当地城市税（EUR 3–5/人/晚），需入住时另行支付。</p></div><div class='b-risk-row sev-border-info'><div class='b-risk-head'><span class='sev-info'>INFO</span> <strong>未采纳方案：上海全程自有车自驾</strong></div><p>跨欧亚大陆单程超 9,000 km 且需多国过境签与车辆 ATA 单证册，4 日短途行程不可行，标为 not_applicable。</p></div>
+        
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 10 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix source-index" id="f-src-1">
+    <div class="page-body">
+      
+      <h1 class="page-title">来源索引 (1/2)</h1>
+      <p class="source-note">本方案所有航班、路线、汇率、酒店、天气与官方入境/自驾信息均对应下列可审计 Source Entry；Open-Meteo 天气数据遵循 CC BY 4.0 许可。</p>
+      <table class="source-table">
+        <thead><tr><th style="width:19%">ID</th><th style="width:16%">数据来源</th><th style="width:22%">标签</th><th style="width:16%">检索时间</th><th style="width:27%">详情与署名</th></tr></thead>
+        <tbody><tr><td class='mono'>src-flyai-lx189</td><td>Fliggy FlyAI MCP</td><td>航班 LX189 PVG→ZRH 经济舱含税报价</td><td class='mono'>2026-04-28T10:15+08:00</td><td>直飞 12h30m，含 23kg 托运，CNY 5,900+税 1,210/人</td></tr><tr><td class='mono'>src-flyai-ca968</td><td>Fliggy FlyAI MCP</td><td>航班 CA968 MXP→PVG 经济舱含税报价</td><td class='mono'>2026-04-28T10:18+08:00</td><td>直飞 11h10m，含 2×23kg 托运</td></tr><tr><td class='mono'>src-kiwi-1stop</td><td>Kiwi.com MCP</td><td>多哈中转联程及香港自助中转候选</td><td class='mono'>2026-04-28T10:22+08:00</td><td>联程总价 CNY 11,760；香港拆票缺第 2 段行李及税费</td></tr><tr><td class='mono'>src-tomtom-ch-it</td><td>TomTom Maps MCP</td><td>苏黎世→贝拉焦→米兰→MXP 路由</td><td class='mono'>2026-04-28T10:30+08:00</td><td>225 km (200m) + 90 km (95m) + 52 km (50m)；含卢加诺/Q8 加油 POI</td></tr><tr><td class='mono'>src-rail-sbb-ti</td><td>Overseas Rail Portal</td><td>SBB / Trenitalia EuroCity 参考票价区间</td><td class='mono'>2026-04-28T10:35+08:00</td><td>ZRH–Como–Milano 参考区间，含瑞士半价卡 CHF 120/人</td></tr><tr><td class='mono'>src-fx-chf-cny</td><td>Frankfurter v2 (ECB)</td><td>FX Snapshot: CHF → CNY</td><td class='mono'>2026-04-28T09:00+08:00</td><td>1 CHF = 8.15 CNY (reference_mid, 2026-04-28)</td></tr><tr><td class='mono'>src-fx-eur-cny</td><td>Frankfurter v2 (ECB)</td><td>FX Snapshot: EUR → CNY</td><td class='mono'>2026-04-28T09:00+08:00</td><td>1 EUR = 7.82 CNY (reference_mid, 2026-04-28)</td></tr><tr><td class='mono'>src-tripcom-hotels</td><td>Trip.com snapshot</td><td>贝拉焦与米兰酒店含税前报价快照</td><td class='mono'>2026-04-28T10:40+08:00</td><td>Belvedere EUR 210/晚 (4.7)；Spadari EUR 245/晚 (4.8)</td></tr><tr><td class='mono'>src-amap-weather-sh-d1</td><td>Amap MCP</td><td>上海 2026-05-01 天气预报</td><td class='mono'>2026-04-28T10:45+08:00</td><td>晴转多云 17–24°C (exact)</td></tr><tr><td class='mono'>src-om-weather-zrh-d2</td><td>Open-Meteo (CC BY 4.0)</td><td>苏黎世/科莫湖/米兰 05-02~04 天气预报</td><td class='mono'>2026-04-28T10:46+08:00</td><td>Weather data by Open-Meteo.com (CC BY 4.0); exact 3-day window</td></tr></tbody>
+      </table>
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 11 / 12 页</span>
+    </footer>
+  </section>
+
+  <section class="page page-shell appendix source-index" id="f-src-2">
+    <div class="page-body">
+      
+      <h1 class="page-title">来源索引 (2/2)</h1>
+      <p class="source-note">本方案所有航班、路线、汇率、酒店、天气与官方入境/自驾信息均对应下列可审计 Source Entry；Open-Meteo 天气数据遵循 CC BY 4.0 许可。</p>
+      <table class="source-table">
+        <thead><tr><th style="width:19%">ID</th><th style="width:16%">数据来源</th><th style="width:22%">标签</th><th style="width:16%">检索时间</th><th style="width:27%">详情与署名</th></tr></thead>
+        <tbody><tr><td class='mono'>src-official-ch-sem</td><td>Official Portal (SEM)</td><td>瑞士联邦移民局申根入境指南</td><td class='mono'>2026-04-28T10:50+08:00</td><td>sem.admin.ch — 申根 C 类签与首入国递交规则</td></tr><tr><td class='mono'>src-official-hk-immd</td><td>Official Portal (ImmD)</td><td>香港入境事务处过境逗留说明</td><td class='mono'>2026-04-28T10:52+08:00</td><td>immd.gov.hk — 持中国护照过境香港 7 天条件</td></tr><tr><td class='mono'>src-official-ch-astra</td><td>Official Portal (ASTRA)</td><td>瑞士联邦公路局外国驾照与 e-Vignette 规则</td><td class='mono'>2026-04-28T10:55+08:00</td><td>astra.admin.ch — 12 个月内认证译本驾驶与 CHF 40 年票</td></tr><tr><td class='mono'>src-official-it-mit</td><td>Official Portal (MIT)</td><td>意大利交通部外籍驾驶与米兰 Area C / ZTL 说明</td><td class='mono'>2026-04-28T10:56+08:00</td><td>mit.gov.it &amp; comune.milano.it — 译本要求与限行区规定</td></tr></tbody>
+      </table>
+    </div>
+    <footer class="page-footer">
+      <span class="footer-title">上海 → 苏黎世 &amp; 科莫湖 / 米兰 4日春季跨境行程（原型样本） | 2026-05-01 至 2026-05-04 | FINAL</span>
+      <span class="footer-page">第 12 / 12 页</span>
+    </footer>
+  </section>
+  </div>
+
+  <div class="proto-switcher" role="region" aria-label="Prototype variant switcher">
+    <button id="proto-prev" title="上一方案 (←)">&#8592;</button>
+    <div class="proto-label">
+      <div class="p-name" id="proto-name">FINAL (融合定案版)</div>
+      <div class="p-hint" id="proto-hint">?variant=FINAL · 键盘 ← / → 切换</div>
+    </div>
+    <button id="proto-next" title="下一方案 (→)">&#8594;</button>
+  </div>
+
+  <script>
+  (function() {
+    const ORDER = ["A", "B", "C", "FINAL"];
+    const META = {"A": {"key": "A", "name": "经典报表扩展 · 嵌入附录", "summary": "严守 5 段骨干；成本页拆 2a 总表 + 2b 转置 13 科目矩阵；表格内双行双语；Travel Prep 嵌入第 5 段附录", "pages": 12, "structure": "1 总览 → 2a/2b 成本矩阵 → 3 每日(4页) → 4 酒店 → 5a 行前准备 → 5b 风险 → 5c 来源(2页)"}, "B": {"key": "B", "name": "现代卡片看板 · 独立行前页", "summary": "2×2 方案对比卡片；成本后条件插入独立 Travel Prep 页；每日页配登机牌航班头卡、语义徽章与灰色 NAV 导航地址条", "pages": 11, "structure": "1 封面总览 → 2 卡片成本看板 → ★ 独立行前准备 → 3 每日(4页) → 4 酒店导航卡 → 5 风险 + 来源(2页)"}, "C": {"key": "C", "name": "双栏旅行手账 · 核对清单", "summary": "双栏主副布局；成本页用主推完整多币种账本+备选差额对比；中/原文分栏对照；酒店后插可勾选出发前核对清单", "pages": 11, "structure": "1 双栏总览 → 2 主推账本+差额 → 3 双栏每日(4页) → 4 双语酒店表 → ★ 出发前核对清单 → 5 风险 + 来源(2页)"}, "FINAL": {"key": "FINAL", "name": "融合定案版（C 主体 + B 成本看板）", "summary": "C 双栏手账骨干 + B 2×2 卡片成本看板 + 条件多币种审计账本 + 右栏紧凑登机牌 + 酒店后核对清单（纯国内自动回归 5 段）", "pages": 12, "structure": "1 双栏总览 → 2 卡片看板 (+2b 多币种账本) → 3 双栏每日(含紧凑登机牌) → 4 双语酒店 → ★ 核对清单 → 5 风险 + 来源"}};
+
+    function readInitialVariant() {
+      const qs = new URLSearchParams(window.location.search).get("variant");
+      if (qs && ORDER.includes(qs.toUpperCase())) return qs.toUpperCase();
+      const hashMatch = (window.location.hash || "").match(/variant=(A|B|C|FINAL)/i);
+      if (hashMatch) return hashMatch[1].toUpperCase();
+      return "FINAL";
+    }
+
+    let current = readInitialVariant();
+
+    function applyVariant(key, syncUrl) {
+      current = ORDER.includes(key) ? key : "FINAL";
+      ORDER.forEach(k => {
+        const el = document.getElementById("variant-" + k);
+        if (el) el.classList.toggle("active", k === current);
+      });
+      const m = META[current];
+      document.getElementById("proto-name").textContent = current + " (" + m.name + ")";
+      document.getElementById("proto-hint").textContent = "?variant=" + current + " · " + m.pages + " 页 A4 · 键盘 ← / → 切换";
+      if (syncUrl) {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set("variant", current);
+          window.history.replaceState(null, "", url.toString());
+        } catch (_e) {
+          window.location.hash = "variant=" + current;
+        }
+      }
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+
+    function step(delta) {
+      const idx = (ORDER.indexOf(current) + delta + ORDER.length) % ORDER.length;
+      applyVariant(ORDER[idx], true);
+    }
+
+    document.getElementById("proto-prev").addEventListener("click", () => step(-1));
+    document.getElementById("proto-next").addEventListener("click", () => step(1));
+    document.addEventListener("keydown", (e) => {
+      const tag = (e.target && e.target.tagName || "").toLowerCase();
+      if (tag === "input" || tag === "textarea" || (e.target && e.target.isContentEditable)) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+      if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
+    });
+
+    applyVariant(current, false);
+  })();
+  </script>
+</body>
+</html>
