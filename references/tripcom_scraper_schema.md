@@ -1,43 +1,73 @@
-# Trip.com Scraper Schema
+# Trip.com Scraper Output Schema (`tripcom_prices.v1`)
 
-`scripts/tripcom_scraper.py` is a deterministic snapshot parser. It does not perform live scraping by default.
+`scripts/tripcom_scraper.py` is a deterministic offline snapshot parser (`schema_version: "tripcom_prices.v1"`). It never performs live scraping by default.
 
-## Commands
-
-Parse local snapshots:
+## CLI Subcommands
 
 ```bash
-python scripts/tripcom_scraper.py parse --input snapshot.html --trip trip_query.json --output tripcom_prices.json --pretty
+python3 scripts/tripcom_scraper.py parse \
+  --input snapshot.html \
+  --kind flight_search \
+  --include-flights \
+  --retrieved-at "2026-09-25T10:00:00+08:00" \
+  --strict --pretty -o tripcom_prices.json
+
+python3 scripts/tripcom_scraper.py validate --input tripcom_prices.json --json
+python3 scripts/tripcom_scraper.py live-plan --kind flight --city Sanya --check-in 2026-10-01 --check-out 2026-10-06
 ```
 
-Validate output:
+- `--input`, `--input-dir`, `--snapshot-manifest`: offline snapshot sources.
+- `--kind`: `hotel_search` | `hotel_detail` | `flight_search` | `flight_detail`.
+- `--include-flights`: required to emit `flights[]`.
+- `--retrieved-at`: reproducible ISO-8601 capture timestamp for deterministic runs and tests.
+- `--strict`: promote validation warnings/issues to non-zero failures.
 
-```bash
-python scripts/tripcom_scraper.py validate --input tripcom_prices.json
+## Top-Level Output Fields
+
+- `schema_version`: `"tripcom_prices.v1"`.
+- `generated_at`: UTC ISO-8601 generation timestamp.
+- `query`: optional trip metadata from `--trip`.
+- `hotels[]`: normalized hotel price records (`name`, `city`, `address`, `rating`, string-decimal `Money` rates, `booking_url`, `source_id`).
+- `flights[]`: normalized flight records (emitted when `--include-flights` is passed).
+- `sources[]`: snapshot path, URL, page kind, SHA-256 hash, and capture timestamp (`retrieved_at`).
+- `warnings[]`: structured warnings including `blocked_page_detected` (captcha/login/verification gate), malformed snapshots, or missing price blocks.
+- `validation_errors[]`: schema errors (non-fatal unless `--strict` is set).
+
+## Flight Record v2 Fields (`flights[]`)
+
+Money amounts are always stored as decimal strings (`{"amount": "1280.00", "currency": "CNY"}`) to prevent floating-point drift. Unknown fields remain `null` instead of being fabricated:
+
+```json
+{
+  "flight_no": "CA1353",
+  "airline": "Air China",
+  "origin": "PEK",
+  "destination": "SYX",
+  "depart_time": "08:30",
+  "arrive_time": "12:35",
+  "cabin": "economy",
+  "stops": 0,
+  "price": {"amount": "1280.00", "currency": "CNY"},
+  "taxes_included": false,
+  "taxes_and_fees": {"amount": "120.00", "currency": "CNY"},
+  "checked_baggage": {
+    "included": true,
+    "allowance": "20kg",
+    "extra_fee": null
+  },
+  "refund_change_policy": {
+    "status": "verified",
+    "summary": "起飞前4小时外退票扣20%，改签扣10%加差价"
+  },
+  "booking_url": "https://www.trip.com/flights/sample/ca1353",
+  "source_id": "src_001"
+}
 ```
 
-Print a live-capture plan without scraping:
+- **`taxes_included` / `taxes_and_fees`**: feeds `cost_compare.py`'s flight tax completeness gate (`taxes_included: null` or `false` without `taxes_and_fees` marks the flight option `incomplete`).
+- **`checked_baggage`**: `{included: bool | null, allowance: str | null, extra_fee: Money | null}` — feeds `cost_compare.py`'s checked-baggage gate when `needs_checked_baggage` is `true`.
+- **`refund_change_policy`**: `{status: "verified" | "unverified", summary: str | null}` — when `"unverified"`, requires an `unverified_fare_rules` risk disclosure in the **Trip Bundle**.
 
-```bash
-python scripts/tripcom_scraper.py live-plan --kind hotel --city Guilin --check-in 2026-10-02 --check-out 2026-10-03
-```
+## Safety Policy (`blocked_page_detected`)
 
-## Output
-
-Top-level fields:
-
-- `schema_version`: `tripcom_prices.v1`.
-- `generated_at`: UTC generation time.
-- `query`: trip metadata.
-- `hotels`: normalized hotel price records.
-- `flights`: normalized flight records, only when `--include-flights` is passed.
-- `sources`: snapshot path, URL, page type, SHA-256, and capture time.
-- `warnings`: blocked pages, malformed pages, or missing structured price data.
-- `validation_errors`: non-fatal schema issues unless `--strict` is used.
-
-Money amounts are strings to avoid floating-point drift.
-
-## Safety Policy
-
-Live capture requires separate user approval. Stop on captcha, login, consent, or verification gates. Do not bypass access controls. Prefer user-saved HTML snapshots for deterministic travel planning.
-
+Stop immediately whenever a page triggers `blocked_page_detected` (captcha, slide verification, login, consent, or robot check). Never attempt automated bypass; ask the user to supply a manually saved snapshot or switch to approved keyless/BYOK flight sources (`flyai` / `variflight`).

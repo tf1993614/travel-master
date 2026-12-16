@@ -1,12 +1,24 @@
-# MCP Setup
+# MCP & CLI Setup (Tiered Regional Profiles)
 
-Use this file after `scripts/check_mcp_servers.py` reports missing dependencies.
+Use this guide whenever `scripts/check_mcp_servers.py` reports `missing`, `unready`, or `action_required`, or when setting up Codex / non-Codex MCP clients.
 
-## Amap MCP
+## Tiered Regional Profiles (`--profile` & `--trip-request`)
 
-Primary source: Amap MCP Server getting-started page.
+All three setup helpers (`scripts/bootstrap.py`, `scripts/configure_mcp.py`, `scripts/check_mcp_servers.py`) accept `--profile` and `--trip-request <normalized.json>` and default to 100% **static local inspection** (`probe_mode: "static_local"`, zero outbound network calls):
 
-Node I/O configuration:
+| Profile | Milestone Status | Required Baseline | Optional / CLI Slot |
+| :--- | :--- | :--- | :--- |
+| `mainland` (default, no-arg) | **Active (M1)** | `amap-maps`, `12306` | Built-in `open_meteo` (Python 3 stdlib) |
+| `mainland_flights` | **Active (M1)** | `amap-maps`, `12306` | Keyless **Fliggy FlyAI** CLI (`flyai` / `npx`); optional BYOK **VariFlight** MCP (`VARIFLIGHT_API_KEY` or `TRAVEL_MASTER_VARIFLIGHT_MCP_URL`); offline `scripts/tripcom_scraper.py` |
+| `overseas` | Reserved (M2) | Placeholder notice (does not touch existing TOML) | Activated in M2 |
+| `all` | Reserved (M2) | Placeholder notice (does not touch existing TOML) | Activated in M2 |
+
+- Passing `--trip-request trip_skeleton.json` derives `mainland` for pure domestic ground trips and `mainland_flights` whenever candidate options or `compare_modes` include flight templates (`flight_transit`, `flight_rental`, `air_rail_mix`).
+- Pure `Mainland China` planning requires **only** `amap-maps` + `12306` (zero overseas keys or overseas network calls). Neither FlyAI nor VariFlight ever triggers `action_required` if absent.
+
+## 1. Amap MCP (`amap-maps`)
+
+Stdio configuration:
 
 ```json
 {
@@ -22,45 +34,18 @@ Node I/O configuration:
 }
 ```
 
-Some clients also support an Amap SSE endpoint:
-
-```json
-{
-  "mcpServers": {
-    "amap-maps": {
-      "type": "sse",
-      "url": "https://mcp.amap.com/sse?key=your-amap-key"
-    }
-  }
-}
-```
-
-If you operate a controlled Amap MCP proxy, set it before bootstrapping:
+Or use a controlled Amap MCP proxy (writes `url` instead of an API key):
 
 ```bash
 export TRAVEL_MASTER_AMAP_MCP_URL="https://your-controlled-amap-mcp.example/mcp"
-python scripts/bootstrap.py --json
+python3 scripts/bootstrap.py --json
 ```
 
-With `TRAVEL_MASTER_AMAP_MCP_URL` set, generated config uses the proxy URL and does not write an Amap API key into the MCP JSON file. Do not commit a shared decryptable Amap key for public users; if new users can decrypt it, the key is public.
+Key Amap tools: `maps_geo`, `maps_regeocode`, `maps_direction_driving`, `maps_direction_transit_integrated`, `maps_distance`, `maps_weather`, `maps_text_search`, `maps_around_search`, `maps_search_detail`.
 
-Use available Amap tools for:
+## 2. 12306 MCP (`12306`)
 
-- `maps_geo`: address or POI to longitude and latitude.
-- `maps_regeocode`: coordinate to address.
-- `maps_direction_driving`: driving route distance and duration.
-- `maps_direction_transit_integrated`: public transport planning.
-- `maps_distance`: distance checks.
-- `maps_weather`: city weather.
-- `maps_text_search`: hotel, scenic spot, gas station, charging station search.
-- `maps_around_search`: POI search near planned refuel or charge anchors.
-- `maps_search_detail`: details for selected POIs.
-
-## 12306 MCP
-
-Primary source: `drfccv/mcp-server-12306` at <https://github.com/drfccv/mcp-server-12306>.
-
-Default stdio configuration:
+Upstream: `drfccv/mcp-server-12306` (<https://github.com/drfccv/mcp-server-12306>).
 
 ```json
 {
@@ -73,74 +58,55 @@ Default stdio configuration:
 }
 ```
 
-The `mcp<2` constraint is intentional: current `mcp-server-12306` releases still use MCP 1.x server APIs, while unconstrained `uvx mcp-server-12306` may resolve to incompatible `mcp` 2.x.
+`--with mcp<2` is intentional because current `mcp-server-12306` releases depend on MCP 1.x server APIs. If `uvx` is absent, install `uv` or use `pipx run --no-cache mcp-server-12306`.
 
-If `uvx` is unavailable, install `uv` or use the upstream `pipx` fallback:
+## 3. Domestic Flights (`mainland_flights`: FlyAI CLI + Optional BYOK VariFlight)
 
-```json
-{
-  "mcpServers": {
-    "12306": {
-      "command": "pipx",
-      "args": ["run", "--no-cache", "mcp-server-12306"]
-    }
-  }
-}
-```
+- **Fliggy FlyAI CLI (keyless primary)**:
+  - Runs as a local CLI tool (`flyai` on `PATH` or `npx`) and is **never written into Codex `~/.codex/config.toml` `[mcp_servers]`**.
+  - `check_mcp_servers.py --profile mainland_flights --json` inspects `cli_tools` and reports `capability_slots.domestic_flights` statically.
+- **VariFlight MCP (optional BYOK)**:
+  - Register at <https://ai.variflight.com> and export `VARIFLIGHT_API_KEY` (or `TRAVEL_MASTER_VARIFLIGHT_MCP_URL` for a controlled proxy).
+  - When `VARIFLIGHT_API_KEY` or `TRAVEL_MASTER_VARIFLIGHT_MCP_URL` is set, `configure_mcp.py --profile mainland_flights` adds `[mcp_servers.variflight]` (`npx -y @variflight-ai/variflight-mcp`) to user-level `~/.codex/config.toml`.
+  - When unset, VariFlight is skipped gracefully (`optional_degraded`) without blocking planning; use FlyAI CLI or user-saved Trip.com snapshots (`scripts/tripcom_scraper.py`).
 
-Use this server for high-speed-rail train lookup, station pairs, prices, times, seats, and transfer options. If the exact tool namespace differs, use tool discovery for `12306`, `train`, `rail`, or `ticket`.
+## 4. Profile-Isolated Non-Destructive Configuration Commands
 
-## Auto-Configuration Policy
-
-When the runtime permits writing to MCP config files and the required keys or services are available, configure missing MCP servers directly. When the runtime requires approval, credentials, network install, Docker, or browser login, ask before proceeding.
-
-Never silently write secrets into a repository. Prefer environment variables or user-level config.
-
-Use the first-run bootstrap to generate or merge Codex MCP config:
+### Codex (`~/.codex/config.toml`)
 
 ```bash
-python scripts/bootstrap.py --json
-python scripts/configure_mcp.py --json
-python scripts/configure_mcp.py --amap-key "$AMAP_MAPS_API_KEY" --json
+# Auto-derive profile from normalized request
+python3 scripts/bootstrap.py --trip-request trip_skeleton.json --json
+python3 scripts/check_mcp_servers.py --trip-request trip_skeleton.json --json
+
+# Explicit profile configuration
+python3 scripts/configure_mcp.py --profile mainland --json
+python3 scripts/configure_mcp.py --profile mainland_flights --json
+python3 scripts/configure_mcp.py --amap-key "$AMAP_MAPS_API_KEY" --json
 ```
 
-The Codex helper writes `~/.codex/config.toml` by default. It preserves unrelated Codex settings and unrelated MCP servers, replaces the managed `amap-maps` and `12306` sections, and never prints the actual Amap key in JSON output. If it reports `restart_required`, restart the current Codex agent/session before retrying MCP tool discovery.
+- **Profile-isolated non-destructive merge**: `configure_mcp.py` strips and rewrites ONLY the servers managed by the active profile (`servers_written`), preserving unrelated Codex settings, unrelated `[mcp_servers.*]` sections, and existing user-configured `[mcp_servers.variflight]` sections when running `mainland`.
+- If `restart_required: true` is returned, ask the user to restart the current Codex agent/session before retrying live MCP discovery.
 
-The helper needs:
-
-- Permission to write `~/.codex/config.toml`.
-- An Amap API key from https://lbs.amap.com/, or `TRAVEL_MASTER_AMAP_MCP_URL` for a controlled Amap MCP proxy.
-- Local `npx` for Amap MCP.
-- Local `uvx` for 12306 MCP; the first run may need network access to install `mcp-server-12306`.
-
-The lower-level generic JSON helper remains available for non-Codex clients:
+### Generic Non-Codex MCP JSON
 
 ```bash
-python scripts/check_mcp_servers.py --write-config .mcp.json
-python scripts/check_mcp_servers.py --write-config .mcp.json --amap-key "$AMAP_MAPS_API_KEY"
+python3 scripts/check_mcp_servers.py --write-config .mcp.json
+python3 scripts/check_mcp_servers.py --profile mainland_flights --write-config .mcp.json
 ```
 
-The helper preserves existing `mcpServers` entries unless `--overwrite` is passed.
+Preserves existing `mcpServers` entries unless `--overwrite` is passed.
 
-## Bundled Amap Key Cache
+## 5. Credential Safety Redlines & Bundled Amap Key Cache
 
-This skill may include `assets/amap_key.enc.json`, an encrypted Amap key cache bound to the local machine/user that created it. This is not a portable public credential and must not be used to distribute a shared key. When generating MCP config without `TRAVEL_MASTER_AMAP_MCP_URL`, `scripts/check_mcp_servers.py --write-config ...` resolves the Amap key in this order:
-
-1. `--amap-key`.
-2. `AMAP_MAPS_API_KEY` or `AMAP_WEB_KEY` environment variable.
-3. `assets/amap_key.enc.json` if it can be decrypted on this machine/user.
-4. A placeholder that tells the user to register a key.
-
-Check cache status:
-
-```bash
-python scripts/amap_keyring.py status --json
-```
-
-Create or refresh the local encrypted cache from Codex config:
-
-```bash
-python scripts/amap_keyring.py import-from-codex --config ~/.codex/config.toml
-```
-
-If the encrypted cache is unusable, the helper prints a registration prompt and writes an obvious placeholder. Register an Amap key at https://lbs.amap.com/ and pass it through `--amap-key` or `AMAP_MAPS_API_KEY`.
+- **Zero stdout/stderr secret leakage**: `bootstrap.py`, `configure_mcp.py`, and `check_mcp_servers.py` NEVER echo raw `AMAP_MAPS_API_KEY` or `VARIFLIGHT_API_KEY` values to stdout or stderr.
+- **No new BYOK keys in repo `.mcp.json` or `amap_keyring.py`**:
+  - `check_mcp_servers.py --write-config` NEVER writes raw `VARIFLIGHT_API_KEY` into generic JSON config files (only `TRAVEL_MASTER_VARIFLIGHT_MCP_URL` proxy URLs are allowed).
+  - `assets/amap_key.enc.json` (`scripts/amap_keyring.py`) is strictly legacy machine/user-bound Amap cache only—do NOT extend it to store VariFlight or future overseas keys, and never commit decryptable shared keys.
+- **Amap key resolution priority**:
+  1. `TRAVEL_MASTER_AMAP_MCP_URL` proxy
+  2. `--amap-key` CLI flag
+  3. `AMAP_MAPS_API_KEY` or `AMAP_WEB_KEY` environment variable
+  4. Local machine-bound `assets/amap_key.enc.json` (inspect via `python3 scripts/amap_keyring.py status --json`)
+  5. Prompt user to register at <https://lbs.amap.com/> (refuse to write placeholders into `~/.codex/config.toml`)
+- **Blacklisted servers**: `check_mcp_servers.py` flags any configured blacklisted server (e.g., `@modelcontextprotocol/server-google-maps`, `amadeus`, `flightticketmcp`) under `blacklisted_servers_detected`.
