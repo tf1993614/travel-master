@@ -1,0 +1,35 @@
+{
+  "results": [
+    {
+      "id": 1809061,
+      "name": "三亚",
+      "latitude": 18.24306,
+      "longitude": 109.505,
+      "elevation": 8.0,
+      "feature_code": "PPLA2",
+      "country_code": "CN",
+      "admin1_id": 1809054,
+      "admin2_id": 1809059,
+      "timezone": "Asia/Shanghai",
+      "population": 1031396,
+      "country_id": 1814991,
+      "country": "中国",
+      "admin1": "海南省",
+      "admin2": "三亚市"
+    },
+    {
+      "id": 12070328,
+      "name": "三亚镇",
+      "latitude": 27.6123,
+      "longitude": 115.8342,
+      "elevation": 65.0,
+      "feature_code": "PPL",
+      "country_code": "CN",
+      "timezone": "Asia/Shanghai",
+      "population": 28400,
+      "country": "中国",
+      "admin1": "江西省"
+    }
+  ],
+  "generationtime_ms": 0.42
+}
