@@ -269,7 +269,7 @@ def _parse_json_object(text: str, *, label: str) -> dict[str, Any]:
     return data
 
 
-def _normalize_geocode_item(item: dict[str, Any]) -> dict[str, Any]:
+def _normalize_geocode_item(item: dict[str, Any], *, lang: str = "zh") -> dict[str, Any]:
     name = str(item.get("name") or "").strip()
     lat = to_float(item.get("latitude"))
     lon = to_float(item.get("longitude"))
@@ -290,7 +290,9 @@ def _normalize_geocode_item(item: dict[str, Any]) -> dict[str, Any]:
         place["elevation_m"] = to_float(item.get("elevation"))
     if item.get("id") is not None:
         place["geoname_id"] = item["id"]
-    if jurisdiction and jurisdiction != "CN":
+    if item.get("local_name"):
+        place["local_name"] = str(item["local_name"]).strip()
+    elif jurisdiction and jurisdiction != "CN" and (not str(lang or "").lower().startswith("zh") or name.isascii()):
         place["local_name"] = name
     return place
 
@@ -319,7 +321,7 @@ def normalize_geocode(
             f"Open-Meteo geocoding returned no results matching country_code={country_code!r} for {location!r}"
         )
 
-    places = [_normalize_geocode_item(item) for item in filtered]
+    places = [_normalize_geocode_item(item, lang=lang) for item in filtered]
     top = places[0]
     retrieved = retrieved_at or datetime.now().astimezone().isoformat(timespec="seconds")
     loc_slug = slug(location)

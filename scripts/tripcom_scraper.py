@@ -19,7 +19,16 @@ from urllib.parse import urlparse
 SCHEMA_VERSION = "tripcom_prices.v1"
 MONEY_RE = re.compile(r"(?P<currency>CNY|RMB|USD|HKD|JPY|EUR|GBP|SGD|AUD|CAD|¥|\$)\s*(?P<amount>[0-9][0-9,]*(?:\.[0-9]{1,2})?)")
 BLOCKED_RE = re.compile(
-    r"captcha|verify|verification|security check|human check|robot check|login|sign in|log in|验证码|安全验证|滑动验证|访问验证|身份验证|验证|登录",
+    r"captcha|recaptcha|hcaptcha|turnstile|"
+    r"security\s+check|human\s+check|robot\s+check|"
+    r"are\s+you\s+(?:a\s+)?(?:human|robot)|"
+    r"verify\s+(?:you\s+are|that\s+you\s+are|your\s+identity|to\s+continue)|"
+    r"complete\s+(?:the\s+)?(?:captcha|verification|security\s+check)|"
+    r"access\s+denied|unusual\s+traffic|"
+    r"please\s+(?:sign\s+in|log\s+in)\s+to\s+(?:continue|view|access)|"
+    r"(?:login|sign\s+in|log\s+in)\s+(?:required|to\s+continue)|"
+    r"验证码|安全验证|滑动验证|访问验证|人机验证|行为验证|"
+    r"请完成[^。！？\n]{0,12}验证|请先登录|登录后(?:继续|查看)|登录以继续|账号登录验证|访问受限|异常访问",
     re.I,
 )
 POSITIVE_BAGGAGE_RE = re.compile(r"(?P<qty>[1-9][0-9]*(?:\.[0-9]+)?)\s*(?:kg|公斤|千克|件|pc|pcs|piece|pieces|bag|bags)\b", re.I)
@@ -592,13 +601,13 @@ def fallback_records(text: str, source_ref: str, query: dict[str, Any], include_
 def parse_snapshot(path: Path, source_ref: str, query: dict[str, Any], include_flights: bool) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, str]]]:
     text = path.read_text(encoding="utf-8", errors="replace")
     warnings: list[dict[str, str]] = []
-    if BLOCKED_RE.search(text[:10000]):
-        warnings.append({"code": "blocked_page_detected", "path": str(path), "message": "captcha/login/verification text detected"})
-        return [], [], warnings
 
     hotels: list[dict[str, Any]] = []
     flights: list[dict[str, Any]] = []
     if path.suffix.lower() == ".json":
+        if BLOCKED_RE.search(text[:10000]):
+            warnings.append({"code": "blocked_page_detected", "path": str(path), "message": "captcha/login/verification text detected"})
+            return [], [], warnings
         candidates = [json.loads(text)]
         visible = ""
     else:

@@ -645,6 +645,67 @@ class TestCostCompareV2(unittest.TestCase):
         self.assertEqual(fr_no_dist["status"], "incomplete")
         self.assertTrue(any("distance" in m for m in fr_no_dist["missing_required"]))
 
+        # 8. Missing distance_km on non-driving route-backed hub_transfer / trunk leg -> incomplete (Spec A2)
+        b_hub_no_dist = _make_domestic_flight_bundle()
+        b_hub_no_dist["routes"][0]["distance_km"] = None  # taxi_rideshare airport_transfer route
+        res_hub_no_dist = cost_compare.compare(b_hub_no_dist)
+        ft_hub_no_dist = next(o for o in res_hub_no_dist["options"] if o["option_id"] == "flight_transit")
+        self.assertEqual(ft_hub_no_dist["status"], "incomplete")
+        self.assertTrue(any("distance" in m for m in ft_hub_no_dist["missing_required"]))
+
+    def test_original_currency_components_emitted_and_multiday_empty_hotels_contract(self) -> None:
+        import cost_compare
+
+        # 1. original_currency_components emitted directly by cost_compare (H3 / C6)
+        b = _make_domestic_flight_bundle()
+        b["trip"]["preferences"]["needs_checked_baggage"] = False
+        b["fx_rates"] = [
+            {
+                "base": "USD",
+                "quote": "CNY",
+                "rate": "7.20",
+                "rate_date": "2026-09-20",
+                "rate_type": "reference_mid",
+                "source_id": "src-fx-usd-cny",
+            }
+        ]
+        # Give outbound flight USD tax + USD baggage extra_fee (extra_fee must be IGNORED when needs_checked_baggage=False)
+        b["tickets"][0]["taxes_included"] = False
+        b["tickets"][0]["taxes_and_fees"] = _money("20", "USD")
+        b["tickets"][0]["flight_details"]["checked_baggage"] = {
+            "included": False,
+            "allowance": "0kg",
+            "extra_fee": _money("50", "USD"),
+        }
+        res = cost_compare.compare(b)
+        ft = next(o for o in res["options"] if o["option_id"] == "flight_transit")
+        self.assertIn("original_currency_components", ft)
+        # 20 USD * 2 travelers = 40.00 USD (NOT 140 USD because needs_checked_baggage=False)
+        self.assertEqual(ft["original_currency_components"]["ticket_taxes_and_baggage"]["USD"], "40.00")
+        self.assertEqual(ft["original_currency_components"]["hotels"]["CNY"], "1800.00")
+
+        # 2. Multi-day empty hotels[] requires lodging_not_required_reason (decoupled from daily_plans, Spec C4)
+        b_no_hotel = _make_domestic_flight_bundle()
+        b_no_hotel["hotels"] = []
+        b_no_hotel["daily_plans"] = [
+            {"day_index": 1, "lodging": {"type": "self_arranged", "reason": "亲友家"}},
+            {"day_index": 2, "lodging": {"type": "self_arranged", "reason": "亲友家"}},
+            {"day_index": 3, "lodging": {"type": "return_home"}},
+        ]
+        res_missing_reason = cost_compare.compare(b_no_hotel)
+        self.assertEqual(res_missing_reason["recommendation_status"], "blocked_incomplete")
+        for opt in res_missing_reason["options"]:
+            if opt["applicability"] == "applicable":
+                self.assertEqual(opt["status"], "incomplete")
+                self.assertTrue(any("lodging cost" in m for m in opt["missing_required"]))
+
+        b_no_hotel["trip"]["lodging_not_required_reason"] = "入住三亚亲友住所"
+        res_with_reason = cost_compare.compare(b_no_hotel)
+        self.assertEqual(res_with_reason["recommendation_status"], "recommended")
+        for opt in res_with_reason["options"]:
+            if opt["applicability"] == "applicable":
+                self.assertEqual(opt["status"], "complete")
+
     def test_reference_range_estimated_passes_dedup_fees_and_rental_3x3_presets(self) -> None:
         import cost_compare
 

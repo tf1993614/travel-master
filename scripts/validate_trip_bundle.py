@@ -17,15 +17,30 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from provider_registry import check_provider, resolve_provider  # noqa: E402
+from provider_registry import (  # noqa: E402
+    check_provider,
+    provider_aliases,
+    provider_attribution_matches,
+    resolve_provider,
+)
 from refuel_charge_planner import plan_v2 as plan_energy_v2  # noqa: E402
 from trip_bundle_v2 import (  # noqa: E402
     BORDER_CROSSING_TYPES,
+    DRIVING_MODES,
     LEG_MODES,
     LEG_ROLES,
     LODGING_TYPES,
+    RISK_CODES_NOT_APPLICABLE,
+    RISK_CODES_SELF_TRANSFER,
+    RISK_ENERGY_POI_UNAVAILABLE,
+    RISK_EV_CHARGING_POI_UNAVAILABLE,
+    RISK_EXTREME_DRIVING_FATIGUE,
+    RISK_RENTAL_VEHICLE_ASSUMED,
+    RISK_UNVERIFIED_FARE_RULES,
+    RISK_WEATHER_WEB_FALLBACK,
     SELF_TRANSFER_HARD_FLOOR_MIN,
     SELF_TRANSFER_HIGH_RISK_THRESHOLD_MIN,
+    TEMPLATE_MODE_REQUIREMENTS,
     TRANSPORT_TEMPLATES,
     TRAVEL_REGIONS,
     TRAVEL_REGION_MAINLAND,
@@ -49,12 +64,6 @@ from trip_bundle_v2 import (  # noqa: E402
 )
 
 
-REQUIRED_OPTIONS = {"self_drive", "hsr", "hybrid"}
-AMAP_LABEL = "amap"
-RAIL_LABEL = "12306"
-PRIMARY_WEATHER_LABELS = ("amap", "wttr")
-WEB_WEATHER_LABELS = ("web fallback", "web fetch")
-WEATHER_LABELS = PRIMARY_WEATHER_LABELS + WEB_WEATHER_LABELS
 WEATHER_COVERAGE_STATUSES = {"exact", "fallback_unavailable", "stale_reference"}
 FINAL_WEATHER_COVERAGE_STATUSES = {"exact", "fallback_unavailable"}
 WEATHER_COVERAGE_STATUSES_V2 = {"exact", "historical_climate", "fallback_unavailable", "stale_reference"}
@@ -104,17 +113,19 @@ def collect_v2_source_refs(value: Any) -> set[str]:
     return refs
 
 
-def source_provider(source_by_id: dict[str, dict[str, Any]], source_id: str | None) -> str:
+def _resolved_provider_id(source_by_id: dict[str, dict[str, Any]], source_id: str | None) -> str | None:
     if not source_id:
-        return ""
-    return str(source_by_id.get(str(source_id), {}).get("provider", "")).lower()
-
-
-def provider_matches(source_by_id: dict[str, dict[str, Any]], source_id: str | None, labels: tuple[str, ...] | str) -> bool:
-    provider = source_provider(source_by_id, source_id)
-    if isinstance(labels, str):
-        labels = (labels,)
-    return any(label.lower() in provider for label in labels)
+        return None
+    src = source_by_id.get(str(source_id))
+    if not isinstance(src, dict):
+        return None
+    raw = str(src.get("provider_id") or src.get("provider") or "").strip()
+    if not raw:
+        return None
+    res = resolve_provider(raw)
+    if res["status"] == "allowed":
+        return str(res["provider_id"])
+    return None
 
 
 def source_covers_date(source_by_id: dict[str, dict[str, Any]], source_id: str | None, forecast_date: str | None) -> bool:
@@ -141,34 +152,6 @@ def has_risk(bundle: dict[str, Any], code: str, route_id: str | None = None) -> 
     return False
 
 
-def has_weather_fallback_risk(bundle: dict[str, Any], day: dict[str, Any]) -> bool:
-    for risk in bundle.get("risks", []):
-        if not isinstance(risk, dict) or risk.get("code") != "weather_web_fallback":
-            continue
-        risk_date = risk.get("date")
-        if risk_date and str(risk_date) != str(day.get("date")):
-            continue
-        details = str(risk.get("details") or "").lower()
-        if "amap" in details and "wttr" in details:
-            return True
-    return False
-
-
-def has_weather_failure_attempts(bundle: dict[str, Any], day: dict[str, Any]) -> bool:
-    def matches(attempt: dict[str, Any], label: str) -> bool:
-        provider = str(attempt.get("provider") or attempt.get("tool") or attempt.get("source") or "").lower()
-        if label not in provider:
-            return False
-        attempt_date = attempt.get("date") or attempt.get("forecast_date")
-        if attempt_date and str(attempt_date) != str(day.get("date")):
-            return False
-        status = str(attempt.get("status") or "").lower()
-        return status not in {"", "success", "exact", "ok", "complete"}
-
-    attempts = [item for item in bundle.get("weather_attempts", []) if isinstance(item, dict)]
-    return any(matches(item, "amap") for item in attempts) and any(matches(item, "wttr") for item in attempts)
-
-
 def mandatory_energy_stop_count(route: dict[str, Any], vehicle: dict[str, Any]) -> int:
     usable = vehicle.get("usable_range_km")
     if usable in (None, "", 0):
@@ -180,16 +163,16 @@ def mandatory_energy_stop_count(route: dict[str, Any], vehicle: dict[str, Any]) 
     return max(0, math.ceil(float(route.get("distance_km") or 0) / practical) - 1)
 
 
-def has_vehicle_cost_fallback(vehicle: dict[str, Any]) -> bool:
+def _v2_vehicle_has_cost_fallback(vehicle: dict[str, Any]) -> bool:
     has_range = vehicle.get("usable_range_km") not in (None, "", 0)
     has_energy_type = vehicle.get("energy_type") not in (None, "")
     has_fuel = (
         vehicle.get("fuel_consumption_l_per_100km") not in (None, "")
-        and vehicle.get("fuel_price_cny_per_l") not in (None, "")
+        and vehicle.get("fuel_price_per_l") is not None
     )
     has_charge = (
         vehicle.get("charge_consumption_kwh_per_100km") not in (None, "")
-        and vehicle.get("charge_price_cny_per_kwh") not in (None, "")
+        and vehicle.get("charge_price_per_kwh") is not None
     )
     return bool(has_range and has_energy_type and (has_fuel or has_charge))
 
@@ -210,21 +193,27 @@ def _make_warning(
 
 
 def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[str, Any]]]:
-    """Validate an unversioned or trip_bundle.v1 bundle with full v1 compatibility."""
+    """Validate an unversioned or trip_bundle.v1 bundle through adapt_bundle_v1_to_v2 + PROVIDER_REGISTRY."""
     errors: list[str] = []
 
-    # Exercise non-destructive in-memory v1->v2 adapter per ADR-0001 compatibility boundary.
     try:
         adapted = adapt_bundle_v1_to_v2(bundle)
     except Exception as exc:  # noqa: BLE001
-        adapted = None
-        errors.append(f"v1 compatibility adapter failed: {exc}")
+        return [f"v1 compatibility adapter failed: {exc}"], []
 
-    trip = bundle.get("trip") or {}
-    source_by_id = {str(item.get("id")): item for item in bundle.get("sources", []) if isinstance(item, dict) and item.get("id")}
+    raw_trip = bundle.get("trip") or {}
     for field in ["title", "origin", "destination", "start_date", "end_date", "travelers", "rooms"]:
-        if trip.get(field) in (None, ""):
+        if raw_trip.get(field) in (None, ""):
             errors.append(f"trip.{field} is required")
+
+    trip = adapted.get("trip") or {}
+    source_by_id = {
+        str(item.get("id")): item
+        for item in (adapted.get("sources") or [])
+        if isinstance(item, dict) and item.get("id")
+    }
+    risks = [r for r in (adapted.get("risks") or []) if isinstance(r, dict)]
+    weather_attempts = [a for a in (adapted.get("weather_attempts") or []) if isinstance(a, dict)]
 
     try:
         start = parse_date(str(trip.get("start_date")))
@@ -236,7 +225,7 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         expected_days = None
         errors.append("trip.start_date and trip.end_date must be YYYY-MM-DD")
 
-    daily = bundle.get("daily_plans") or []
+    daily = adapted.get("daily_plans") or []
     if expected_days is not None and len(daily) != expected_days:
         errors.append(f"daily_plans must contain exactly {expected_days} day(s)")
 
@@ -247,6 +236,7 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 errors.append(f"{prefix}.{field} is required")
         if day.get("day_index") not in (index, str(index)):
             errors.append(f"{prefix}.day_index must be {index}")
+
         weather = day.get("weather") or {}
         if not weather.get("summary"):
             errors.append(f"{prefix}.weather.summary is required")
@@ -262,24 +252,39 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             errors.append(f"{prefix}.weather.coverage_status is invalid")
         elif coverage_status not in FINAL_WEATHER_COVERAGE_STATUSES:
             errors.append(f"{prefix}.weather.coverage_status cannot be used as final daily weather")
-        if not weather.get("source_id"):
+
+        w_sid = weather.get("source_id")
+        w_pid = _resolved_provider_id(source_by_id, w_sid)
+        day_date_str = str(day.get("date") or "")
+        if not w_sid:
             errors.append(f"{prefix}.weather.source_id is required")
-        elif not provider_matches(source_by_id, weather.get("source_id"), WEATHER_LABELS):
+        elif w_pid not in {"amap", "wttr", "web_fallback"}:
             errors.append(f"{prefix}.weather.source_id must point to an Amap, wttr, or web fallback source")
-        elif provider_matches(source_by_id, weather.get("source_id"), PRIMARY_WEATHER_LABELS):
+        elif w_pid in {"amap", "wttr"}:
             if coverage_status and coverage_status != "exact":
                 errors.append(f"{prefix}.weather.coverage_status must be exact for Amap or wttr weather")
-            if forecast_date and not source_covers_date(source_by_id, weather.get("source_id"), str(forecast_date)):
+            if forecast_date and not source_covers_date(source_by_id, w_sid, str(forecast_date)):
                 errors.append(f"{prefix}.weather.source_id does not cover {forecast_date}")
-        elif provider_matches(source_by_id, weather.get("source_id"), WEB_WEATHER_LABELS) and not has_weather_fallback_risk(bundle, day):
-            errors.append(f"{prefix}.weather.source_id uses web fallback but risks lacks weather_web_fallback with Amap and wttr failure details")
-        elif provider_matches(source_by_id, weather.get("source_id"), WEB_WEATHER_LABELS) and not has_weather_failure_attempts(bundle, day):
-            errors.append(f"{prefix}.weather.source_id uses web fallback but weather_attempts lacks failed Amap and wttr attempts")
+        elif w_pid == "web_fallback":
+            if not _has_v2_weather_fallback_risk(risks, day_date_str, [("amap",), ("wttr",)]):
+                errors.append(
+                    f"{prefix}.weather.source_id uses web fallback but risks lacks {RISK_WEATHER_WEB_FALLBACK} "
+                    "with Amap and wttr failure details"
+                )
+            elif not (
+                any(_attempt_matches_provider(att, "amap", day_date_str) for att in weather_attempts)
+                and any(_attempt_matches_provider(att, "wttr", day_date_str) for att in weather_attempts)
+            ):
+                errors.append(
+                    f"{prefix}.weather.source_id uses web fallback but weather_attempts lacks failed Amap and wttr attempts"
+                )
+
         lodging = day.get("lodging") or {}
         if not lodging.get("name"):
             errors.append(f"{prefix}.lodging.name is required")
         if not lodging.get("source_id"):
             errors.append(f"{prefix}.lodging.source_id is required")
+
         if not isinstance(day.get("timeline"), list) or not day.get("timeline"):
             errors.append(f"{prefix}.timeline must be a non-empty list")
         else:
@@ -288,6 +293,7 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 for field in ["time", "activity", "source_id"]:
                     if item.get(field) in (None, ""):
                         errors.append(f"{item_prefix}.{field} is required")
+
         if "food_recommendations" in day:
             food_items = day.get("food_recommendations")
             if not isinstance(food_items, list):
@@ -303,27 +309,27 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                             errors.append(f"{item_prefix}.{field} is required")
                     if item.get("source_id") and item.get("source_id") not in source_by_id:
                         errors.append(f"{item_prefix}.source_id is missing from sources")
-                    amap_source_id = item.get("amap_source_id")
-                    if amap_source_id:
-                        if amap_source_id not in source_by_id:
+                    poi_sid = item.get("poi_source_id")
+                    if poi_sid:
+                        if poi_sid not in source_by_id:
                             errors.append(f"{item_prefix}.amap_source_id is missing from sources")
-                        elif not provider_matches(source_by_id, amap_source_id, AMAP_LABEL):
+                        elif _resolved_provider_id(source_by_id, poi_sid) != "amap":
                             errors.append(f"{item_prefix}.amap_source_id must point to an Amap source")
 
-    driving_routes = [
-        route for route in bundle.get("routes", []) if route.get("mode") in ("driving", "rental_car")
-    ]
-    driving_route_ids = {route.get("id") for route in driving_routes if route.get("id")}
+    adapted_routes = [r for r in (adapted.get("routes") or []) if isinstance(r, dict)]
+    driving_routes = [r for r in adapted_routes if r.get("mode") in DRIVING_MODES]
+    driving_route_ids = {r.get("id") for r in driving_routes if r.get("id")}
     referenced_route_ids = {
         (day.get("driving") or {}).get("route_id")
         for day in daily
         if (day.get("driving") or {}).get("route_id")
     }
+    primary_vehicle = (adapted.get("vehicles") or [{}])[0] if adapted.get("vehicles") else {}
     if driving_routes:
-        vehicle = bundle.get("vehicle") or {}
-        if not vehicle.get("model") and not has_vehicle_cost_fallback(vehicle):
+        if not primary_vehicle.get("model") and not _v2_vehicle_has_cost_fallback(primary_vehicle):
             errors.append(
-                "vehicle.model or fallback energy_type/range/consumption/unit-price fields are required when self-drive or rental-car routes exist"
+                "vehicle.model or fallback energy_type/range/consumption/unit-price fields are required "
+                "when self-drive or rental-car routes exist"
             )
         for index, day in enumerate(daily, start=1):
             prefix = f"daily_plans[{index}]"
@@ -341,101 +347,126 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                     errors.append(f"{prefix}.energy.conclusion is required on driving or rental-car days")
                 if not energy.get("source_ids"):
                     errors.append(f"{prefix}.energy.source_ids is required on driving or rental-car days")
-            if energy.get("source_ids"):
-                for source_id in energy.get("source_ids", []):
-                    if not provider_matches(source_by_id, source_id, AMAP_LABEL):
-                        errors.append(f"{prefix}.energy.source_ids must point to Amap sources")
-        missing_route_refs = sorted(str(route_id) for route_id in driving_route_ids - referenced_route_ids)
+            for sid in energy.get("source_ids") or []:
+                if _resolved_provider_id(source_by_id, sid) != "amap":
+                    errors.append(f"{prefix}.energy.source_ids must point to Amap sources")
+        missing_route_refs = sorted(str(rid) for rid in driving_route_ids - referenced_route_ids)
         if missing_route_refs:
             errors.append("driving routes not referenced by daily plans: " + ", ".join(missing_route_refs))
 
-    comparison = bundle.get("cost_comparison") or {}
-    option_ids = {item.get("option_id") for item in comparison.get("options", [])}
-    missing_options = REQUIRED_OPTIONS - option_ids
+    required_opt_ids = {
+        str(opt.get("id")) for opt in (adapted.get("transport_options") or []) if isinstance(opt, dict) and opt.get("id")
+    }
+    comparison = adapted.get("cost_comparison") or {}
+    option_ids = {item.get("option_id") for item in (comparison.get("options") or []) if isinstance(item, dict)}
+    missing_options = required_opt_ids - option_ids
     if missing_options:
         errors.append("cost_comparison.options missing: " + ", ".join(sorted(missing_options)))
 
-    if not bundle.get("hotels"):
+    adapted_hotels = [h for h in (adapted.get("hotels") or []) if isinstance(h, dict)]
+    if not adapted_hotels:
         errors.append("hotels is required for the hotel overview page")
-    if not bundle.get("risks"):
+    if not risks:
         errors.append("risks is required for the final risk appendix")
-    if not bundle.get("sources"):
+    if not adapted.get("sources"):
         errors.append("sources is required for the source index")
 
     source_ids = set(source_by_id)
-    source_refs = collect_source_refs(
+    source_refs = collect_v2_source_refs(
         {
-            "routes": bundle.get("routes"),
-            "tickets": bundle.get("tickets"),
-            "hotels": bundle.get("hotels"),
-            "daily_plans": bundle.get("daily_plans"),
+            "routes": adapted_routes,
+            "tickets": adapted.get("tickets"),
+            "hotels": adapted_hotels,
+            "daily_plans": daily,
         }
     )
     missing_refs = sorted(ref for ref in source_refs if ref not in source_ids)
     if missing_refs:
         errors.append("source references missing from sources: " + ", ".join(missing_refs))
 
-    for src in bundle.get("sources", []):
+    for src in adapted.get("sources") or []:
+        if not isinstance(src, dict):
+            continue
         for field in ["id", "provider", "label", "retrieved_at", "details"]:
             if src.get(field) in (None, ""):
                 errors.append(f"sources entry missing {field}: {src.get('id', '<unknown>')}")
 
-    for route in bundle.get("routes", []):
-        prefix = f"routes[{route.get('id', '<unknown>')}]"
-        if route.get("mode") in ("driving", "rental_car", "transit") and not route.get("id"):
+    for route in adapted_routes:
+        r_id = route.get("id", "<unknown>")
+        prefix = f"routes[{r_id}]"
+        r_mode = route.get("mode")
+        if r_mode in ("driving", "rental_car", "transit") and not route.get("id"):
             errors.append(f"{prefix}.id is required")
-        if route.get("mode") in ("driving", "rental_car", "transit") and not route.get("source_id"):
+        if r_mode in ("driving", "rental_car", "transit") and not route.get("source_id"):
             errors.append(f"{prefix}.source_id is required")
-        if route.get("mode") in ("driving", "rental_car") and route.get("source_id") and not provider_matches(source_by_id, route.get("source_id"), AMAP_LABEL):
-            errors.append(f"{prefix}.source_id must point to an Amap source")
-        if route.get("mode") in ("driving", "rental_car"):
+        if r_mode in DRIVING_MODES and route.get("source_id"):
+            if _resolved_provider_id(source_by_id, route.get("source_id")) != "amap":
+                errors.append(f"{prefix}.source_id must point to an Amap source")
+        if r_mode in DRIVING_MODES:
             toll_status = route.get("toll_status")
+            toll_obj = route.get("toll")
             if toll_status not in TOLL_STATUSES:
                 errors.append(f"{prefix}.toll_status must be one of: confirmed_zero, missing_estimate, provided")
-            elif toll_status in ("provided", "confirmed_zero") and route.get("toll_cny") in (None, ""):
+            elif toll_status in ("provided", "confirmed_zero") and toll_obj is None:
                 errors.append(f"{prefix}.toll_cny is required when toll_status is {toll_status}")
-            if route.get("toll_cny") in (0, "0", 0.0, "0.0") and toll_status not in ("confirmed_zero", "missing_estimate"):
-                details = str(source_by_id.get(str(route.get("source_id")), {}).get("details") or "").lower()
-                if any(marker in details for marker in ("did not include toll", "missing toll", "未返回", "未包含", "未提供")):
-                    errors.append(f"{prefix}.toll_cny=0 conflicts with missing toll source details; use toll_status missing_estimate or confirmed_zero")
+            if toll_obj is not None and toll_status not in ("confirmed_zero", "missing_estimate"):
+                try:
+                    toll_amt, _cur = parse_money(toll_obj)
+                except ValueError:
+                    toll_amt = None
+                if toll_amt == 0:
+                    details = str((source_by_id.get(str(route.get("source_id"))) or {}).get("details") or "").lower()
+                    if any(marker in details for marker in ("did not include toll", "missing toll", "未返回", "未包含", "未提供")):
+                        errors.append(
+                            f"{prefix}.toll_cny=0 conflicts with missing toll source details; "
+                            "use toll_status missing_estimate or confirmed_zero"
+                        )
 
-    for ticket in bundle.get("tickets", []):
+    for ticket in adapted.get("tickets") or []:
+        if not isinstance(ticket, dict):
+            continue
         prefix = f"tickets[{ticket.get('id', '<unknown>')}]"
         if not ticket.get("source_id"):
             errors.append(f"{prefix}.source_id is required")
-        elif not provider_matches(source_by_id, ticket.get("source_id"), RAIL_LABEL):
+        elif _resolved_provider_id(source_by_id, ticket.get("source_id")) != "12306":
             errors.append(f"{prefix}.source_id must point to a 12306 source")
 
-    for hotel in bundle.get("hotels", []):
+    for hotel in adapted_hotels:
         prefix = f"hotels[{hotel.get('id', '<unknown>')}]"
         if not hotel.get("source_id"):
             errors.append(f"{prefix}.source_id is required for the price or booking source")
-        if not hotel.get("amap_source_id"):
+        poi_sid = hotel.get("poi_source_id")
+        if not poi_sid:
             errors.append(f"{prefix}.amap_source_id is required for Amap lodging confirmation")
-        elif not provider_matches(source_by_id, hotel.get("amap_source_id"), AMAP_LABEL):
+        elif _resolved_provider_id(source_by_id, poi_sid) != "amap":
             errors.append(f"{prefix}.amap_source_id must point to an Amap source")
 
     energy_plan_by_route = {
-        item.get("route_id"): item for item in (bundle.get("energy_plan") or [])
+        item.get("route_id"): item
+        for item in (adapted.get("energy_plan") or [])
+        if isinstance(item, dict)
     }
     for route in driving_routes:
-        required_stops = mandatory_energy_stop_count(route, bundle.get("vehicle") or {})
+        required_stops = mandatory_energy_stop_count(route, primary_vehicle)
         if required_stops <= 0:
             continue
         route_id = route.get("id")
         plan = energy_plan_by_route.get(route_id)
-        if not plan and not has_risk(bundle, "energy_poi_unavailable", route_id):
+        if not plan and not has_risk(adapted, RISK_ENERGY_POI_UNAVAILABLE, route_id):
             errors.append(f"energy_plan missing mandatory-stop result for route {route_id}")
             continue
         for stop_index, stop in enumerate((plan or {}).get("stops", []), start=1):
             poi = stop.get("poi") or {}
-            if stop.get("status") == "needs_amap_poi_search" and not has_risk(bundle, "energy_poi_unavailable", route_id):
+            if stop.get("status") == "needs_amap_poi_search" and not has_risk(
+                adapted, RISK_ENERGY_POI_UNAVAILABLE, route_id
+            ):
                 errors.append(f"energy_plan[{route_id}].stops[{stop_index}] needs Amap POI or unavailable-data risk")
-            if poi and poi.get("source_id") and not provider_matches(source_by_id, poi.get("source_id"), AMAP_LABEL):
+            if poi and poi.get("source_id") and _resolved_provider_id(source_by_id, poi.get("source_id")) != "amap":
                 errors.append(f"energy_plan[{route_id}].stops[{stop_index}].poi.source_id must point to an Amap source")
 
-    inspiration = bundle.get("inspiration_notes") or []
-    for index, note in enumerate(inspiration, start=1):
+    for index, note in enumerate(adapted.get("inspiration_notes") or [], start=1):
+        if not isinstance(note, dict):
+            continue
         if not note.get("source_id"):
             errors.append(f"inspiration_notes[{index}].source_id is required")
         elif note.get("source_id") not in source_ids:
@@ -444,7 +475,6 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             if verified_id not in source_ids:
                 errors.append(f"inspiration_notes[{index}].verified_source_ids contains unknown source: {verified_id}")
 
-    _ = adapted
     return errors, []
 
 
@@ -533,7 +563,7 @@ def _has_high_severity_self_transfer_risk(
             continue
         code = str(risk.get("code") or "").lower()
         haystack = f"{code} {risk.get('title', '')} {risk.get('details', '')}".lower()
-        if code in {"self_transfer", "self_transfer_tight", "self_transfer_risk", "tight_self_transfer"} or any(
+        if code in RISK_CODES_SELF_TRANSFER or any(
             kw in haystack for kw in ("self_transfer", "self-transfer", "self transfer", "自助中转", "非联程")
         ):
             return True
@@ -645,7 +675,7 @@ def _has_extreme_driving_risk(
         if option_id and risk.get("option_id") and str(risk["option_id"]) != option_id:
             continue
         code = str(risk.get("code") or "").strip().lower()
-        if code == "extreme_driving_fatigue":
+        if code == RISK_EXTREME_DRIVING_FATIGUE:
             return True
         severity = str(risk.get("severity") or "").strip().lower()
         haystack = f"{code} {risk.get('title', '')} {risk.get('details', '')}".lower()
@@ -765,21 +795,17 @@ def _has_scoped_risk(
     return False
 
 
-def _source_has_valid_attribution(src: dict[str, Any], required_attr: str) -> bool:
+def _source_has_valid_attribution(src: dict[str, Any], provider_id: str) -> bool:
     if "attribution" in src:
         raw_attr = str(src.get("attribution") or "").strip()
-        return bool(raw_attr)
-    details = str(src.get("details") or "").lower()
-    if required_attr.lower() in details:
-        return True
-    pid = resolve_provider(_source_provider_raw(src)).get("provider_id")
-    if pid == "open_meteo" and "open-meteo" in details and "cc by 4.0" in details:
-        return True
-    if pid == "open_er_api" and "exchangerate-api" in details:
-        return True
-    if pid in ("geoapify", "openrouteservice") and "openstreetmap" in details:
-        return True
-    return False
+        return bool(raw_attr) and provider_attribution_matches(provider_id, raw_attr)
+    details = str(src.get("details") or "").strip()
+    return bool(details) and provider_attribution_matches(provider_id, details)
+
+
+def _text_mentions_provider(text_lower: str, target_pid: str) -> bool:
+    aliases = provider_aliases(target_pid)
+    return any(alias in text_lower for alias in aliases if len(alias) >= 2)
 
 
 def _attempt_matches_provider(attempt: dict[str, Any], target_pid: str, day_date_str: str) -> bool:
@@ -795,24 +821,7 @@ def _attempt_matches_provider(attempt: dict[str, Any], target_pid: str, day_date
     resolved_pid = resolve_provider(raw).get("provider_id")
     if resolved_pid == target_pid:
         return True
-    lower = raw.lower()
-    if target_pid == "amap":
-        return "amap" in lower or "高德" in lower
-    if target_pid == "open_meteo":
-        return "open_meteo" in lower or "open-meteo" in lower or "openmeteo" in lower
-    if target_pid == "wttr":
-        return "wttr" in lower
-    return False
-
-
-def _text_mentions_provider(text_lower: str, target_pid: str) -> bool:
-    if target_pid == "amap":
-        return "amap" in text_lower or "高德" in text_lower
-    if target_pid == "open_meteo":
-        return "open_meteo" in text_lower or "open-meteo" in text_lower or "openmeteo" in text_lower
-    if target_pid == "wttr":
-        return "wttr" in text_lower
-    return target_pid in text_lower
+    return _text_mentions_provider(raw.lower(), target_pid)
 
 
 def _has_v2_weather_fallback_risk(
@@ -821,7 +830,7 @@ def _has_v2_weather_fallback_risk(
     required_provider_groups: list[tuple[str, ...]],
 ) -> bool:
     for risk in risks:
-        if not isinstance(risk, dict) or risk.get("code") != "weather_web_fallback":
+        if not isinstance(risk, dict) or risk.get("code") != RISK_WEATHER_WEB_FALLBACK:
             continue
         risk_date = risk.get("date")
         if risk_date and str(risk_date) != day_date_str:
@@ -899,7 +908,7 @@ def _risk_reflects_not_applicable(risks: list[dict[str, Any]], opt: dict[str, An
             if risk.get("details") or risk.get("title"):
                 return True
         code = str(risk.get("code") or "").lower()
-        if code in {"option_not_applicable", "transport_option_not_applicable", "driver_license_ineligible", "license_redline"}:
+        if code in RISK_CODES_NOT_APPLICABLE:
             haystack = f"{risk.get('option_id', '')} {risk.get('title', '')} {risk.get('details', '')}".lower()
             if opt_id.lower() in haystack or (opt_name and opt_name.lower() in haystack) or (template and template.lower() in haystack):
                 return True
@@ -949,6 +958,119 @@ def _resolve_leg_vehicle_v2(
     if len(vehicles_by_id) == 1:
         return next(iter(vehicles_by_id.values())), None
     return None, "missing vehicle_id"
+
+
+def _has_verified_date_line_ticket(
+    primary_legs: list[dict[str, Any]],
+    tickets_by_id: dict[str, dict[str, Any]],
+    d_curr: date,
+    d_next: date,
+    expected_delta: int,
+) -> bool:
+    """Verify date_line_crossing skip (+2) or repeat (0) against an actual primary-option IDL-crossing ticket."""
+    for leg in primary_legs:
+        t_id = str(leg.get("ticket_id") or "")
+        if not t_id:
+            continue
+        tkt = tickets_by_id.get(t_id)
+        if not isinstance(tkt, dict):
+            continue
+        raw_dep = str(tkt.get("depart_at") or "").strip()
+        raw_arr = str(tkt.get("arrive_at") or "").strip()
+        if not raw_dep or not raw_arr:
+            continue
+        try:
+            dep_dt = datetime.fromisoformat(raw_dep.replace("Z", "+00:00"))
+            arr_dt = datetime.fromisoformat(raw_arr.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        dep_off = dep_dt.utcoffset()
+        arr_off = arr_dt.utcoffset()
+        if dep_off is None or arr_off is None:
+            continue
+        if dep_dt.date() != d_curr or arr_dt.date() != d_next:
+            continue
+        if (arr_dt.date() - dep_dt.date()).days != expected_delta:
+            continue
+        elapsed_hours = (arr_dt.astimezone(ZoneInfo("UTC")) - dep_dt.astimezone(ZoneInfo("UTC"))).total_seconds() / 3600.0
+        if not (0.0 < elapsed_hours < 36.0):
+            continue
+        offset_delta_hours = (arr_off - dep_off).total_seconds() / 3600.0
+        if expected_delta == 2 and offset_delta_hours >= 12.0:
+            return True
+        if expected_delta == 0 and offset_delta_hours <= -12.0:
+            return True
+    return False
+
+
+def _infer_hotel_region(
+    hotel: dict[str, Any],
+    daily_plans: list[dict[str, Any]],
+    trip: dict[str, Any],
+    trip_regions_clean: list[str],
+) -> str | None:
+    """Infer hotel Travel Region without blindly defaulting mixed-region hotels to mainland_china."""
+    if hotel.get("jurisdiction"):
+        try:
+            return travel_region_for_jurisdiction(str(hotel["jurisdiction"]))
+        except ValueError:
+            pass
+    raw_tr = str(hotel.get("travel_region") or "").strip()
+    if raw_tr in TRAVEL_REGIONS:
+        return raw_tr
+
+    h_id = str(hotel.get("id") or "")
+    h_sid = str(hotel.get("source_id") or "")
+    for day in daily_plans:
+        if not isinstance(day, dict):
+            continue
+        lodging = day.get("lodging")
+        if not isinstance(lodging, dict):
+            continue
+        matched = (h_id and str(lodging.get("hotel_id") or "") == h_id) or (
+            h_sid and str(lodging.get("source_id") or "") == h_sid
+        )
+        if matched:
+            bp = day.get("base_place")
+            if isinstance(bp, dict) and bp.get("jurisdiction"):
+                try:
+                    return travel_region_for_jurisdiction(str(bp["jurisdiction"]))
+                except ValueError:
+                    pass
+
+    city_text = f"{hotel.get('city') or ''} {hotel.get('address') or ''} {hotel.get('name') or ''}".strip().lower()
+    places_to_check: list[dict[str, Any]] = []
+    for dest in trip.get("destinations") or []:
+        if isinstance(dest, dict):
+            places_to_check.append(dest)
+    for key in ("origin", "return_to"):
+        if isinstance(trip.get(key), dict):
+            places_to_check.append(trip[key])
+    if city_text:
+        for place in places_to_check:
+            jur = place.get("jurisdiction")
+            if not jur:
+                continue
+            for token in (place.get("name_zh"), place.get("local_name")):
+                tok = str(token or "").strip().lower()
+                if tok and tok in city_text:
+                    try:
+                        return travel_region_for_jurisdiction(str(jur))
+                    except ValueError:
+                        pass
+
+    dest_regions: set[str] = set()
+    for dest in trip.get("destinations") or []:
+        if isinstance(dest, dict) and dest.get("jurisdiction"):
+            try:
+                dest_regions.add(travel_region_for_jurisdiction(str(dest["jurisdiction"])))
+            except ValueError:
+                pass
+    if len(dest_regions) == 1:
+        return next(iter(dest_regions))
+    if len(trip_regions_clean) == 1:
+        return trip_regions_clean[0]
+    return None
 
 
 def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[str, Any]]]:
@@ -1165,24 +1287,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 + ", ".join(missing_modes)
             )
 
-    # Pre-check whether daily_plans are explicitly all non-hotel / self-arranged for multi-day lodging coverage
     daily_plan_option_id = str(bundle.get("daily_plan_option_id") or "")
-    all_daily_non_hotel = bool(daily_plans) and all(
-        isinstance(d.get("lodging"), dict)
-        and d["lodging"].get("type") in ("in_transit", "return_home", "self_arranged")
-        for d in daily_plans
-    )
-    all_nights_self_arranged = bool(daily_plans) and all(
-        isinstance(d.get("lodging"), dict)
-        and (
-            (d["lodging"].get("type") == "self_arranged" and bool(str(d["lodging"].get("reason") or "").strip()))
-            or d["lodging"].get("type") == "return_home"
-        )
-        for d in daily_plans
-    ) and any(
-        isinstance(d.get("lodging"), dict) and d["lodging"].get("type") == "self_arranged"
-        for d in daily_plans
-    )
 
     trunk_roles = {"outbound", "intercity", "return"}
     for opt in applicable_options:
@@ -1243,45 +1348,25 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         if not is_one_way and not any(leg.get("role") == "return" for leg in legs):
             errors.append(f"{prefix} is missing required return leg for round-trip/open-jaw trip")
 
-        # Template mode & vehicle signature checks
+        # Template mode & vehicle signature checks (shared declarative TEMPLATE_MODE_REQUIREMENTS)
         trunk_modes = {str(leg.get("mode") or "") for leg in legs if leg.get("role") in trunk_roles}
         all_modes = {str(leg.get("mode") or "") for leg in legs}
-        if template == "self_drive":
-            if "driving" not in all_modes:
-                errors.append(f"{prefix} (template=self_drive) requires at least one driving leg with an owned vehicle")
-        elif template == "hsr":
-            if "rail" not in trunk_modes:
-                errors.append(f"{prefix} (template=hsr) requires at least one trunk rail leg")
-        elif template == "hsr_rental":
-            if "rail" not in trunk_modes:
-                errors.append(f"{prefix} (template=hsr_rental) requires at least one trunk rail leg")
-            if "rental_car" not in all_modes:
-                errors.append(f"{prefix} (template=hsr_rental) requires at least one rental_car leg")
-        elif template == "flight_transit":
-            if "flight" not in trunk_modes:
-                errors.append(f"{prefix} (template=flight_transit) requires at least one trunk flight leg")
-        elif template == "flight_rental":
-            if "flight" not in trunk_modes:
-                errors.append(f"{prefix} (template=flight_rental) requires at least one trunk flight leg")
-            if "rental_car" not in all_modes:
-                errors.append(f"{prefix} (template=flight_rental) requires at least one rental_car leg")
-        elif template == "air_rail_mix":
-            if "flight" not in trunk_modes:
-                errors.append(f"{prefix} (template=air_rail_mix) requires at least one trunk flight leg")
-            if "rail" not in trunk_modes:
-                errors.append(f"{prefix} (template=air_rail_mix) requires at least one trunk rail leg")
+        for req_mode, scope, _blocks_trunk in TEMPLATE_MODE_REQUIREMENTS.get(template, ()):
+            mode_pool = trunk_modes if scope == "trunk" else all_modes
+            if req_mode not in mode_pool:
+                qualifier = "trunk " if scope == "trunk" else ""
+                extra = " with an owned vehicle" if template == "self_drive" and req_mode == "driving" else ""
+                errors.append(
+                    f"{prefix} (template={template}) requires at least one {qualifier}{req_mode} leg{extra}"
+                )
 
-        # Multi-day lodging coverage across applicable options
+        # Multi-day lodging coverage across applicable options (strictly aligned with cost_compare.py)
         if trip_days > 1:
             linked_hotels = [h for h in hotels_list if _hotel_applies_to_option(h, opt_id)]
             linked_nights = sum(int(h.get("nights") or 0) for h in linked_hotels)
             if linked_nights <= 0:
                 exempt = bool(opt.get("lodging_not_required_reason") or trip.get("lodging_not_required_reason"))
                 if not exempt and _overnight_legs_count(legs, tickets_by_id) >= max(1, trip_days - 1):
-                    exempt = True
-                if not exempt and not hotels_list and all_nights_self_arranged:
-                    exempt = True
-                if not exempt and not hotels_list and opt_id == daily_plan_option_id and all_daily_non_hotel:
                     exempt = True
                 if not exempt:
                     errors.append(
@@ -1392,26 +1477,45 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                             f"(< {SELF_TRANSFER_HIGH_RISK_THRESHOLD_MIN} min) requires a high-severity self-transfer risk in risks[]"
                         )
 
-        # Explicit leg.buffer_min floor check on trunk/ferry/coach/rail/flight legs
+        # Explicit leg.buffer_min floor check on trunk/ferry/coach/rail/flight/rental_car legs
+        opt_rental_by_veh: dict[str, list[str]] = {}
+        for l_idx, lg in enumerate(legs):
+            if lg.get("mode") == "rental_car":
+                lg_id = str(lg.get("id") or f"leg-{l_idx + 1}")
+                vid = str(lg.get("vehicle_id") or "__default_rental__")
+                opt_rental_by_veh.setdefault(vid, []).append(lg_id)
+        opt_first_rental = {lids[0] for lids in opt_rental_by_veh.values() if lids}
+        opt_last_rental = {lids[-1] for lids in opt_rental_by_veh.values() if lids}
+
         for idx, leg in enumerate(legs):
             if leg.get("buffer_min") is None:
                 continue
             mode = str(leg.get("mode") or "")
-            if mode not in ("flight", "rail", "ferry", "coach"):
+            if mode not in ("flight", "rail", "ferry", "coach", "rental_car"):
                 continue
             leg_id = str(leg.get("id") or f"leg-{idx + 1}")
             spec = default_leg_buffer_spec(mode, _resolve_leg_bc_type(leg))
-            from_prev = idx in conn_map
-            to_next = (idx + 1) in conn_map
-            if from_prev and to_next:
-                floor_min, rec_min = 0, 0
-            elif from_prev:
-                floor_min, rec_min = int(spec["post_floor_min"]), int(spec["post_recommended_min"])
-            elif to_next:
-                floor_min, rec_min = int(spec["pre_floor_min"]), int(spec["pre_recommended_min"])
+            if mode == "rental_car":
+                is_first = leg_id in opt_first_rental
+                is_last = leg_id in opt_last_rental
+                floor_min = (int(spec["pre_floor_min"]) if is_first else 0) + (
+                    int(spec["post_floor_min"]) if is_last else 0
+                )
+                rec_min = (int(spec["pre_recommended_min"]) if is_first else 0) + (
+                    int(spec["post_recommended_min"]) if is_last else 0
+                )
             else:
-                floor_min = int(spec["pre_floor_min"]) + int(spec["post_floor_min"])
-                rec_min = int(spec["pre_recommended_min"]) + int(spec["post_recommended_min"])
+                from_prev = idx in conn_map
+                to_next = (idx + 1) in conn_map
+                if from_prev and to_next:
+                    floor_min, rec_min = 0, 0
+                elif from_prev:
+                    floor_min, rec_min = int(spec["post_floor_min"]), int(spec["post_recommended_min"])
+                elif to_next:
+                    floor_min, rec_min = int(spec["pre_floor_min"]), int(spec["pre_recommended_min"])
+                else:
+                    floor_min = int(spec["pre_floor_min"]) + int(spec["post_floor_min"])
+                    rec_min = int(spec["pre_recommended_min"]) + int(spec["post_recommended_min"])
             val = int(leg["buffer_min"])
             if val < floor_min:
                 errors.append(
@@ -1623,9 +1727,11 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         if delta_days == 1:
             continue
         if delta_days == 2 and next_day.get("date_gap_reason") == "date_line_crossing":
-            continue
+            if _has_verified_date_line_ticket(primary_legs, tickets_by_id, d_curr, d_next, expected_delta=2):
+                continue
         if delta_days == 0 and next_day.get("date_repeat_reason") == "date_line_crossing":
-            continue
+            if _has_verified_date_line_ticket(primary_legs, tickets_by_id, d_curr, d_next, expected_delta=0):
+                continue
         errors.append(
             f"daily_plans[{idx + 2}].date ({d_next}) has invalid date progression from "
             f"daily_plans[{idx + 1}].date ({d_curr}) (delta={delta_days} day(s))"
@@ -1650,6 +1756,18 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             )
 
     # Decomposed hub/border & rental handover buffer checks on primary option daily timelines
+    primary_leg_id_by_ticket: dict[str, str] = {
+        str(leg["ticket_id"]): str(leg["id"])
+        for leg in primary_legs
+        if leg.get("ticket_id") and leg.get("id")
+    }
+
+    def _resolve_item_leg_id(item: dict[str, Any]) -> str:
+        lid_val = str(item.get("leg_id") or "")
+        if not lid_val and item.get("ticket_id"):
+            lid_val = primary_leg_id_by_ticket.get(str(item["ticket_id"]), "")
+        return lid_val
+
     def _measure_pre_buffer(entries: list[dict[str, Any]], transport_idx: int, leg_id: str) -> tuple[int | None, bool]:
         t_start = entries[transport_idx]["start_utc"]
         if t_start is None:
@@ -1660,8 +1778,8 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             cand = entries[cursor]["item"]
             if cand.get("kind") != "buffer":
                 break
-            cand_lid = cand.get("leg_id")
-            if cand_lid and str(cand_lid) != leg_id:
+            cand_lid = _resolve_item_leg_id(cand)
+            if cand_lid and cand_lid != leg_id:
                 break
             buf_indices.append(cursor)
             cursor -= 1
@@ -1702,8 +1820,8 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             cand = entries[cursor]["item"]
             if cand.get("kind") != "buffer":
                 break
-            cand_lid = cand.get("leg_id")
-            if cand_lid and str(cand_lid) != leg_id:
+            cand_lid = _resolve_item_leg_id(cand)
+            if cand_lid and cand_lid != leg_id:
                 break
             buf_indices.append(cursor)
             cursor += 1
@@ -1735,8 +1853,8 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 cand = next_day_entries[c2]["item"]
                 if cand.get("kind") != "buffer":
                     break
-                cand_lid = cand.get("leg_id")
-                if cand_lid and str(cand_lid) != leg_id:
+                cand_lid = _resolve_item_leg_id(cand)
+                if cand_lid and cand_lid != leg_id:
                     break
                 next_bufs.append(c2)
                 c2 += 1
@@ -1767,11 +1885,22 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             if l_mode == "flight" or (l_mode == "rail" and l_bc in ("mainland_hmt", "international")):
                 day_needs_explicit_buffer = True
 
+        first_occ_idx: dict[str, int] = {}
+        last_occ_idx: dict[str, int] = {}
+        for t_idx, entry in enumerate(entries):
+            it = entry["item"]
+            if it.get("kind") == "buffer":
+                continue
+            resolved_lid = _resolve_item_leg_id(it)
+            if resolved_lid and resolved_lid in primary_legs_by_id:
+                first_occ_idx.setdefault(resolved_lid, t_idx)
+                last_occ_idx[resolved_lid] = t_idx
+
         for t_idx, entry in enumerate(entries):
             item = entry["item"]
             if item.get("kind") == "buffer":
                 continue
-            lid = str(item.get("leg_id") or "")
+            lid = _resolve_item_leg_id(item)
             if not lid or lid not in primary_legs_by_id:
                 continue
             leg = primary_legs_by_id[lid]
@@ -1786,8 +1915,10 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 if mode == "flight" or (mode == "rail" and bc_type in ("mainland_hmt", "international")):
                     day_needs_explicit_buffer = True
 
-                if not connected_from_prev and spec["pre_floor_min"] > 0:
+                if not connected_from_prev and spec["pre_floor_min"] > 0 and t_idx == first_occ_idx.get(lid):
                     pre_min, _has_pre_buf = _measure_pre_buffer(entries, t_idx, lid)
+                    if pre_min is None and entry["start_utc"] is not None:
+                        pre_min = 0
                     if pre_min is not None:
                         if pre_min < spec["pre_floor_min"]:
                             errors.append(
@@ -1805,8 +1936,10 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                                 )
                             )
 
-                if not connected_to_next and spec["post_floor_min"] > 0:
+                if not connected_to_next and spec["post_floor_min"] > 0 and t_idx == last_occ_idx.get(lid):
                     post_min, _has_post_buf = _measure_post_buffer(entries, t_idx, lid, next_entries)
+                    if post_min is None and entry["end_utc"] is not None:
+                        post_min = 0
                     if post_min is not None:
                         if post_min < spec["post_floor_min"]:
                             errors.append(
@@ -1826,8 +1959,10 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
 
             elif mode == "rental_car":
                 # Check pickup buffer on first rental leg and return buffer on last rental leg
-                if lid in first_rental_leg_ids:
+                if lid in first_rental_leg_ids and t_idx == first_occ_idx.get(lid):
                     pick_min, _has_pick = _measure_pre_buffer(entries, t_idx, lid)
+                    if pick_min is None and entry["start_utc"] is not None:
+                        pick_min = 0
                     if pick_min is not None:
                         if pick_min < spec["pre_floor_min"]:
                             errors.append(
@@ -1844,8 +1979,10 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                                     severity="medium",
                                 )
                             )
-                if lid in last_rental_leg_ids:
+                if lid in last_rental_leg_ids and t_idx == last_occ_idx.get(lid):
                     ret_min, _has_ret = _measure_post_buffer(entries, t_idx, lid, next_entries)
+                    if ret_min is None and entry["end_utc"] is not None:
+                        ret_min = 0
                     if ret_min is not None:
                         if ret_min < spec["post_floor_min"]:
                             errors.append(
@@ -2395,7 +2532,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 )
                 if uses_default and not _has_scoped_risk(
                     risks,
-                    "rental_vehicle_assumed",
+                    RISK_RENTAL_VEHICLE_ASSUMED,
                     option_id=opt_id,
                     vehicle_id=vid,
                 ):
@@ -2534,7 +2671,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                                 if energy_bucket == "ev":
                                     if not _has_scoped_risk(
                                         risks,
-                                        "ev_charging_poi_unavailable",
+                                        RISK_EV_CHARGING_POI_UNAVAILABLE,
                                         option_id=daily_plan_option_id,
                                         vehicle_id=vid,
                                         leg_id=lid,
@@ -2543,14 +2680,14 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                                         errors.append(
                                             f"primary option {daily_plan_option_id!r} EV leg {lid!r} (route {rid!r}) "
                                             f"requires mandatory charging stop #{stop_idx} POI or "
-                                            "'ev_charging_poi_unavailable' risk in risks[]"
+                                            f"'{RISK_EV_CHARGING_POI_UNAVAILABLE}' risk in risks[]"
                                         )
                                     elif not degraded_emitted_for_leg:
                                         warnings.append(
                                             _make_warning(
                                                 "ev_charging_poi_degraded",
                                                 f"主推方案纯电路段 {rid}（leg {lid}）必停充电桩 POI 缺失，"
-                                                "已按高危风险 ev_charging_poi_unavailable 降级留痕，出发前须核对快充接口与支付 App。",
+                                                f"已按高危风险 {RISK_EV_CHARGING_POI_UNAVAILABLE} 降级留痕，出发前须核对快充接口与支付 App。",
                                                 day_index=d_idx,
                                                 severity="high",
                                             )
@@ -2559,7 +2696,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                                 else:
                                     if not _has_scoped_risk(
                                         risks,
-                                        "energy_poi_unavailable",
+                                        RISK_ENERGY_POI_UNAVAILABLE,
                                         option_id=daily_plan_option_id,
                                         vehicle_id=vid,
                                         leg_id=lid,
@@ -2568,14 +2705,14 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                                         errors.append(
                                             f"primary option {daily_plan_option_id!r} leg {lid!r} (route {rid!r}) "
                                             f"requires mandatory fuel stop #{stop_idx} POI or "
-                                            "'energy_poi_unavailable' risk in risks[]"
+                                            f"'{RISK_ENERGY_POI_UNAVAILABLE}' risk in risks[]"
                                         )
                                     elif not degraded_emitted_for_leg:
                                         warnings.append(
                                             _make_warning(
                                                 "energy_poi_degraded",
                                                 f"主推方案自驾路段 {rid}（leg {lid}）必停加油站 POI 缺失，"
-                                                "已按 energy_poi_unavailable 风险降级留痕。",
+                                                f"已按 {RISK_ENERGY_POI_UNAVAILABLE} 风险降级留痕。",
                                                 day_index=d_idx,
                                                 severity="medium",
                                             )
@@ -2610,7 +2747,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         resolved = resolve_provider(_source_provider_raw(src))
         if resolved["status"] == "allowed" and resolved.get("attribution_required"):
             req_attr = str(resolved["attribution_required"])
-            if not _source_has_valid_attribution(src, req_attr):
+            if not _source_has_valid_attribution(src, str(resolved["provider_id"])):
                 warnings.append(
                     _make_warning(
                         "missing_attribution",
@@ -2740,11 +2877,11 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             fd = tkt.get("flight_details") if isinstance(tkt.get("flight_details"), dict) else {}
             rcp = fd.get("refund_change_policy") if isinstance(fd.get("refund_change_policy"), dict) else {}
             if str(rcp.get("status") or "").strip().lower() == "unverified":
-                if not _has_scoped_risk(risks, "unverified_fare_rules", ticket_id=t_id):
+                if not _has_scoped_risk(risks, RISK_UNVERIFIED_FARE_RULES, ticket_id=t_id):
                     warnings.append(
                         _make_warning(
-                            "unverified_fare_rules",
-                            f"航班 {t_id} 退改签规则状态为 unverified，且 risks[] 缺少 unverified_fare_rules 风险提示。",
+                            RISK_UNVERIFIED_FARE_RULES,
+                            f"航班 {t_id} 退改签规则状态为 unverified，且 risks[] 缺少 {RISK_UNVERIFIED_FARE_RULES} 风险提示。",
                             day_index=primary_ticket_to_day.get(t_id),
                             severity="medium",
                         )
@@ -2754,12 +2891,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
     for hotel in hotels_list:
         h_id = str(hotel.get("id") or "<unknown>")
         hprefix = f"hotels[{h_id}]"
-        h_region = trip_regions_clean[0]
-        if hotel.get("jurisdiction"):
-            try:
-                h_region = travel_region_for_jurisdiction(str(hotel["jurisdiction"]))
-            except ValueError:
-                pass
+        h_region = _infer_hotel_region(hotel, daily_plans, trip, trip_regions_clean)
         poi_sid = hotel.get("poi_source_id")
         if h_region == TRAVEL_REGION_MAINLAND:
             if not poi_sid:
@@ -2769,7 +2901,8 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 if not ok:
                     errors.append(f"{hprefix}.poi_source_id ({poi_sid}): {reason}")
         elif poi_sid and str(poi_sid) in source_by_id:
-            ok, reason = _source_allowed_for_regions(source_by_id[str(poi_sid)], [h_region], ("poi",))
+            target_regions = [h_region] if h_region else trip_regions_clean
+            ok, reason = _source_allowed_for_regions(source_by_id[str(poi_sid)], target_regions, ("poi",))
             if not ok:
                 errors.append(f"{hprefix}.poi_source_id ({poi_sid}): {reason}")
 

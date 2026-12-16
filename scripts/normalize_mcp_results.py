@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+from dataclasses import dataclass
 import json
 import re
 import sys
@@ -137,19 +138,56 @@ def _register_source(
     return candidate_id
 
 
-def _pop_scratch_meta(item: dict[str, Any], prefix: str = "") -> tuple[str | None, str | None, str | None, str | None, str | None]:
+@dataclass(frozen=True)
+class _ScratchSourceMeta:
+    provider: str | None
+    retrieved_at: str | None
+    label: str | None
+    details: str | None
+    url: str | None
+
+
+def _pop_scratch_meta(item: dict[str, Any], prefix: str = "") -> _ScratchSourceMeta:
     provider = item.pop(f"{prefix}source_provider", None)
     retrieved_at = item.pop(f"{prefix}retrieved_at", None)
     label = item.pop(f"{prefix}source_label", None)
     details = item.pop(f"{prefix}source_details", None)
     url = item.pop(f"{prefix}source_url", None)
-    return (
-        str(provider) if provider else None,
-        str(retrieved_at) if retrieved_at else None,
-        str(label) if label else None,
-        str(details) if details else None,
-        str(url) if url else None,
+    return _ScratchSourceMeta(
+        provider=str(provider) if provider else None,
+        retrieved_at=str(retrieved_at) if retrieved_at else None,
+        label=str(label) if label else None,
+        details=str(details) if details else None,
+        url=str(url) if url else None,
     )
+
+
+def _attach_source(
+    item: dict[str, Any],
+    *,
+    target_key: str,
+    default_label: str,
+    default_details: str,
+    sources: list[dict[str, Any]],
+    source_by_id: dict[str, dict[str, Any]],
+    warnings: list[dict[str, Any]],
+    prefix: str = "",
+    missing_warning: dict[str, Any] | None = None,
+) -> None:
+    if item.get(target_key):
+        return
+    meta = _pop_scratch_meta(item, prefix=prefix)
+    if meta.provider and meta.retrieved_at:
+        src = source(
+            meta.provider,
+            meta.label or default_label,
+            meta.details or default_details,
+            meta.retrieved_at,
+            url=meta.url,
+        )
+        item[target_key] = _register_source(src, sources, source_by_id, warnings)
+    elif missing_warning is not None:
+        warnings.append(missing_warning)
 
 
 def normalize(raw: dict[str, Any]) -> dict[str, Any]:
@@ -181,141 +219,113 @@ def normalize(raw: dict[str, Any]) -> dict[str, Any]:
 
     # Routes
     for route in output["routes"]:
-        if not route.get("source_id"):
-            provider, retrieved_at, label, details, url = _pop_scratch_meta(route)
-            if provider and retrieved_at:
-                origin_lbl = _place_label(route.get("origin"))
-                dest_lbl = _place_label(route.get("destination"))
-                src = source(
-                    provider,
-                    label or f"route {origin_lbl} to {dest_lbl}".strip(),
-                    details or f"{route.get('distance_km', '')} km, {route.get('duration_min', '')} min",
-                    retrieved_at,
-                    url=url,
-                )
-                route["source_id"] = _register_source(src, sources, source_by_id, warnings)
-            else:
-                warnings.append({"code": "route_missing_source_metadata", "id": route.get("id")})
+        origin_lbl = _place_label(route.get("origin"))
+        dest_lbl = _place_label(route.get("destination"))
+        _attach_source(
+            route,
+            target_key="source_id",
+            default_label=f"route {origin_lbl} to {dest_lbl}".strip(),
+            default_details=f"{route.get('distance_km', '')} km, {route.get('duration_min', '')} min",
+            sources=sources,
+            source_by_id=source_by_id,
+            warnings=warnings,
+            missing_warning={"code": "route_missing_source_metadata", "id": route.get("id")},
+        )
 
     # Tickets (v2 flights/rail/etc. + v1 rail compat)
     for ticket in output["tickets"]:
-        if not ticket.get("source_id"):
-            provider, retrieved_at, label, details, url = _pop_scratch_meta(ticket)
-            if provider and retrieved_at:
-                origin_lbl = _place_label(ticket.get("origin_hub") or ticket.get("from_station"))
-                dest_lbl = _place_label(ticket.get("destination_hub") or ticket.get("to_station"))
-                service_no = str(ticket.get("service_no") or ticket.get("train_no") or "").strip()
-                fare_str = _money_label(ticket.get("fare"), ticket.get("price_cny"))
-                default_label = (
-                    f"{ticket.get('transport_type') or 'ticket'} {service_no} {origin_lbl} to {dest_lbl}".strip()
-                )
-                default_details = " ".join(part for part in (service_no, fare_str) if part) or "ticket quote"
-                src = source(
-                    provider,
-                    label or default_label,
-                    details or default_details,
-                    retrieved_at,
-                    url=url,
-                )
-                ticket["source_id"] = _register_source(src, sources, source_by_id, warnings)
-            else:
-                warnings.append({"code": "ticket_missing_source_metadata", "id": ticket.get("id")})
+        origin_lbl = _place_label(ticket.get("origin_hub") or ticket.get("from_station"))
+        dest_lbl = _place_label(ticket.get("destination_hub") or ticket.get("to_station"))
+        service_no = str(ticket.get("service_no") or ticket.get("train_no") or "").strip()
+        fare_str = _money_label(ticket.get("fare"), ticket.get("price_cny"))
+        _attach_source(
+            ticket,
+            target_key="source_id",
+            default_label=f"{ticket.get('transport_type') or 'ticket'} {service_no} {origin_lbl} to {dest_lbl}".strip(),
+            default_details=" ".join(part for part in (service_no, fare_str) if part) or "ticket quote",
+            sources=sources,
+            source_by_id=source_by_id,
+            warnings=warnings,
+            missing_warning={"code": "ticket_missing_source_metadata", "id": ticket.get("id")},
+        )
 
     # Hotels
     for hotel in output["hotels"]:
-        if not hotel.get("source_id"):
-            provider, retrieved_at, label, details, url = _pop_scratch_meta(hotel)
-            if provider and retrieved_at:
-                rate_str = _money_label(hotel.get("nightly_rate"), hotel.get("nightly_rate_cny"))
-                src = source(
-                    provider,
-                    label or f"hotel {hotel.get('name', hotel.get('id', ''))}".strip(),
-                    details or (f"{rate_str}/night" if rate_str else "hotel quote"),
-                    retrieved_at,
-                    url=url,
-                )
-                hotel["source_id"] = _register_source(src, sources, source_by_id, warnings)
-            elif any(hotel.get(k) for k in ("source_provider", "retrieved_at")):
-                warnings.append({"code": "hotel_missing_source_metadata", "id": hotel.get("id")})
+        rate_str = _money_label(hotel.get("nightly_rate"), hotel.get("nightly_rate_cny"))
+        _attach_source(
+            hotel,
+            target_key="source_id",
+            default_label=f"hotel {hotel.get('name', hotel.get('id', ''))}".strip(),
+            default_details=f"{rate_str}/night" if rate_str else "hotel quote",
+            sources=sources,
+            source_by_id=source_by_id,
+            warnings=warnings,
+            missing_warning={"code": "hotel_missing_source_metadata", "id": hotel.get("id")},
+        )
 
     # Vehicles (fuel/charge unit price sources & rental_terms source)
     for vehicle in output["vehicles"]:
-        if not vehicle.get("fuel_price_source_id"):
-            provider, retrieved_at, label, details, url = _pop_scratch_meta(vehicle, prefix="fuel_price_")
-            if provider and retrieved_at:
-                price_str = _money_label(vehicle.get("fuel_price_per_l"))
-                src = source(
-                    provider,
-                    label or f"fuel price {vehicle.get('id', '')}".strip(),
-                    details or (f"fuel unit price {price_str}/L" if price_str else "fuel unit price"),
-                    retrieved_at,
-                    url=url,
-                )
-                vehicle["fuel_price_source_id"] = _register_source(src, sources, source_by_id, warnings)
-
-        if not vehicle.get("charge_price_source_id"):
-            provider, retrieved_at, label, details, url = _pop_scratch_meta(vehicle, prefix="charge_price_")
-            if provider and retrieved_at:
-                price_str = _money_label(vehicle.get("charge_price_per_kwh"))
-                src = source(
-                    provider,
-                    label or f"charge price {vehicle.get('id', '')}".strip(),
-                    details or (f"charging unit price {price_str}/kWh" if price_str else "charging unit price"),
-                    retrieved_at,
-                    url=url,
-                )
-                vehicle["charge_price_source_id"] = _register_source(src, sources, source_by_id, warnings)
-
+        fuel_str = _money_label(vehicle.get("fuel_price_per_l"))
+        _attach_source(
+            vehicle,
+            target_key="fuel_price_source_id",
+            prefix="fuel_price_",
+            default_label=f"fuel price {vehicle.get('id', '')}".strip(),
+            default_details=f"fuel unit price {fuel_str}/L" if fuel_str else "fuel unit price",
+            sources=sources,
+            source_by_id=source_by_id,
+            warnings=warnings,
+        )
+        charge_str = _money_label(vehicle.get("charge_price_per_kwh"))
+        _attach_source(
+            vehicle,
+            target_key="charge_price_source_id",
+            prefix="charge_price_",
+            default_label=f"charge price {vehicle.get('id', '')}".strip(),
+            default_details=f"charging unit price {charge_str}/kWh" if charge_str else "charging unit price",
+            sources=sources,
+            source_by_id=source_by_id,
+            warnings=warnings,
+        )
         rental_terms = vehicle.get("rental_terms")
-        if isinstance(rental_terms, dict) and not rental_terms.get("source_id"):
-            provider, retrieved_at, label, details, url = _pop_scratch_meta(rental_terms)
-            if provider and retrieved_at:
-                rate_str = _money_label(rental_terms.get("daily_rate"))
-                src = source(
-                    provider,
-                    label or f"rental quote {vehicle.get('id', '')}".strip(),
-                    details or (f"rental {rate_str}/day" if rate_str else "rental vehicle quote"),
-                    retrieved_at,
-                    url=url,
-                )
-                rental_terms["source_id"] = _register_source(src, sources, source_by_id, warnings)
+        if isinstance(rental_terms, dict):
+            rate_str = _money_label(rental_terms.get("daily_rate"))
+            _attach_source(
+                rental_terms,
+                target_key="source_id",
+                default_label=f"rental quote {vehicle.get('id', '')}".strip(),
+                default_details=f"rental {rate_str}/day" if rate_str else "rental vehicle quote",
+                sources=sources,
+                source_by_id=source_by_id,
+                warnings=warnings,
+            )
 
     # FX Snapshots
     for fx in output["fx_rates"]:
-        if not fx.get("source_id"):
-            provider, retrieved_at, label, details, url = _pop_scratch_meta(fx)
-            if provider and retrieved_at:
-                pair = f"{fx.get('base', '')}/{fx.get('quote', '')}"
-                src = source(
-                    provider,
-                    label or f"fx {pair} {fx.get('rate_date', '')}".strip(),
-                    details or f"1 {fx.get('base', '')} = {fx.get('rate', '')} {fx.get('quote', '')} ({fx.get('rate_date', '')})",
-                    retrieved_at,
-                    url=url,
-                )
-                fx["source_id"] = _register_source(src, sources, source_by_id, warnings)
-            else:
-                warnings.append(
-                    {
-                        "code": "fx_missing_source_metadata",
-                        "pair": f"{fx.get('base', '')}/{fx.get('quote', '')}",
-                    }
-                )
+        pair = f"{fx.get('base', '')}/{fx.get('quote', '')}"
+        _attach_source(
+            fx,
+            target_key="source_id",
+            default_label=f"fx {pair} {fx.get('rate_date', '')}".strip(),
+            default_details=f"1 {fx.get('base', '')} = {fx.get('rate', '')} {fx.get('quote', '')} ({fx.get('rate_date', '')})",
+            sources=sources,
+            source_by_id=source_by_id,
+            warnings=warnings,
+            missing_warning={"code": "fx_missing_source_metadata", "pair": pair},
+        )
 
     # Energy POIs (optional)
     for poi in output.get("energy_pois") or []:
-        if not poi.get("source_id"):
-            provider, retrieved_at, label, details, url = _pop_scratch_meta(poi)
-            if provider and retrieved_at:
-                poi_name = str(poi.get("name_zh") or poi.get("name") or "energy poi")
-                src = source(
-                    provider,
-                    label or f"energy poi {poi_name}",
-                    details or f"{poi.get('kind', 'energy_poi')}: {poi_name}",
-                    retrieved_at,
-                    url=url,
-                )
-                poi["source_id"] = _register_source(src, sources, source_by_id, warnings)
+        poi_name = str(poi.get("name_zh") or poi.get("name") or "energy poi")
+        _attach_source(
+            poi,
+            target_key="source_id",
+            default_label=f"energy poi {poi_name}",
+            default_details=f"{poi.get('kind', 'energy_poi')}: {poi_name}",
+            sources=sources,
+            source_by_id=source_by_id,
+            warnings=warnings,
+        )
 
     return output
 

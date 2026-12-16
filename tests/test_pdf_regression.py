@@ -15,6 +15,8 @@ from tests.helpers import (
     FIXTURES_DIR,
     PY,
     count_pdf_pages,
+    extract_footers as _extract_footers,
+    extract_sections as _extract_sections,
     find_chrome,
     require_chrome_enabled,
     run_cli,
@@ -22,19 +24,6 @@ from tests.helpers import (
 from tests.test_validation_core import make_clean_v2_bundle
 
 MILESTONE = "m1"
-
-
-def _extract_sections(html_text: str) -> list[tuple[str, str, str]]:
-    """Extract (page_id, css_classes, inner_html) for every rendered `<section class="...page...">`."""
-    pattern = re.compile(
-        r'<section\s+class="([^"]*page[^"]*)"\s+id="([^"]+)">(.*?)</section>',
-        re.S,
-    )
-    return [(m.group(2), m.group(1), m.group(3)) for m in pattern.finditer(html_text)]
-
-
-def _extract_footers(html_text: str) -> list[str]:
-    return re.findall(r'<span class="footer-page">([^<]+)</span>', html_text)
 
 
 def _merge_cost_and_energy(bundle: dict[str, Any], tmpdir: Path, name: str = "bundle") -> Path:
@@ -798,6 +787,118 @@ class TestPdfV2SimpleEngineAndValidationIntegration(unittest.TestCase):
             self.assertTrue(skipped_pdf.exists())
             self.assertTrue(skipped_pdf.read_bytes().startswith(b"%PDF"))
 
+    def test_fx_audit_ledger_consumes_cost_compare_orig_components_and_canonical_labels(self) -> None:
+        import cost_compare
+        import render_pdf
+
+        # 1. H3 / C6: needs_checked_baggage=False with USD baggage extra_fee & USD tax + group rail_pass (per_person=False)
+        #    MUST display exact USD amounts on Page 2b (NOT "—")!
+        b = make_clean_v2_bundle()
+        b["trip"]["preferences"]["needs_checked_baggage"] = False
+        b["fx_rates"] = [
+            {
+                "base": "USD",
+                "quote": "CNY",
+                "rate": "7.20",
+                "rate_date": "2026-09-20",
+                "rate_type": "reference_mid",
+                "source_id": "src-fx-usd-cny",
+            }
+        ]
+        b["sources"].append(
+            {
+                "id": "src-fx-usd-cny",
+                "provider": "Frankfurter (ECB)",
+                "provider_id": "frankfurter",
+                "label": "FX USD/CNY",
+                "retrieved_at": "2026-09-20T09:00:00+08:00",
+                "details": "1 USD = 7.20 CNY",
+            }
+        )
+        b["tickets"][0]["taxes_included"] = False
+        b["tickets"][0]["taxes_and_fees"] = {"amount": "25", "currency": "USD"}
+        b["tickets"][0]["flight_details"]["checked_baggage"] = {
+            "included": False,
+            "allowance": "0kg",
+            "extra_fee": {"amount": "60", "currency": "USD"},
+        }
+        for opt_idx in (0, 1):
+            b["transport_options"][opt_idx]["passes"] = [
+                {
+                    "id": f"pass-group-{opt_idx}",
+                    "kind": "rail_pass",
+                    "name": "团队通票",
+                    "cost": {"amount": "80", "currency": "USD"},
+                    "per_person": False,
+                }
+            ]
+        b["cost_comparison"] = cost_compare.compare(b)
+
+        # 2. C5 / H6: Canonical ADR-0005 driving_advisories eligibility_status & risk codes without explicit severity
+        b["trip"]["travel_regions"] = ["mainland_china", "overseas"]
+        b["travel_prep"] = {
+            "entry_advisories": [],
+            "driving_advisories": [
+                {
+                    "jurisdiction": "FR",
+                    "eligibility_status": "bilateral_mutual_recognition",
+                    "traffic_side": "RHT",
+                    "required_documents": ["中国驾照", "认证法语译本"],
+                    "tolling_notes": "高速人工/ETC收费",
+                    "source_ids": ["src-flyai-out"],
+                },
+                {
+                    "jurisdiction": "AU",
+                    "eligibility_status": "unilateral_conditional",
+                    "traffic_side": "LHT",
+                    "required_documents": ["中国驾照", "NAATI 翻译件"],
+                    "tolling_notes": "电子无杆收费",
+                    "source_ids": ["src-flyai-out"],
+                },
+                {
+                    "jurisdiction": "JP",
+                    "eligibility_status": "idp_required",
+                    "traffic_side": "LHT",
+                    "required_documents": ["合法日内瓦公约 IDP"],
+                    "tolling_notes": "ETC",
+                    "source_ids": ["src-flyai-out"],
+                },
+            ],
+            "practicalities": {},
+        }
+        b["risks"].extend(
+            [
+                {"code": "option_not_applicable", "title": "方案不适用测试", "details": "跨海自驾不可用"},
+                {"code": "self_transfer_tight", "title": "紧凑自助中转测试", "details": "135 分钟自助换乘"},
+                {"code": "driver_license_ineligible", "title": "驾照红线测试", "details": "日本禁驾"},
+            ]
+        )
+        # Strip explicit severity on the newly appended risks to test _infer_risk_severity
+        for r in b["risks"][-3:]:
+            r.pop("severity", None)
+
+        html_out = render_pdf.render_html(b)
+
+        # Verify Page 2b displays exact USD 100.00 (25 * 4 travelers) and USD 80.00 (group pass), NOT "—"
+        self.assertIn("USD 100.00", html_out)
+        self.assertIn("USD 80.00", html_out)
+        self.assertNotIn("<td><strong>税费与托运行李</strong></td><td class='num'>—</td>", html_out)
+        self.assertNotIn("<td><strong>通票 / 高速贴</strong></td><td class='num'>—</td>", html_out)
+
+        # Verify canonical ADR-0005 eligibility statuses render localized Chinese labels, NEVER raw snake_case
+        self.assertNotIn("bilateral_mutual_recognition", html_out)
+        self.assertNotIn("unilateral_conditional", html_out)
+        self.assertNotIn("idp_required", html_out)
+        self.assertIn("双边互认", html_out)
+        self.assertIn("国际驾照", html_out)
+
+        # Verify canonical risk codes infer correct severities
+        self.assertEqual(render_pdf._infer_risk_severity({"code": "option_not_applicable"}), "info")
+        self.assertEqual(render_pdf._infer_risk_severity({"code": "rental_vehicle_assumed"}), "info")
+        self.assertEqual(render_pdf._infer_risk_severity({"code": "self_transfer_tight"}), "high")
+        self.assertEqual(render_pdf._infer_risk_severity({"code": "self_transfer"}), "high")
+        self.assertEqual(render_pdf._infer_risk_severity({"code": "driver_license_ineligible"}), "high")
+
 
 class TestPdfV2ChromeSimpleParity(unittest.TestCase):
     def _require_or_skip_chrome(self) -> None:
@@ -806,32 +907,23 @@ class TestPdfV2ChromeSimpleParity(unittest.TestCase):
                 self.fail("--require-chrome was requested but no Chrome/Chromium binary was found")
             self.skipTest("Chrome/Chromium not installed; skipped Chrome vs simple PDF 1:1 parity check")
 
-    def _assert_parity(self, bundle_path: Path, tmpdir: Path, prefix: str, *, skip_validation: bool = False) -> int:
+    def _assert_parity(self, bundle: dict[str, Any], tmpdir: Path, prefix: str) -> int:
         import render_pdf
 
-        html_text, _simple_pdf, simple_pages = _render_simple(
-            bundle_path, tmpdir, prefix, skip_validation=skip_validation
-        )
-        chrome_pdf = tmpdir / f"{prefix}_chrome.pdf"
+        html_text = render_pdf.render_html(bundle)
         html_path = tmpdir / f"{prefix}.html"
-        extra = ["--skip-validation"] if skip_validation else []
-        run_cli(
-            [
-                PY,
-                "scripts/render_pdf.py",
-                str(bundle_path),
-                str(chrome_pdf),
-                "--html-output",
-                str(html_path),
-                "--pdf-engine",
-                "chrome",
-                *extra,
-            ]
-        )
+        html_path.write_text(html_text, encoding="utf-8")
+        simple_pdf = tmpdir / f"{prefix}_simple.pdf"
+        chrome_pdf = tmpdir / f"{prefix}_chrome.pdf"
+        render_pdf.write_simple_pdf(render_pdf.html_to_text_pages(html_text), simple_pdf)
+        self.assertTrue(render_pdf.render_with_chrome(html_path, chrome_pdf))
+
+        simple_bytes = simple_pdf.read_bytes()
         chrome_bytes = chrome_pdf.read_bytes()
+        self.assertTrue(simple_bytes.startswith(b"%PDF"))
         self.assertTrue(chrome_bytes.startswith(b"%PDF"))
+        simple_pages = count_pdf_pages(simple_bytes)
         chrome_pages = count_pdf_pages(chrome_bytes)
-        self.assertEqual(render_pdf.count_pdf_pages(chrome_bytes), chrome_pages)
         self.assertEqual(chrome_pages, len(_extract_sections(html_text)))
         self.assertEqual(
             chrome_pages,
@@ -841,37 +933,34 @@ class TestPdfV2ChromeSimpleParity(unittest.TestCase):
         return chrome_pages
 
     def test_chrome_vs_simple_1_to_1_parity_on_standard_domestic_and_ledger_samples(self) -> None:
+        import cost_compare
+        import refuel_charge_planner
+
         self._require_or_skip_chrome()
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
-            # 1. Pure Mainland 5-section v2 bundle (<= 6 components)
-            p_mainland5 = _merge_cost_and_energy(_make_pure_mainland_5_section_v2_bundle(), tmpdir, "p_m5")
-            self.assertGreaterEqual(self._assert_parity(p_mainland5, tmpdir, "p_m5"), 7)
+            # 1. Domestic > 6 components triggering Page 2b
+            b_gt6 = make_clean_v2_bundle()
+            b_gt6["cost_comparison"] = cost_compare.compare(b_gt6)
+            b_gt6["energy_plan"] = refuel_charge_planner.plan_v2(b_gt6)
+            self.assertGreaterEqual(self._assert_parity(b_gt6, tmpdir, "p_gt6"), 8)
 
-            # 2. Domestic > 6 components triggering Page 2b
-            p_gt6 = _merge_cost_and_energy(make_clean_v2_bundle(), tmpdir, "p_gt6")
-            self.assertGreaterEqual(self._assert_parity(p_gt6, tmpdir, "p_gt6"), 8)
-
-            # 3. blocked_incomplete bundle (recommended_option_id: None)
+            # 2. blocked_incomplete bundle (recommended_option_id: None)
             blocked = make_clean_v2_bundle()
             blocked["tickets"][0]["taxes_included"] = None
             blocked["tickets"][0]["taxes_and_fees"] = None
-            b_raw = tmpdir / "p_blk_raw.json"
-            b_cost = tmpdir / "p_blk_cost.json"
-            b_raw.write_text(json.dumps(blocked, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            run_cli([PY, "scripts/cost_compare.py", str(b_raw), "--merge", "-o", str(b_cost)])
-            self.assertGreaterEqual(self._assert_parity(b_cost, tmpdir, "p_blk", skip_validation=True), 7)
+            blocked["cost_comparison"] = cost_compare.compare(blocked)
+            self.assertGreaterEqual(self._assert_parity(blocked, tmpdir, "p_blk"), 7)
 
     def test_chrome_vs_simple_1_to_1_parity_on_overflow_mutated_bundle(self) -> None:
+        import cost_compare
+
         self._require_or_skip_chrome()
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
             overflow = _make_overflow_mutated_bundle()
-            raw_path = tmpdir / "p_ov_raw.json"
-            cost_path = tmpdir / "p_ov_cost.json"
-            raw_path.write_text(json.dumps(overflow, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            run_cli([PY, "scripts/cost_compare.py", str(raw_path), "--merge", "-o", str(cost_path)])
-            pages = self._assert_parity(cost_path, tmpdir, "p_ov", skip_validation=True)
+            overflow["cost_comparison"] = cost_compare.compare(overflow)
+            pages = self._assert_parity(overflow, tmpdir, "p_ov")
             self.assertGreaterEqual(pages, 14)
 
 

@@ -195,6 +195,14 @@ args = ["--with", "mcp<2", "mcp-server-12306"]
                     self.assertEqual(res["probe_mode"], "static_local")
                     self.assertEqual(res["profile"], prof)
 
+    def test_candidate_config_paths_any_client_honors_explicit_codex_config(self) -> None:
+        import check_mcp_servers as cms
+
+        custom = Path("/tmp/custom-codex-config.toml")
+        paths = cms.candidate_config_paths(client="any", codex_config=custom)
+        self.assertIn(custom, paths)
+        self.assertNotIn(Path.home() / ".codex" / "config.toml", paths)
+
 
 class TestMainlandFlightsProfile(unittest.TestCase):
     def test_flyai_cli_detection_direct_npx_and_missing_never_written_to_toml(self) -> None:

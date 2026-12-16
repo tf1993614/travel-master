@@ -39,7 +39,7 @@ python3 scripts/check_mcp_servers.py --trip-request trip_skeleton.json --json
 ```
 
 - Pure `Mainland China` ground trips resolve to profile `mainland` (`amap-maps` + `12306` only — zero overseas keys or network calls).
-- Domestic trips including flight templates (`flight_transit`, `flight_rental`, `air_rail_mix`) resolve to profile `mainland_flights` (adds keyless Fliggy FlyAI CLI check + optional BYOK VariFlight MCP; neither blocks planning if absent).
+- Domestic trips including flight templates (`flight_transit`, `flight_rental`, `air_rail_mix`) resolve to profile `mainland_flights` (adds keyless Fliggy FlyAI CLI check + optional BYOK VariFlight MCP; neither blocks planning if absent). When domestic flights are in scope and `trip.preferences.compare_modes` was not yet populated in Steps 1–2, pass `--profile mainland_flights` explicitly (or set `compare_modes` in `request.json` before running Step 2).
 - Checks are 100% static local inspection by default (`probe_mode: "static_local"`).
 - If required servers appear in `missing`, `unready`, or `action_required`, follow [mcp-setup.md](mcp-setup.md), obtain approval before writing `~/.codex/config.toml` via `scripts/configure_mcp.py`, and inform the user when `restart_required` is `true`.
 
@@ -93,7 +93,7 @@ Bind `daily_plans[]` to a single primary **Transport Option** via `daily_plan_op
 - Typed `lodging`: `hotel` (`hotel_id` + `source_id`, date within `[check_in, check_out)`), `in_transit`, `return_home`, or `self_arranged`.
 - `food_recommendations[]`: full days `3–5` items; arrival/departure/transit days (`< 6h` ground time) `1–3` items; verified via Amap `poi_source_id` (unverified ideas stay in `inspiration_notes[]`).
 - `timeline[]`: monotonic UTC order, explicit `kind` (`transport`, `buffer`, `sightseeing`, `meal`, `lodging`, `practical`, `free_time`), explicit `kind: "buffer"` entries on flight days meeting pre/post buffer rules, and `coords`/`area` to prevent backtracking and lodging-zone mismatches.
-- `notes[]`: concise practical tips and weather/traffic contingencies.
+- `notes[]`: concise practical notes and weather/traffic contingencies.
 
 ## 8. Validation & Two-Category Warning Closure Loop
 

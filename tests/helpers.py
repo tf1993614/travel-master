@@ -10,7 +10,6 @@ import stat
 import subprocess
 import sys
 import tempfile
-import zlib
 from pathlib import Path
 from typing import Iterator
 
@@ -21,6 +20,8 @@ PY = sys.executable
 
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+
+from render_pdf import count_pdf_pages  # noqa: E402, F401
 
 
 def require_chrome_enabled() -> bool:
@@ -96,44 +97,15 @@ def isolated_bin_env(
         yield env, bin_dir
 
 
-def _extract_pages_count(blob: bytes) -> int | None:
-    patterns = (
-        rb"/Type\s*/Pages\b[^>]{0,400}?/Count\s+(\d+)",
-        rb"/Count\s+(\d+)[^>]{0,400}?/Type\s*/Pages\b",
+def extract_sections(html_text: str) -> list[tuple[str, str, str]]:
+    """Extract (page_id, css_classes, inner_html) for every rendered `<section class="...page...">`."""
+    pattern = re.compile(
+        r'<section\s+class="([^"]*page[^"]*)"\s+id="([^"]+)">(.*?)</section>',
+        re.S,
     )
-    counts: list[int] = []
-    for pattern in patterns:
-        for match in re.finditer(pattern, blob, re.S):
-            counts.append(int(match.group(1)))
-    if counts:
-        return max(counts)
-    leaf_pages = re.findall(rb"/Type\s*/Page\b(?!s)", blob)
-    if leaf_pages:
-        return len(leaf_pages)
-    return None
+    return [(m.group(2), m.group(1), m.group(3)) for m in pattern.finditer(html_text)]
 
 
-def count_pdf_pages(pdf_bytes: bytes) -> int:
-    """Pure-Python PDF page count parser supporting uncompressed and FlateDecode object streams."""
-    if not pdf_bytes.startswith(b"%PDF"):
-        raise ValueError("input does not start with %PDF header")
-
-    direct = _extract_pages_count(pdf_bytes)
-    if direct is not None:
-        return direct
-
-    # Fallback: scan FlateDecode streams (e.g., PDF 1.5+ /ObjStm compressed objects).
-    decompressed_chunks: list[bytes] = []
-    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", pdf_bytes, re.S):
-        raw = match.group(1)
-        try:
-            decompressed_chunks.append(zlib.decompress(raw))
-        except zlib.error:
-            continue
-    if decompressed_chunks:
-        combined = b"\n".join(decompressed_chunks)
-        from_streams = _extract_pages_count(combined)
-        if from_streams is not None:
-            return from_streams
-
-    raise ValueError("could not determine PDF page count")
+def extract_footers(html_text: str) -> list[str]:
+    """Extract continuous page footer text strings (`第 X / Y 页`)."""
+    return re.findall(r'<span class="footer-page">([^<]+)</span>', html_text)

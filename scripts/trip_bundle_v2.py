@@ -105,7 +105,77 @@ LEG_ROLES = (
     "station_transfer",
     "return",
 )
+DRIVING_MODES = frozenset({"driving", "rental_car"})
 LODGING_TYPES = ("hotel", "in_transit", "return_home", "self_arranged")
+
+# Declarative template -> required leg modes shared by cost_compare.py and validate_trip_bundle.py (ADR-0002)
+# Each entry is (required_mode, scope, blocks_trunk_duration) where scope in {"trunk", "any"}.
+TEMPLATE_MODE_REQUIREMENTS: dict[str, tuple[tuple[str, str, bool], ...]] = {
+    "self_drive": (("driving", "any", True),),
+    "hsr": (("rail", "trunk", True),),
+    "hsr_rental": (("rail", "trunk", True), ("rental_car", "any", False)),
+    "flight_transit": (("flight", "trunk", True),),
+    "flight_rental": (("flight", "trunk", True), ("rental_car", "any", False)),
+    "air_rail_mix": (("flight", "trunk", True), ("rail", "trunk", True)),
+}
+
+# Canonical driving-advisory eligibility enum (ADR-0005 / Issue #9)
+DRIVING_ELIGIBILITY_STATUSES = (
+    "bilateral_mutual_recognition",
+    "unilateral_conditional",
+    "idp_required",
+    "unverified_requires_check",
+)
+
+# Canonical risk codes & default severities shared across validator, planner, and PDF renderer (ADR-0005 / ADR-0006)
+RISK_OPTION_NOT_APPLICABLE = "option_not_applicable"
+RISK_RENTAL_VEHICLE_ASSUMED = "rental_vehicle_assumed"
+RISK_ENERGY_POI_UNAVAILABLE = "energy_poi_unavailable"
+RISK_EV_CHARGING_POI_UNAVAILABLE = "ev_charging_poi_unavailable"
+RISK_WEATHER_WEB_FALLBACK = "weather_web_fallback"
+RISK_EXTREME_DRIVING_FATIGUE = "extreme_driving_fatigue"
+RISK_SELF_TRANSFER_TIGHT = "self_transfer_tight"
+RISK_DRIVER_LICENSE_INELIGIBLE = "driver_license_ineligible"
+RISK_UNVERIFIED_FARE_RULES = "unverified_fare_rules"
+RISK_OVERSEAS_POI_UNVERIFIED = "overseas_poi_unverified"
+RISK_TOLL_ESTIMATE_UNVERIFIED = "toll_estimate_unverified"
+
+RISK_CODES_SELF_TRANSFER = frozenset(
+    {
+        RISK_SELF_TRANSFER_TIGHT,
+        "self_transfer",
+        "self_transfer_risk",
+        "tight_self_transfer",
+        "self_transfer_tight_connection",
+    }
+)
+RISK_CODES_NOT_APPLICABLE = frozenset(
+    {
+        RISK_OPTION_NOT_APPLICABLE,
+        "transport_option_not_applicable",
+        RISK_DRIVER_LICENSE_INELIGIBLE,
+        "license_redline",
+    }
+)
+RISK_CODE_SEVERITY: dict[str, str] = {
+    RISK_EXTREME_DRIVING_FATIGUE: "high",
+    RISK_EV_CHARGING_POI_UNAVAILABLE: "high",
+    RISK_SELF_TRANSFER_TIGHT: "high",
+    "self_transfer": "high",
+    "self_transfer_risk": "high",
+    "tight_self_transfer": "high",
+    "self_transfer_tight_connection": "high",
+    RISK_DRIVER_LICENSE_INELIGIBLE: "high",
+    "license_redline": "high",
+    RISK_ENERGY_POI_UNAVAILABLE: "medium",
+    RISK_WEATHER_WEB_FALLBACK: "medium",
+    RISK_UNVERIFIED_FARE_RULES: "medium",
+    RISK_OVERSEAS_POI_UNVERIFIED: "medium",
+    RISK_TOLL_ESTIMATE_UNVERIFIED: "medium",
+    RISK_OPTION_NOT_APPLICABLE: "info",
+    "transport_option_not_applicable": "info",
+    RISK_RENTAL_VEHICLE_ASSUMED: "info",
+}
 
 PREFERENCE_PROFILES = ("balanced", "budget_first", "time_first", "low_fatigue")
 PREFERENCE_WEIGHTS: dict[str, dict[str, int]] = {
@@ -882,7 +952,11 @@ def _v1_ticket_is_return(ticket: dict[str, Any], index: int, origin_name: str) -
     return index > 0
 
 
-def adapt_bundle_v1_to_v2(bundle: dict[str, Any]) -> dict[str, Any]:
+def adapt_bundle_v1_to_v2(
+    bundle: dict[str, Any],
+    *,
+    persistent_upgrade: bool = False,
+) -> dict[str, Any]:
     """Non-destructively adapt an unversioned/v1 Trip Bundle into canonical trip_bundle.v2 in memory.
 
     Never mutates the input dictionary. If already `trip_bundle.v2`, returns a deep copy.
@@ -1155,6 +1229,77 @@ def adapt_bundle_v1_to_v2(bundle: dict[str, Any]) -> dict[str, Any]:
                 p_copy["kind"] = "service_area"
         v2_energy_pois.append(p_copy)
 
+    # For persistent v1->v2 upgrade, ensure round-trip/open-jaw self_drive closes topology with a mirrored return leg
+    is_one_way_v2 = "return_to" in v2_trip and v2_trip.get("return_to") is None
+    if persistent_upgrade and not is_one_way_v2:
+        v2_routes_by_id = {str(r["id"]): r for r in v2_routes if r.get("id")}
+        for opt in transport_options:
+            if opt.get("template") != "self_drive":
+                continue
+            opt_legs = opt.get("legs") or []
+            if any(leg.get("role") == "return" for leg in opt_legs):
+                continue
+            outbound_drive_legs = [
+                leg
+                for leg in opt_legs
+                if leg.get("role") == "outbound" and leg.get("mode") in DRIVING_MODES and leg.get("route_id")
+            ]
+            if not outbound_drive_legs:
+                continue
+            base_leg = outbound_drive_legs[-1]
+            base_route = v2_routes_by_id.get(str(base_leg["route_id"]))
+            if not base_route:
+                continue
+            ret_route_id = f"{base_route['id']}-return"
+            if ret_route_id not in v2_routes_by_id:
+                ret_route = copy.deepcopy(base_route)
+                ret_route["id"] = ret_route_id
+                ret_route["origin"] = copy.deepcopy(base_route["destination"])
+                ret_route["destination"] = copy.deepcopy(base_route["origin"])
+                ret_route["travel_regions"] = derive_travel_regions(
+                    [ret_route["origin"], ret_route["destination"]]
+                )
+                v2_routes.append(ret_route)
+                v2_routes_by_id[ret_route_id] = ret_route
+                # Mirror corridor energy POIs onto the return route so cumulative range validation matches
+                for poi in list(v2_energy_pois):
+                    if poi.get("route_id") == base_route["id"]:
+                        poi_ret = copy.deepcopy(poi)
+                        poi_ret["route_id"] = ret_route_id
+                        v2_energy_pois.append(poi_ret)
+            ret_route = v2_routes_by_id[ret_route_id]
+            opt_legs.append(
+                {
+                    "id": f"leg-{opt['id']}-{ret_route_id}",
+                    "role": "return",
+                    "mode": base_leg.get("mode") or "driving",
+                    "origin": copy.deepcopy(ret_route["origin"]),
+                    "destination": copy.deepcopy(ret_route["destination"]),
+                    "travel_regions": list(ret_route["travel_regions"]),
+                    "border_crossing": derive_border_crossing(ret_route["origin"], ret_route["destination"]),
+                    "route_id": ret_route_id,
+                    "vehicle_id": base_leg.get("vehicle_id") or "default-vehicle",
+                }
+            )
+
+    # Convert legacy cost_comparison if present so no *_cny leaks into upgraded v2
+    raw_cc = raw.get("cost_comparison")
+    v2_cost_comparison: dict[str, Any] | None = None
+    if isinstance(raw_cc, dict):
+        v2_cc = copy.deepcopy(raw_cc)
+        if "currency" in v2_cc and "settlement_currency" not in v2_cc:
+            v2_cc["settlement_currency"] = v2_cc.pop("currency")
+        for opt in v2_cc.get("options") or []:
+            if isinstance(opt, dict) and "total_cny" in opt:
+                opt["total"] = opt.pop("total_cny")
+        v2_cost_comparison = v2_cc
+
+    daily_plan_option_id = (
+        raw.get("daily_plan_option_id")
+        or (v2_cost_comparison or {}).get("recommended_option_id")
+        or (transport_options[0]["id"] if transport_options else None)
+    )
+
     # Daily plans: timezone, base_place, typed lodging, food_recommendations poi_source_id & price_hint
     hotel_by_source = {h.get("source_id"): h for h in v2_hotels if h.get("source_id")}
     hotel_by_name = {h.get("name"): h for h in v2_hotels if h.get("name")}
@@ -1195,23 +1340,98 @@ def adapt_bundle_v1_to_v2(bundle: dict[str, Any]) -> dict[str, Any]:
 
         v2_daily_plans.append(d_copy)
 
-    # Convert legacy cost_comparison if present so no *_cny leaks into upgraded v2
-    raw_cc = raw.get("cost_comparison")
-    v2_cost_comparison: dict[str, Any] | None = None
-    if isinstance(raw_cc, dict):
-        v2_cc = copy.deepcopy(raw_cc)
-        if "currency" in v2_cc and "settlement_currency" not in v2_cc:
-            v2_cc["settlement_currency"] = v2_cc.pop("currency")
-        for opt in v2_cc.get("options") or []:
-            if isinstance(opt, dict) and "total_cny" in opt:
-                opt["total"] = opt.pop("total_cny")
-        v2_cost_comparison = v2_cc
+    # Bind upgraded daily_plans cleanly to the primary option (leg_ids, return_home ref, primary-only driving)
+    if persistent_upgrade and daily_plan_option_id and v2_daily_plans:
+        primary_opt = next((o for o in transport_options if o.get("id") == daily_plan_option_id), None)
+        if primary_opt:
+            p_legs = [leg for leg in (primary_opt.get("legs") or []) if isinstance(leg, dict) and leg.get("id")]
+            p_legs_by_id = {str(leg["id"]): leg for leg in p_legs}
+            p_routes_by_id = {str(r["id"]): r for r in v2_routes if r.get("id")}
+            primary_driving_routes = {
+                str(leg["route_id"])
+                for leg in p_legs
+                if leg.get("mode") in DRIVING_MODES and leg.get("route_id")
+            }
+            poi_sources_by_route: dict[str, list[str]] = {}
+            for poi in v2_energy_pois:
+                rid = str(poi.get("route_id") or "")
+                sid = str(poi.get("source_id") or "")
+                if rid and sid:
+                    poi_sources_by_route.setdefault(rid, [])
+                    if sid not in poi_sources_by_route[rid]:
+                        poi_sources_by_route[rid].append(sid)
 
-    daily_plan_option_id = (
-        raw.get("daily_plan_option_id")
-        or (v2_cost_comparison or {}).get("recommended_option_id")
-        or (transport_options[0]["id"] if transport_options else None)
-    )
+            outbound_ids = [
+                str(l["id"]) for l in p_legs if l.get("role") in ("outbound", "airport_transfer", "station_transfer")
+            ]
+            mid_ids = [str(l["id"]) for l in p_legs if l.get("role") in ("in_destination", "intercity")]
+            return_ids = [str(l["id"]) for l in p_legs if l.get("role") == "return"]
+
+            n_days = len(v2_daily_plans)
+            for idx, d_copy in enumerate(v2_daily_plans):
+                existing = [str(x) for x in (d_copy.get("leg_ids") or []) if str(x) in p_legs_by_id]
+                assigned: list[str] = list(existing)
+                if idx == 0:
+                    assigned.extend(outbound_ids)
+                if n_days <= 2 and idx == 0:
+                    assigned.extend(mid_ids)
+                elif n_days > 2 and idx == 1:
+                    assigned.extend(mid_ids)
+                if idx == n_days - 1:
+                    assigned.extend(return_ids)
+                deduped: list[str] = []
+                for lid in assigned:
+                    if lid not in deduped:
+                        deduped.append(lid)
+                d_copy["leg_ids"] = deduped
+
+                day_drive_legs = [
+                    p_legs_by_id[lid]
+                    for lid in deduped
+                    if p_legs_by_id[lid].get("mode") in DRIVING_MODES and p_legs_by_id[lid].get("route_id")
+                ]
+                raw_driving = d_copy.get("driving")
+                if day_drive_legs:
+                    target_leg = day_drive_legs[0]
+                    target_rid = str(target_leg["route_id"])
+                    target_route = p_routes_by_id.get(target_rid) or {}
+                    cur_rid = str(raw_driving.get("route_id") or "") if isinstance(raw_driving, dict) else ""
+                    if cur_rid not in primary_driving_routes:
+                        orig_name = (target_route.get("origin") or {}).get("name_zh", "")
+                        dest_name = (target_route.get("destination") or {}).get("name_zh", "")
+                        dist_km = target_route.get("distance_km", "")
+                        dur_min = target_route.get("duration_min", "")
+                        d_copy["driving"] = {
+                            "summary": f"{orig_name} to {dest_name}, {dist_km} km, about {dur_min} min.",
+                            "route_id": target_rid,
+                        }
+                        e_sources = poi_sources_by_route.get(target_rid) or (
+                            [str(target_route["source_id"])] if target_route.get("source_id") else []
+                        )
+                        if isinstance(d_copy.get("energy"), dict):
+                            d_copy["energy"] = {
+                                **d_copy["energy"],
+                                "source_ids": e_sources or list(d_copy["energy"].get("source_ids") or []),
+                            }
+                elif isinstance(raw_driving, dict):
+                    cur_rid = str(raw_driving.get("route_id") or "")
+                    if cur_rid and cur_rid not in primary_driving_routes:
+                        d_copy.pop("driving", None)
+                        d_copy.pop("energy", None)
+
+                lodging = d_copy.get("lodging")
+                if isinstance(lodging, dict) and lodging.get("type") == "return_home":
+                    if not (lodging.get("leg_id") or lodging.get("ticket_id") or lodging.get("route_id")):
+                        ret_candidates = [
+                            p_legs_by_id[lid] for lid in deduped if p_legs_by_id[lid].get("role") == "return"
+                        ] or [l for l in p_legs if l.get("role") == "return"] or p_legs
+                        if ret_candidates:
+                            ref_leg = ret_candidates[-1]
+                            lodging["leg_id"] = ref_leg["id"]
+                            if ref_leg.get("route_id"):
+                                lodging["route_id"] = ref_leg["route_id"]
+                            elif ref_leg.get("ticket_id"):
+                                lodging["ticket_id"] = ref_leg["ticket_id"]
 
     adapted: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION_V2,
@@ -1239,6 +1459,11 @@ def adapt_bundle_v1_to_v2(bundle: dict[str, Any]) -> dict[str, Any]:
     return adapted
 
 
+def upgrade_bundle_v1_to_v2(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Explicitly convert a v1 Trip Bundle into a schema-valid persisted trip_bundle.v2."""
+    return adapt_bundle_v1_to_v2(bundle, persistent_upgrade=True)
+
+
 def _load_json(path: str) -> dict[str, Any]:
     if path == "-":
         return json.load(sys.stdin)
@@ -1263,7 +1488,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "upgrade":
             raw = _load_json(args.input)
-            upgraded = adapt_bundle_v1_to_v2(raw)
+            upgraded = upgrade_bundle_v1_to_v2(raw)
             legacy_violations = find_legacy_fields_in_v2(upgraded)
             if legacy_violations:
                 raise ValueError("upgraded bundle still contains legacy fields: " + ", ".join(legacy_violations))
