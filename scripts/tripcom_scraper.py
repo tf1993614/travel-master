@@ -9,6 +9,7 @@ import json
 import re
 import sys
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,27 @@ from urllib.parse import urlparse
 
 SCHEMA_VERSION = "tripcom_prices.v1"
 MONEY_RE = re.compile(r"(?P<currency>CNY|RMB|USD|HKD|JPY|EUR|GBP|SGD|AUD|CAD|¥|\$)\s*(?P<amount>[0-9][0-9,]*(?:\.[0-9]{1,2})?)")
-BLOCKED_RE = re.compile(r"captcha|verify|verification|security check|login|sign in|验证码|验证|登录", re.I)
+BLOCKED_RE = re.compile(
+    r"captcha|verify|verification|security check|human check|robot check|login|sign in|log in|验证码|安全验证|滑动验证|访问验证|身份验证|验证|登录",
+    re.I,
+)
+POSITIVE_BAGGAGE_RE = re.compile(r"(?P<qty>[1-9][0-9]*(?:\.[0-9]+)?)\s*(?:kg|公斤|千克|件|pc|pcs|piece|pieces|bag|bags)\b", re.I)
+ZERO_BAGGAGE_RE = re.compile(r"(?:^|\b)(?:0\s*(?:kg|公斤|件|pc|piece)|none|no\s+checked|not\s+included)|无免费托运|不含托运|不包含托运|无托运行李", re.I)
+FLIGHT_INDICATOR_KEYS = {
+    "flightno",
+    "flightnumber",
+    "flight_no",
+    "airline",
+    "airlinename",
+    "carrier",
+    "departureairport",
+    "arrivalairport",
+    "checkedbaggage",
+    "checked_baggage",
+    "refundchangepolicy",
+    "refund_change_policy",
+}
+HOTEL_INDICATOR_KEYS = {"hotelname", "hotel_name", "roomname", "room_name", "bedtype"}
 
 
 class SnapshotParser(HTMLParser):
@@ -122,13 +143,25 @@ def extract_json_candidates(text: str) -> list[Any]:
         candidates.append(direct)
         return candidates
 
-    for match in re.finditer(r"(\{.*?\}|\[.*?\])", text, re.S):
-        snippet = match.group(1)
-        if not any(token in snippet.lower() for token in ("hotel", "price", "flight", "room")):
+    decoder = json.JSONDecoder()
+    pos = 0
+    length = len(text)
+    while pos < length:
+        next_obj = text.find("{", pos)
+        next_arr = text.find("[", pos)
+        starts = [idx for idx in (next_obj, next_arr) if idx != -1]
+        if not starts:
+            break
+        start = min(starts)
+        try:
+            parsed, end = decoder.raw_decode(text, start)
+        except json.JSONDecodeError:
+            pos = start + 1
             continue
-        parsed = parse_json_maybe(snippet)
-        if parsed is not None:
+        snippet_lower = text[start:end].lower()
+        if any(token in snippet_lower for token in ("hotel", "price", "flight", "room", "fare", "baggage")):
             candidates.append(parsed)
+        pos = end
     return candidates
 
 
@@ -155,7 +188,7 @@ def first_value(data: dict[str, Any], keys: list[str]) -> Any:
 def price_from(value: Any) -> tuple[str | None, str | None, str | None]:
     if isinstance(value, dict):
         amount = first_value(value, ["amount", "value", "price", "total", "priceValue"])
-        currency = first_value(value, ["currency", "currencyCode"])
+        currency = first_value(value, ["currency", "currencyCode", "priceCurrency"])
         raw = json.dumps(value, ensure_ascii=False)
         if amount is not None:
             return str(amount).replace(",", ""), str(currency or ""), raw
@@ -172,7 +205,294 @@ def price_from(value: Any) -> tuple[str | None, str | None, str | None]:
     return None, None, None
 
 
+def parse_bool_maybe(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        token = value.strip().lower()
+        if token in {"true", "yes", "y", "1", "included", "free", "含", "含税", "已含", "已含税", "税费已含", "包含"}:
+            return True
+        if token in {
+            "false",
+            "no",
+            "n",
+            "0",
+            "excluded",
+            "not included",
+            "none",
+            "不含",
+            "不含税",
+            "未含",
+            "未含税",
+            "税费另计",
+            "另计",
+            "不包含",
+            "无",
+        }:
+            return False
+    return None
+
+
+def money_from(value: Any, fallback_currency: str | None) -> dict[str, Any] | None:
+    amount, currency, _raw = price_from(value)
+    if not amount:
+        return None
+    return {
+        "amount": amount,
+        "currency": currency or fallback_currency,
+    }
+
+
+def _nested_dicts(data: dict[str, Any], keys: list[str]) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+    for key in keys:
+        val = first_value(data, [key])
+        if isinstance(val, dict):
+            found.append(val)
+    return found
+
+
+def extract_taxes(
+    data: dict[str, Any],
+    price_value: Any,
+    fallback_currency: str | None,
+) -> tuple[bool | None, dict[str, Any] | None]:
+    containers: list[dict[str, Any]] = [data]
+    if isinstance(price_value, dict):
+        containers.append(price_value)
+    containers.extend(_nested_dicts(data, ["fareDetails", "fare_details", "priceDetails", "price_details"]))
+
+    taxes_included: bool | None = None
+    for container in containers:
+        raw_inc = first_value(
+            container,
+            [
+                "taxesIncluded",
+                "taxes_included",
+                "taxIncluded",
+                "tax_included",
+                "includesTaxes",
+                "includes_taxes",
+                "priceIncludesTax",
+                "isTaxIncluded",
+            ],
+        )
+        parsed = parse_bool_maybe(raw_inc)
+        if parsed is not None:
+            taxes_included = parsed
+            break
+
+    taxes_and_fees: dict[str, Any] | None = None
+    for container in containers:
+        raw_tax = first_value(
+            container,
+            [
+                "taxesAndFees",
+                "taxes_and_fees",
+                "taxesFees",
+                "taxFee",
+                "taxAmount",
+                "taxes",
+                "tax",
+            ],
+        )
+        parsed_money = money_from(raw_tax, fallback_currency)
+        if parsed_money is not None:
+            taxes_and_fees = parsed_money
+            break
+
+    if taxes_and_fees is None:
+        # Support split domestic airport construction fee + fuel surcharge
+        for container in containers:
+            airport_fee = money_from(
+                first_value(container, ["airportTax", "airport_tax", "airportFee", "constructionFee"]),
+                fallback_currency,
+            )
+            fuel_fee = money_from(
+                first_value(container, ["fuelSurcharge", "fuel_surcharge", "fuelFee"]),
+                fallback_currency,
+            )
+            if airport_fee or fuel_fee:
+                total_dec = Decimal("0")
+                chosen_ccy = fallback_currency
+                for part in (airport_fee, fuel_fee):
+                    if part is not None:
+                        try:
+                            total_dec += Decimal(part["amount"])
+                        except InvalidOperation:
+                            continue
+                        chosen_ccy = part["currency"] or chosen_ccy
+                taxes_and_fees = {"amount": f"{total_dec:.2f}", "currency": chosen_ccy}
+                break
+
+    return taxes_included, taxes_and_fees
+
+
+def extract_checked_baggage(data: dict[str, Any], fallback_currency: str | None) -> dict[str, Any]:
+    included: bool | None = None
+    allowance: str | None = None
+    extra_fee: dict[str, Any] | None = None
+
+    containers = [data, *_nested_dicts(data, ["flightDetails", "flight_details", "baggageInfo", "baggage_info", "baggage", "luggage"])]
+
+    raw_baggage: Any = None
+    for container in containers:
+        candidate = first_value(
+            container,
+            ["checkedBaggage", "checked_baggage", "checkedLuggage", "checked_luggage", "checked"],
+        )
+        if candidate is not None:
+            raw_baggage = candidate
+            break
+
+    if isinstance(raw_baggage, dict):
+        included = parse_bool_maybe(
+            first_value(raw_baggage, ["included", "isIncluded", "free", "hasFreeCheckedBaggage"])
+        )
+        raw_allow = first_value(raw_baggage, ["allowance", "weight", "summary", "description", "text", "pieces"])
+        if raw_allow is not None:
+            allowance = f"{raw_allow}kg" if isinstance(raw_allow, (int, float)) else str(raw_allow).strip()
+        raw_extra = first_value(
+            raw_baggage,
+            ["extra_fee", "extraFee", "fee", "price", "addOnFee", "purchasePrice"],
+        )
+        extra_fee = money_from(raw_extra, fallback_currency)
+    elif isinstance(raw_baggage, str):
+        text = raw_baggage.strip()
+        if text:
+            allowance = text
+            if ZERO_BAGGAGE_RE.search(text):
+                included = False
+            elif POSITIVE_BAGGAGE_RE.search(text) or parse_bool_maybe(text) is True:
+                included = True
+            if included is False:
+                extra_fee = money_from(text, fallback_currency)
+    elif isinstance(raw_baggage, bool):
+        included = raw_baggage
+
+    # Check flat keys (including visible FLIGHT: fallback lines)
+    if included is None:
+        for container in containers:
+            raw_inc = first_value(
+                container,
+                ["checkedBaggageIncluded", "checked_baggage_included", "baggageIncluded", "hasCheckedBaggage"],
+            )
+            parsed = parse_bool_maybe(raw_inc)
+            if parsed is not None:
+                included = parsed
+                break
+    if allowance is None:
+        for container in containers:
+            raw_allow = first_value(
+                container,
+                ["checkedBaggageAllowance", "checked_baggage_allowance", "baggageAllowance", "baggage_allowance"],
+            )
+            if raw_allow is not None:
+                allowance = f"{raw_allow}kg" if isinstance(raw_allow, (int, float)) else str(raw_allow).strip()
+                break
+    if extra_fee is None:
+        for container in containers:
+            raw_extra = first_value(
+                container,
+                [
+                    "checkedBaggageExtraFee",
+                    "checked_baggage_extra_fee",
+                    "baggageExtraFee",
+                    "extraBaggageFee",
+                    "extra_baggage_fee",
+                ],
+            )
+            parsed_fee = money_from(raw_extra, fallback_currency)
+            if parsed_fee is not None:
+                extra_fee = parsed_fee
+                break
+
+    if included is None and allowance:
+        if ZERO_BAGGAGE_RE.search(allowance):
+            included = False
+        elif POSITIVE_BAGGAGE_RE.search(allowance):
+            included = True
+
+    return {
+        "included": included,
+        "allowance": allowance or None,
+        "extra_fee": extra_fee,
+    }
+
+
+def extract_refund_change_policy(data: dict[str, Any]) -> dict[str, Any]:
+    containers = [data, *_nested_dicts(data, ["flightDetails", "flight_details", "policy", "fareInfo", "fare_info"])]
+    raw_policy: Any = None
+    for container in containers:
+        candidate = first_value(
+            container,
+            [
+                "refundChangePolicy",
+                "refund_change_policy",
+                "fareRules",
+                "fare_rules",
+                "cancelChangePolicy",
+                "ticketPolicy",
+                "endorsement",
+            ],
+        )
+        if candidate is not None:
+            raw_policy = candidate
+            break
+
+    status: str | None = None
+    summary: str | None = None
+
+    if isinstance(raw_policy, dict):
+        raw_status = first_value(raw_policy, ["status", "verificationStatus"])
+        if isinstance(raw_status, str) and raw_status.strip().lower() in {"verified", "unverified"}:
+            status = raw_status.strip().lower()
+        raw_summary = first_value(raw_policy, ["summary", "text", "description", "rules", "rule", "details", "detail"])
+        if raw_summary is not None:
+            summary = " ".join(str(raw_summary).split()) or None
+        else:
+            refund_part = first_value(raw_policy, ["refund", "refundRule", "refundPolicy", "cancel"])
+            change_part = first_value(raw_policy, ["change", "changeRule", "changePolicy", "reschedule"])
+            pieces: list[str] = []
+            if refund_part:
+                pieces.append(f"退票：{refund_part}")
+            if change_part:
+                pieces.append(f"改签：{change_part}")
+            if pieces:
+                summary = "；".join(pieces)
+    elif isinstance(raw_policy, str):
+        summary = " ".join(raw_policy.split()) or None
+
+    if summary is None:
+        refund_part = first_value(data, ["refundPolicy", "refund_policy", "refundRule", "refundFee"])
+        change_part = first_value(data, ["changePolicy", "change_policy", "changeRule", "changeFee"])
+        pieces = []
+        if refund_part:
+            pieces.append(f"退票：{refund_part}")
+        if change_part:
+            pieces.append(f"改签：{change_part}")
+        if pieces:
+            summary = "；".join(pieces)
+
+    if status is None:
+        if summary and summary.lower() not in {"unverified", "unknown", "n/a", "未知", "未核验"}:
+            status = "verified"
+        else:
+            status = "unverified"
+
+    return {
+        "status": status,
+        "summary": summary,
+    }
+
+
 def normalize_hotel(data: dict[str, Any], source_ref: str, query: dict[str, Any]) -> dict[str, Any] | None:
+    lower_keys = {str(key).lower() for key in data.keys()}
+    is_schema_hotel = str(data.get("@type") or "").lower() == "hotel"
+    if not is_schema_hotel and not (lower_keys & HOTEL_INDICATOR_KEYS) and (lower_keys & FLIGHT_INDICATOR_KEYS):
+        return None
     name = first_value(data, ["hotelName", "hotel_name", "name", "title"])
     price_value = first_value(data, ["price", "priceValue", "totalPrice", "displayPrice", "rate", "amount", "offers"])
     if isinstance(price_value, list) and price_value:
@@ -209,6 +529,13 @@ def normalize_flight(data: dict[str, Any], source_ref: str, query: dict[str, Any
     amount, currency, raw = price_from(price_value)
     if not amount or not (flight_no or airline):
         return None
+    resolved_currency = currency or query.get("currency")
+    stops = first_value(data, ["stops", "stopCount"])
+    if isinstance(stops, str) and stops.strip().isdigit():
+        stops = int(stops.strip())
+    taxes_included, taxes_and_fees = extract_taxes(data, price_value, resolved_currency)
+    checked_baggage = extract_checked_baggage(data, resolved_currency)
+    refund_change_policy = extract_refund_change_policy(data)
     return {
         "provider": "trip.com",
         "airline": airline,
@@ -218,8 +545,12 @@ def normalize_flight(data: dict[str, Any], source_ref: str, query: dict[str, Any
         "depart_time": first_value(data, ["departTime", "departureTime", "depart_time"]),
         "arrive_time": first_value(data, ["arriveTime", "arrivalTime", "arrive_time"]),
         "cabin": first_value(data, ["cabin", "seatClass", "class"]),
-        "stops": first_value(data, ["stops", "stopCount"]),
-        "price": {"amount": amount, "currency": currency or query.get("currency"), "raw_text": raw},
+        "stops": stops,
+        "price": {"amount": amount, "currency": resolved_currency, "raw_text": raw},
+        "taxes_included": taxes_included,
+        "taxes_and_fees": taxes_and_fees,
+        "checked_baggage": checked_baggage,
+        "refund_change_policy": refund_change_policy,
         "booking_url": first_value(data, ["url", "bookingUrl", "link"]),
         "source_refs": [source_ref],
     }
@@ -273,11 +604,20 @@ def parse_snapshot(path: Path, source_ref: str, query: dict[str, Any], include_f
     else:
         parser = SnapshotParser()
         parser.feed(text)
+        visible = "\n".join(parser.visible_text)
+        if BLOCKED_RE.search(visible):
+            warnings.append(
+                {
+                    "code": "blocked_page_detected",
+                    "path": str(path),
+                    "message": "captcha/login/verification text detected in page body",
+                }
+            )
+            return [], [], warnings
         candidates = []
         for script in parser.scripts:
             script_text = script.get("text", "")
             candidates.extend(extract_json_candidates(script_text))
-        visible = "\n".join(parser.visible_text)
 
     for candidate in candidates:
         for item in walk(candidate):
@@ -332,7 +672,7 @@ def parse_command(args: argparse.Namespace) -> dict[str, Any]:
                 "domain": parsed.netloc or None,
                 "page_type": page_type,
                 "sha256": sha256(path),
-                "captured_at": meta.get("captured_at") or now_iso(),
+                "captured_at": meta.get("captured_at") or args.retrieved_at or now_iso(),
             }
         )
         parsed_hotels, parsed_flights, parsed_warnings = parse_snapshot(
@@ -345,13 +685,15 @@ def parse_command(args: argparse.Namespace) -> dict[str, Any]:
         flights.extend(parsed_flights)
         warnings.extend(parsed_warnings)
 
+    blocked_detected = any(item.get("code") == "blocked_page_detected" for item in warnings)
     result = {
         "schema_version": SCHEMA_VERSION,
-        "generated_at": now_iso(),
+        "generated_at": args.retrieved_at or now_iso(),
         "query": query,
         "hotels": dedupe(hotels),
         "flights": dedupe(flights) if args.include_flights else [],
         "sources": sources,
+        "blocked_page_detected": blocked_detected,
         "warnings": warnings,
     }
     errors = validate_output(result)
@@ -376,6 +718,21 @@ def validate_output(data: dict[str, Any]) -> list[str]:
             for ref in record.get("source_refs") or []:
                 if ref not in source_ids:
                     errors.append(f"{section}[{index}] has unknown source_ref {ref}")
+            if section == "flights":
+                taxes = record.get("taxes_and_fees")
+                if taxes is not None:
+                    if not isinstance(taxes, dict) or not taxes.get("amount") or not taxes.get("currency"):
+                        errors.append(f"{section}[{index}] taxes_and_fees must include amount and currency")
+                baggage = record.get("checked_baggage")
+                if isinstance(baggage, dict):
+                    extra_fee = baggage.get("extra_fee")
+                    if extra_fee is not None and (
+                        not isinstance(extra_fee, dict) or not extra_fee.get("amount") or not extra_fee.get("currency")
+                    ):
+                        errors.append(f"{section}[{index}] checked_baggage.extra_fee must include amount and currency")
+                policy = record.get("refund_change_policy")
+                if isinstance(policy, dict) and policy.get("status") not in {"verified", "unverified"}:
+                    errors.append(f"{section}[{index}] refund_change_policy.status must be verified or unverified")
     return errors
 
 
@@ -445,6 +802,7 @@ def build_parser() -> argparse.ArgumentParser:
     parse.add_argument("--trip", help="trip query JSON string or path")
     parse.add_argument("--kind", choices=["hotel_search", "hotel_detail", "flight_search", "flight_detail"], help="snapshot page type")
     parse.add_argument("--include-flights", action="store_true")
+    parse.add_argument("--retrieved-at", help="override ISO-8601 capture timestamp for reproducible snapshots")
     parse.add_argument("--strict", action="store_true")
     parse.add_argument("--output", "-o")
     parse.add_argument("--pretty", action="store_true")
