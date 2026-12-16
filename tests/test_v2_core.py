@@ -98,6 +98,38 @@ class TestProviderRegistryCLI(unittest.TestCase):
         self.assertNotEqual(res_amap_overseas.returncode, 0)
         self.assertEqual(json.loads(res_amap_overseas.stdout)["allowed"], False)
 
+    def test_descriptive_chinese_aliases_and_registry_attribution_verification(self) -> None:
+        import provider_registry as pr
+
+        for raw_label, expected_pid in (
+            ("高德 (驾车)", "amap"),
+            ("高德MCP路线", "amap"),
+            ("飞猪机票", "flyai"),
+            ("飞常准航班", "variflight"),
+            ("携程(机票)", "tripcom_snapshot"),
+        ):
+            with self.subTest(raw_label=raw_label):
+                resolved = pr.resolve_provider(raw_label)
+                self.assertEqual(resolved["status"], "allowed")
+                self.assertEqual(resolved["provider_id"], expected_pid)
+
+        # Short ASCII blacklist tokens like "fli" must still NOT match descriptive strings
+        self.assertEqual(pr.resolve_provider("Fliggy flights")["provider_id"], "flyai")
+
+        # Registry-driven attribution token checks reject placeholder strings like "x"
+        self.assertTrue(pr.provider_attribution_matches("open_meteo", "Weather data by Open-Meteo.com (CC BY 4.0)"))
+        self.assertFalse(pr.provider_attribution_matches("open_meteo", "x"))
+        self.assertFalse(pr.provider_attribution_matches("open_meteo", "Open-Meteo only without license"))
+        self.assertTrue(pr.provider_attribution_matches("open_er_api", "Rates By Exchange Rate API"))
+        self.assertFalse(pr.provider_attribution_matches("open_er_api", "x"))
+        self.assertTrue(pr.provider_attribution_matches("geoapify", "Powered by Geoapify | © OpenStreetMap contributors"))
+        self.assertFalse(pr.provider_attribution_matches("geoapify", "Geoapify only"))
+        self.assertTrue(pr.provider_attribution_matches("tomtom_maps", "© TomTom"))
+        self.assertFalse(pr.provider_attribution_matches("tomtom_maps", "x"))
+        self.assertIn("高德", pr.provider_aliases("amap"))
+        self.assertIn("open-meteo", pr.provider_aliases("open_meteo"))
+        self.assertIn("wttr.in", pr.provider_aliases("wttr"))
+
         # Google Maps blocked for KR maps_routing
         res_gmaps_kr = run_cli(
             [
@@ -694,6 +726,28 @@ class TestNormalizeMcpResultsV2(unittest.TestCase):
             src = next(s for s in out["sources"] if s["id"] == v1_ticket["source_id"])
             self.assertEqual(src["provider_id"], "12306")
             self.assertIn("G2906", src["details"])
+
+    def test_hotel_missing_source_metadata_emits_warning_for_partial_or_absent_meta(self) -> None:
+        import normalize_mcp_results as nmr
+
+        out = nmr.normalize(
+            {
+                "hotels": [
+                    {
+                        "id": "h-partial",
+                        "name": "Partial Meta Hotel",
+                        "source_provider": "Trip.com snapshot",
+                    },
+                    {
+                        "id": "h-none",
+                        "name": "No Meta Hotel",
+                    },
+                ]
+            }
+        )
+        hotel_warns = [w for w in out["warnings"] if w.get("code") == "hotel_missing_source_metadata"]
+        warn_ids = {w.get("id") for w in hotel_warns}
+        self.assertEqual(warn_ids, {"h-partial", "h-none"})
 
 
 class TestSelftestOrchestrator(unittest.TestCase):

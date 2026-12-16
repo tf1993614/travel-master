@@ -145,6 +145,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "regions": ["mainland_china", "overseas"],
         "capabilities": ["weather_forecast", "weather_climate"],
         "attribution_required": "Weather data by Open-Meteo.com (CC BY 4.0)",
+        "attribution_tokens": [["open-meteo", "open_meteo", "openmeteo"], ["cc by 4.0", "cc-by-4.0"]],
         "blocked_jurisdictions": {},
     },
     "wttr": {
@@ -178,6 +179,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "regions": ["overseas"],
         "capabilities": ["maps_routing", "poi", "ev_charging"],
         "attribution_required": "© TomTom",
+        "attribution_tokens": [["tomtom"]],
         "blocked_jurisdictions": {},
     },
     "geoapify": {
@@ -187,6 +189,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "regions": ["overseas"],
         "capabilities": ["maps_routing", "poi"],
         "attribution_required": "Powered by Geoapify | © OpenStreetMap contributors",
+        "attribution_tokens": [["geoapify"], ["openstreetmap", "osm"]],
         "blocked_jurisdictions": {},
     },
     "openrouteservice": {
@@ -196,6 +199,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "regions": ["overseas"],
         "capabilities": ["maps_routing"],
         "attribution_required": "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors",
+        "attribution_tokens": [["openrouteservice", "heigit"], ["openstreetmap", "osm"]],
         "blocked_jurisdictions": {},
     },
     "openchargemap": {
@@ -205,6 +209,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "regions": ["overseas", "mainland_china"],
         "capabilities": ["ev_charging", "poi"],
         "attribution_required": "Charging location data © OpenChargeMap (CC BY 4.0)",
+        "attribution_tokens": [["openchargemap", "open charge map"], ["cc by 4.0", "cc-by-4.0"]],
         "blocked_jurisdictions": {},
     },
     "google_maps": {
@@ -221,6 +226,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "regions": ["overseas"],
         "capabilities": ["maps_routing", "poi", "transit", "ev_charging"],
         "attribution_required": "Map data © Google",
+        "attribution_tokens": [["google"]],
         "blocked_jurisdictions": {"maps_routing": ["KR"]},
     },
     "here_maps": {
@@ -230,6 +236,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "regions": ["overseas"],
         "capabilities": ["maps_routing", "poi", "ev_charging"],
         "attribution_required": "© HERE",
+        "attribution_tokens": [["here"]],
         "blocked_jurisdictions": {},
     },
     "frankfurter": {
@@ -253,6 +260,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "regions": ["mainland_china", "overseas"],
         "capabilities": ["fx"],
         "attribution_required": "Rates By Exchange Rate API (https://www.exchangerate-api.com)",
+        "attribution_tokens": [["exchangerate-api", "exchange rate api"]],
         "blocked_jurisdictions": {},
     },
     "transitous": {
@@ -262,6 +270,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "regions": ["overseas"],
         "capabilities": ["rail", "transit"],
         "attribution_required": "Routing by Transitous / MOTIS (public GTFS feeds)",
+        "attribution_tokens": [["transitous", "motis"]],
         "blocked_jurisdictions": {},
     },
     "hk_mtr": {
@@ -415,10 +424,20 @@ def _normalize_token(value: str) -> str:
     return re.sub(r"[\s_./-]+", " ", value.strip().lower()).strip()
 
 
-def _boundary_match(alias: str, haystack: str) -> bool:
-    if not alias or len(alias) < 4:
+def _is_sub_alias(alias: str) -> bool:
+    if not alias:
         return False
-    pattern = r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])"
+    if any(ord(ch) > 127 for ch in alias):
+        return len(alias) >= 2
+    return len(alias) >= 4
+
+
+def _boundary_match(alias: str, haystack: str) -> bool:
+    if not _is_sub_alias(alias):
+        return False
+    prefix = r"(?<![a-z0-9])" if alias[0].isascii() and alias[0].isalnum() else ""
+    suffix = r"(?![a-z0-9])" if alias[-1].isascii() and alias[-1].isalnum() else ""
+    pattern = prefix + re.escape(alias) + suffix
     return re.search(pattern, haystack) is not None
 
 
@@ -440,7 +459,7 @@ def _build_alias_tables() -> tuple[
             norm = _normalize_token(term)
             ban_exact[raw_lower] = pid
             ban_norm[norm] = pid
-            if not meta.get("exact_only", False) and len(norm) >= 4:
+            if not meta.get("exact_only", False) and _is_sub_alias(norm):
                 ban_sub.append((raw_lower, pid))
                 if norm != raw_lower:
                     ban_sub.append((norm, pid))
@@ -456,7 +475,7 @@ def _build_alias_tables() -> tuple[
             norm = _normalize_token(term)
             allow_exact[raw_lower] = pid
             allow_norm[norm] = pid
-            if len(norm) >= 4:
+            if _is_sub_alias(norm):
                 allow_sub.append((raw_lower, pid))
                 if norm != raw_lower:
                     allow_sub.append((norm, pid))
@@ -560,6 +579,36 @@ def is_blacklisted(raw: str) -> bool:
 
 def required_attribution(raw: str) -> str | None:
     return resolve_provider(raw).get("attribution_required")
+
+
+def provider_aliases(provider_id: str) -> tuple[str, ...]:
+    """Return canonical lowercase terms (id, display_name, aliases) for a registered provider."""
+    entry = PROVIDER_REGISTRY.get(provider_id)
+    if not entry:
+        return (provider_id.strip().lower(),) if provider_id else ()
+    seen: list[str] = []
+    for raw_term in (provider_id, entry.get("display_name", ""), *(entry.get("aliases") or ())):
+        term = str(raw_term or "").strip().lower()
+        if term and term not in seen:
+            seen.append(term)
+    return tuple(seen)
+
+
+def provider_attribution_matches(provider_id: str, text: str) -> bool:
+    """Verify text satisfies the provider's required legal attribution from PROVIDER_REGISTRY."""
+    entry = PROVIDER_REGISTRY.get(provider_id)
+    if not entry or not entry.get("attribution_required"):
+        return True
+    cleaned = str(text or "").strip().lower()
+    if not cleaned:
+        return False
+    req_attr = str(entry["attribution_required"]).strip().lower()
+    if req_attr in cleaned:
+        return True
+    token_groups = entry.get("attribution_tokens")
+    if token_groups:
+        return all(any(tok in cleaned for tok in group) for group in token_groups)
+    return False
 
 
 def check_provider(

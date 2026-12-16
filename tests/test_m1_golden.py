@@ -13,6 +13,8 @@ from tests.helpers import (
     FIXTURES_DIR,
     PY,
     count_pdf_pages,
+    extract_footers as _extract_footers,
+    extract_sections as _extract_sections,
     find_chrome,
     require_chrome_enabled,
     run_cli,
@@ -24,18 +26,6 @@ WORKTREE_ROOT = FIXTURES_DIR.parent
 V2_FIXTURES_DIR = FIXTURES_DIR / "v2"
 SANYA_GOLDEN = V2_FIXTURES_DIR / "cn_flight_rental_sanya.json"
 HANGZHOU_GOLDEN = V2_FIXTURES_DIR / "cn_ev_multiday_hangzhou.json"
-
-
-def _extract_sections(html_text: str) -> list[tuple[str, str, str]]:
-    pattern = re.compile(
-        r'<section\s+class="([^"]*page[^"]*)"\s+id="([^"]+)">(.*?)</section>',
-        re.S,
-    )
-    return [(m.group(2), m.group(1), m.group(3)) for m in pattern.finditer(html_text)]
-
-
-def _extract_footers(html_text: str) -> list[str]:
-    return re.findall(r'<span class="footer-page">([^<]+)</span>', html_text)
 
 
 class TestM1GoldenSanyaFlightRental(unittest.TestCase):

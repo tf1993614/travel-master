@@ -21,7 +21,7 @@ description: Create complete source-indexed PDF travel plans when a user provide
 
 1. **Progressive Intake**: collect the 4 mandatory fields plus at most 1 bundled conditional follow-up.
 2. **Normalize Request**: run `python3 scripts/normalize_trip_request.py <req.json> --schema v2 --inspect-meta -o trip_skeleton.json` to build a clean `trip_bundle.v2` skeleton before touching MCP config.
-3. **Tiered Bootstrap & Static Check**: run `python3 scripts/bootstrap.py --trip-request trip_skeleton.json --json` and `python3 scripts/check_mcp_servers.py --trip-request trip_skeleton.json --json` (pure `Mainland China` requires only `amap-maps` + `12306`; flight trips activate `mainland_flights`).
+3. **Tiered Bootstrap & Static Check**: run `python3 scripts/bootstrap.py --trip-request trip_skeleton.json --json` and `python3 scripts/check_mcp_servers.py --trip-request trip_skeleton.json --json` (pass `--profile mainland_flights` or populate `preferences.compare_modes` with flight templates when domestic flights are in scope; pure ground trips require only `amap-maps` + `12306`).
 4. **Select Candidate Transport Options**: choose applicable templates dynamically; mark infeasible options `not_applicable` with `not_applicable_reason` mirrored in `risks[]`.
 5. **Gather & Normalize Facts**: query Amap MCP, 12306 MCP, keyless Fliggy FlyAI CLI (or optional BYOK VariFlight), `scripts/open_meteo_weather.py` (`> 4` days or fallback), and optional user-saved `scripts/tripcom_scraper.py` snapshots; normalize via `scripts/normalize_mcp_results.py`.
 6. **Deterministic Cost & Energy Engines**: run `python3 scripts/cost_compare.py <bundle.json> --merge -o <bundle.json>` and `python3 scripts/refuel_charge_planner.py <bundle.json> --merge -o <bundle.json>`.

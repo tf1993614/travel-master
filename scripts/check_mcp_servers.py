@@ -38,7 +38,6 @@ from trip_bundle_v2 import (  # noqa: E402
 )
 
 
-AMAP_MCP_PROXY_ENDPOINT = os.environ.get("TRAVEL_MASTER_AMAP_MCP_URL")
 DEFAULT_CODEX_CONFIG = Path.home() / ".codex" / "config.toml"
 
 VARIFLIGHT_REGISTER_URL = "https://ai.variflight.com"
@@ -117,13 +116,6 @@ DEPENDENCIES: dict[str, dict[str, Any]] = {
         "env_any": ["AMAP_MAPS_API_KEY", "AMAP_WEB_KEY"],
         "placeholders": AMAP_PLACEHOLDERS,
         "purpose": "Amap geocoding, routes, weather, hotels, gas stations, charging stations",
-        "snippet": {"url": AMAP_MCP_PROXY_ENDPOINT}
-        if AMAP_MCP_PROXY_ENDPOINT
-        else {
-            "command": "npx",
-            "args": ["-y", "@amap/amap-maps-mcp-server"],
-            "env": {"AMAP_MAPS_API_KEY": "your-amap-key"},
-        },
     },
     "12306": {
         "provider_id": "12306",
@@ -181,7 +173,7 @@ def candidate_config_paths(client: str = "codex", codex_config: Path | None = No
         cwd / ".mcp.json",
         cwd / ".cursor" / "mcp.json",
         cwd / ".vscode" / "mcp.json",
-        home / ".codex" / "config.toml",
+        codex_path,
         home / ".cursor" / "mcp.json",
         home / ".config" / "opencode" / "opencode.json",
         home / ".claude.json",
@@ -933,7 +925,7 @@ def check(
         if name == "amap-maps":
             ready = configured and (bool(amap_proxy_url) or has_required_key) and command_ready
         else:
-            ready = configured and (not meta["env_any"] or has_required_key or name != "amap-maps") and command_ready
+            ready = configured and (not meta["env_any"] or has_required_key) and command_ready
         reg = PROVIDER_REGISTRY[meta["provider_id"]]
         results.append(
             {

@@ -25,6 +25,9 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from trip_bundle_v2 import (  # noqa: E402
+    DRIVING_MODES,
+    RISK_ENERGY_POI_UNAVAILABLE,
+    RISK_EV_CHARGING_POI_UNAVAILABLE,
     adapt_bundle_v1_to_v2,
     is_v2_bundle,
     normalize_energy_bucket,
@@ -32,7 +35,6 @@ from trip_bundle_v2 import (  # noqa: E402
 )
 
 ENERGY_PLAN_SCHEMA_VERSION_V2 = "energy_plan.v2"
-DRIVING_MODES = ("driving", "rental_car")
 
 
 def practical_range(vehicle: dict[str, Any]) -> float:
@@ -433,7 +435,7 @@ def _has_poi_unavailable_risk(
     route_id: str,
     energy_bucket: str,
 ) -> bool:
-    expected_code = "ev_charging_poi_unavailable" if energy_bucket == "ev" else "energy_poi_unavailable"
+    expected_code = RISK_EV_CHARGING_POI_UNAVAILABLE if energy_bucket == "ev" else RISK_ENERGY_POI_UNAVAILABLE
     for risk in bundle.get("risks") or []:
         if not isinstance(risk, dict):
             continue

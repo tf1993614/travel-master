@@ -32,6 +32,23 @@
         "name": "自有纯电全程自驾（Model Y）",
         "not_applicable_reason": null,
         "option_id": "self_drive",
+        "original_currency_components": {
+          "driving_energy": {
+            "CNY": "116.13"
+          },
+          "hotels": {
+            "CNY": "1560.00"
+          },
+          "meals": {
+            "CNY": "900.00"
+          },
+          "parking": {
+            "CNY": "120.00"
+          },
+          "tolls": {
+            "CNY": "211.00"
+          }
+        },
         "original_currency_totals": {
           "CNY": "2907.13"
         },
@@ -79,6 +96,23 @@
         "name": "高铁往返 + 浙北打车接驳",
         "not_applicable_reason": null,
         "option_id": "hsr",
+        "original_currency_components": {
+          "hotels": {
+            "CNY": "1560.00"
+          },
+          "hub_transfers": {
+            "CNY": "101.00"
+          },
+          "local_transit": {
+            "CNY": "210.00"
+          },
+          "meals": {
+            "CNY": "900.00"
+          },
+          "tickets": {
+            "CNY": "378.00"
+          }
+        },
         "original_currency_totals": {
           "CNY": "3149.00"
         },
@@ -130,6 +164,29 @@
         "name": "高铁至杭州东 + 站内租车环游",
         "not_applicable_reason": null,
         "option_id": "hsr_rental",
+        "original_currency_components": {
+          "driving_energy": {
+            "CNY": "125.01"
+          },
+          "hotels": {
+            "CNY": "1560.00"
+          },
+          "meals": {
+            "CNY": "900.00"
+          },
+          "parking": {
+            "CNY": "120.00"
+          },
+          "rental": {
+            "CNY": "660.00"
+          },
+          "tickets": {
+            "CNY": "292.00"
+          },
+          "tolls": {
+            "CNY": "73.00"
+          }
+        },
         "original_currency_totals": {
           "CNY": "3730.01"
         },

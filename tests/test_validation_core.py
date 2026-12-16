@@ -1667,12 +1667,20 @@ class TestDailyPlanBindingUtcAndBuffers(unittest.TestCase):
         assert data_s is not None
         self.assertFalse(data_s["valid"])
 
-        # 4. Flight day missing explicit kind: "buffer" -> warning
+        # 4. Flight day missing explicit kind: "buffer" (but with >=90m gap before flight & >=30m after) -> warning only
         b_nobuf = make_clean_v2_bundle()
         b_nobuf["daily_plans"][0]["timeline"] = [
-            item
-            for item in b_nobuf["daily_plans"][0]["timeline"]
-            if item.get("kind") != "buffer"
+            {
+                "time": "06:00-07:00",
+                "kind": "practical",
+                "activity": "从市区出发前往首都机场T3",
+                "source_id": "src-flyai-out",
+            },
+            *[
+                item
+                for item in b_nobuf["daily_plans"][0]["timeline"]
+                if item.get("kind") != "buffer"
+            ],
         ]
         rc_nb, data_nb, _o, _e = run_validator(b_nobuf, strict=False)
         self.assertEqual(rc_nb, 0, data_nb)
@@ -1759,6 +1767,107 @@ class TestDailyPlanBindingUtcAndBuffers(unittest.TestCase):
         self.assertNotEqual(rc_f, 0)
         assert data_f is not None
         self.assertTrue(any("10" in err and "buffer" in err.lower() for err in data_f["errors"]), data_f["errors"])
+
+    def test_buffer_floor_enforcement_on_ticket_id_only_timeline_boundaries_and_rental_buffer_min(self) -> None:
+        # C1: Timeline transport item referencing ticket_id WITHOUT leg_id MUST still enforce buffer floor
+        b_tkt = make_clean_v2_bundle()
+        b_tkt["daily_plans"][0]["timeline"][0]["time"] = "08:20-08:30"
+        b_tkt["daily_plans"][0]["timeline"][0].pop("leg_id", None)
+        b_tkt["daily_plans"][0]["timeline"][0]["ticket_id"] = "ticket-pek-syx-out"
+        b_tkt["daily_plans"][0]["timeline"][1].pop("leg_id", None)
+        rc_tkt, data_tkt, _o, _e = run_validator(b_tkt)
+        self.assertNotEqual(rc_tkt, 0)
+        assert data_tkt is not None
+        self.assertTrue(any("60" in err and "buffer" in err.lower() for err in data_tkt["errors"]), data_tkt["errors"])
+
+        # A1a: Deleting pre-flight buffer (flight at timeline[0], post-flight buffer kept) -> hard error (0 < 60 min)
+        b_first = make_clean_v2_bundle()
+        b_first["daily_plans"][0]["timeline"] = b_first["daily_plans"][0]["timeline"][1:]
+        rc_first, data_first, _o, _e = run_validator(b_first)
+        self.assertNotEqual(rc_first, 0)
+        assert data_first is not None
+        self.assertTrue(any("60" in err and "buffer" in err.lower() for err in data_first["errors"]), data_first["errors"])
+
+        # A1b: Deleting post-flight buffer on return flight (flight at timeline[-1]) -> hard error (0 < 15 min)
+        b_last = make_clean_v2_bundle()
+        b_last["daily_plans"][2]["timeline"] = b_last["daily_plans"][2]["timeline"][:-1]
+        rc_last, data_last, _o, _e = run_validator(b_last)
+        self.assertNotEqual(rc_last, 0)
+        assert data_last is not None
+        self.assertTrue(any("15" in err and "buffer" in err.lower() for err in data_last["errors"]), data_last["errors"])
+
+        # A1c: Explicit leg.buffer_min on rental_car breaching hard floor -> hard error
+        b_rent = make_clean_v2_bundle()
+        b_rent["transport_options"][0]["legs"][1]["buffer_min"] = 5
+        rc_rent, data_rent, _o, _e = run_validator(b_rent)
+        self.assertNotEqual(rc_rent, 0)
+        assert data_rent is not None
+        self.assertTrue(any("buffer_min" in err and "rental" in err.lower() for err in data_rent["errors"]), data_rent["errors"])
+
+    def test_date_line_crossing_requires_verified_idl_crossing_ticket(self) -> None:
+        # B1 / H5: Bogus +2 day skip with date_line_crossing on domestic trip MUST fail
+        b_skip = make_clean_v2_bundle()
+        b_skip["trip"]["end_date"] = "2026-10-04"
+        b_skip["daily_plans"][1]["date"] = "2026-10-03"
+        b_skip["daily_plans"][1]["date_gap_reason"] = "date_line_crossing"
+        b_skip["daily_plans"][1]["weather"]["forecast_date"] = "2026-10-03"
+        b_skip["daily_plans"][2]["date"] = "2026-10-04"
+        b_skip["daily_plans"][2]["weather"]["forecast_date"] = "2026-10-04"
+        rc_skip, data_skip, _o, _e = run_validator(b_skip)
+        self.assertNotEqual(rc_skip, 0)
+        assert data_skip is not None
+        self.assertTrue(any("date progression" in err or "date_line_crossing" in err for err in data_skip["errors"]), data_skip["errors"])
+
+        # B1 / H5: Bogus 0-day repeat with date_line_crossing on domestic trip MUST fail
+        b_rep = make_clean_v2_bundle()
+        b_rep["trip"]["end_date"] = "2026-10-02"
+        b_rep["daily_plans"][1]["date"] = "2026-10-01"
+        b_rep["daily_plans"][1]["date_repeat_reason"] = "date_line_crossing"
+        b_rep["daily_plans"][1]["weather"]["forecast_date"] = "2026-10-01"
+        b_rep["daily_plans"][2]["date"] = "2026-10-02"
+        b_rep["daily_plans"][2]["weather"]["forecast_date"] = "2026-10-02"
+        rc_rep, data_rep, _o, _e = run_validator(b_rep)
+        self.assertNotEqual(rc_rep, 0)
+        assert data_rep is not None
+        self.assertTrue(any("date progression" in err or "date_line_crossing" in err for err in data_rep["errors"]), data_rep["errors"])
+
+        # Genuine trans-Pacific westbound (+2 local days, -07:00 -> +09:00) & eastbound (0 local days, +09:00 -> -07:00)
+        import validate_trip_bundle as vtb
+
+        wb_tickets = {
+            "t-wb": {
+                "id": "t-wb",
+                "depart_at": "2026-10-01T23:30:00-07:00",
+                "arrive_at": "2026-10-03T03:00:00+09:00",
+            },
+            "t-eb": {
+                "id": "t-eb",
+                "depart_at": "2026-10-05T17:00:00+09:00",
+                "arrive_at": "2026-10-05T10:30:00-07:00",
+            },
+            "t-dom": {
+                "id": "t-dom",
+                "depart_at": "2026-10-01T08:30:00+08:00",
+                "arrive_at": "2026-10-01T12:35:00+08:00",
+            },
+        }
+        legs_wb = [{"id": "l-wb", "ticket_id": "t-wb"}]
+        legs_eb = [{"id": "l-eb", "ticket_id": "t-eb"}]
+        legs_dom = [{"id": "l-dom", "ticket_id": "t-dom"}]
+        from datetime import date as _date
+
+        self.assertTrue(
+            vtb._has_verified_date_line_ticket(legs_wb, wb_tickets, _date(2026, 10, 1), _date(2026, 10, 3), 2)
+        )
+        self.assertFalse(
+            vtb._has_verified_date_line_ticket(legs_dom, wb_tickets, _date(2026, 10, 1), _date(2026, 10, 3), 2)
+        )
+        self.assertTrue(
+            vtb._has_verified_date_line_ticket(legs_eb, wb_tickets, _date(2026, 10, 5), _date(2026, 10, 5), 0)
+        )
+        self.assertFalse(
+            vtb._has_verified_date_line_ticket(legs_dom, wb_tickets, _date(2026, 10, 5), _date(2026, 10, 5), 0)
+        )
 
     def test_self_transfer_120min_hard_floor_and_180min_high_risk_gate(self) -> None:
         def _make_self_transfer_bundle(gap_min: int, include_high_risk: bool) -> dict[str, Any]:
@@ -2183,18 +2292,31 @@ class TestFourStateLodgingAndRedEye(unittest.TestCase):
         self.assertTrue(any("nights" in err.lower() for err in data4["errors"]), data4["errors"])
 
     def test_legal_empty_hotels_for_single_day_and_all_non_hotel_multiday(self) -> None:
-        # 1. Multi-day all self_arranged + return_home with hotels: [] -> PASS (--strict)
-        b_sa = make_clean_v2_bundle()
-        b_sa["hotels"] = []
-        b_sa["daily_plans"][0]["lodging"] = {"type": "self_arranged", "name": "住三亚亲友家", "reason": "入住三亚亲友住所"}
-        b_sa["daily_plans"][1]["lodging"] = {"type": "self_arranged", "name": "住三亚亲友家", "reason": "入住三亚亲友住所"}
-        # Remove hotel_id from timeline check-in item
-        b_sa["daily_plans"][0]["timeline"][5] = {
+        # 1. Multi-day all self_arranged + return_home with hotels: []
+        # 1a. WITHOUT lodging_not_required_reason -> fails BOTH cost_compare (incomplete) and validator (Spec C4)
+        b_sa_no_reason = make_clean_v2_bundle()
+        b_sa_no_reason["hotels"] = []
+        b_sa_no_reason["daily_plans"][0]["lodging"] = {"type": "self_arranged", "name": "住三亚亲友家", "reason": "入住三亚亲友住所"}
+        b_sa_no_reason["daily_plans"][1]["lodging"] = {"type": "self_arranged", "name": "住三亚亲友家", "reason": "入住三亚亲友住所"}
+        b_sa_no_reason["daily_plans"][0]["timeline"][5] = {
             "time": "14:40-15:10",
             "kind": "practical",
             "activity": "抵达亲友住所安顿行李",
             "source_id": "src-amap-route-d1",
         }
+        rc_nr, data_nr, _o, _e = run_validator(b_sa_no_reason, strict=False)
+        self.assertNotEqual(rc_nr, 0)
+        assert data_nr is not None
+        self.assertTrue(any("lodging_not_required_reason" in err for err in data_nr["errors"]), data_nr["errors"])
+
+        # 1b. WITH trip.lodging_not_required_reason -> PASSES both cost_compare (complete) and validator (--strict)
+        import cost_compare
+
+        b_sa = copy.deepcopy(b_sa_no_reason)
+        b_sa["trip"]["lodging_not_required_reason"] = "入住三亚亲友住所"
+        cc_sa = cost_compare.compare(b_sa)
+        self.assertEqual(cc_sa["recommendation_status"], "recommended")
+        b_sa["cost_comparison"] = cc_sa
         rc_sa, data_sa, _o, _e = run_validator(b_sa, strict=True)
         self.assertEqual(rc_sa, 0, data_sa)
 
@@ -3133,6 +3255,44 @@ class TestProviderRegistryWeatherAndFareRules(unittest.TestCase):
         self.assertIn("missing_attribution", {w["code"] for w in data5["warnings"]})
         rc5_s, _d, _o, _e = run_validator(b_attr, strict=True)
         self.assertNotEqual(rc5_s, 0)
+
+        # 6. Placeholder attribution string like "x" on Open-Meteo source MUST STILL trigger missing_attribution (H4)
+        b_attr_fake = make_clean_v2_bundle()
+        for src in b_attr_fake["sources"]:
+            if src["id"] == "src-openmeteo-sanya":
+                src["attribution"] = "x"
+        rc6, data6, _o, _e = run_validator(b_attr_fake, strict=False)
+        self.assertEqual(rc6, 0, data6)
+        assert data6 is not None
+        self.assertIn("missing_attribution", {w["code"] for w in data6["warnings"]})
+        rc6_s, _d, _o, _e = run_validator(b_attr_fake, strict=True)
+        self.assertNotEqual(rc6_s, 0)
+
+        # 7. Cross-border trip (["mainland_china", "overseas"]): overseas hotel omitting jurisdiction
+        #    MUST NOT falsely default to mainland_china and demand Amap poi_source_id (Spec C9)
+        b_cb = make_clean_v2_bundle()
+        tokyo = {"name_zh": "东京", "local_name": "Tokyo", "jurisdiction": "JP", "timezone": "Asia/Tokyo"}
+        b_cb["trip"]["destinations"] = [tokyo]
+        b_cb["trip"]["destination"] = "东京"
+        b_cb["trip"]["travel_regions"] = ["mainland_china", "overseas"]
+        b_cb["trip"]["border_crossing"] = {
+            "type": "international",
+            "from_jurisdiction": "CN",
+            "to_jurisdiction": "JP",
+            "override_reason": None,
+        }
+        for d in b_cb["daily_plans"]:
+            d["base_place"] = tokyo
+        b_cb["hotels"][0]["city"] = "东京"
+        b_cb["hotels"][0]["name"] = "新宿王子大饭店"
+        b_cb["hotels"][0].pop("jurisdiction", None)
+        b_cb["hotels"][0].pop("poi_source_id", None)
+        _rc_cb, data_cb, _o, _e = run_validator(b_cb, strict=False)
+        assert data_cb is not None
+        self.assertFalse(
+            any("Mainland China lodging POI" in err for err in data_cb["errors"]),
+            data_cb["errors"],
+        )
 
     def test_generalized_mainland_1to4d_and_5to16d_weather_degradation_trails(self) -> None:
         # 1. Mainland 1-4d (retrieved_at 2026-09-29, forecast 2026-10-01 -> day 3 of 4-day window):

@@ -53,18 +53,18 @@ python3 scripts/normalize_trip_request.py request.json --schema v2 --inspect-met
 ### Top-Level Sections & Normalized Fact Pools
 
 - `schema_version`: `"trip_bundle.v2"`.
-- `trip`: canonical trip metadata & `preferences`.
+- `trip`: canonical trip metadata & `preferences` (plus optional `lodging_not_required_reason` for multi-day trips with `hotels: []` such as staying with friends/family).
 - `vehicles[]`: owned (`ownership: "owned"`) and rental (`ownership: "rental"`) vehicles with string-decimal `Money` unit prices (`fuel_price_per_l`, `charge_price_per_kwh`), price `source_id`, and `rental_terms`.
 - `routes[]`: normalized ground segments referenced by ID from `transport_options[].legs[]`.
 - `tickets[]`: normalized flight/rail/ferry/coach/transit-pass quotes with `service_no`, ISO-8601 `depart_at`/`arrive_at` with offsets, `fare_status`, `Money` fares, `taxes_included`, `taxes_and_fees`, and `flight_details`.
-- `hotels[]`: lodging quotes (`nightly_rate: Money`, `poi_source_id`, `source_id`, optional `overnight_charging_confirmed`, `includes_early_checkin_night`, `option_ids[]`). May be empty only if all nights use `in_transit`/`return_home`/`self_arranged` (or `days == 1`).
+- `hotels[]`: lodging quotes (`nightly_rate: Money`, `poi_source_id`, `source_id`, optional `overnight_charging_confirmed`, `includes_early_checkin_night`, `option_ids[]`). May be empty when `days == 1`, or on multi-day trips when all nights are covered by overnight transport legs or an explicit `lodging_not_required_reason` is declared on `trip` or `transport_options[]` (keeping `cost_compare.py` decoupled from `daily_plans[]`).
 - `energy_pois[]`: optional verified gas/charging station POIs (`name_zh`, `kind`, `route_id`, `km_marker`, `coords`, EV metadata, `source_id`).
 - `fx_rates[]`: dated **FX Snapshots** (`[]` for pure single-currency domestic trips).
 - `cost_inputs`: `Money` assumptions (`parking_per_day`, `local_transit_per_day`, `toll_per_km`, `meal_per_person_day`, `misc`) + optional `by_option` overrides.
 - `trip_fees[]`: optional shared fees across options.
 - `transport_options[]`: compositional **Transport Options** using the 7 canonical templates:
   `self_drive`, `hsr`, `hsr_rental` (v1 `hybrid`), `flight_transit`, `flight_rental`, `air_rail_mix`, `custom`.
-  Each option has `{id, name, template, applicability: "applicable" | "not_applicable", not_applicable_reason?, legs[], passes[]?, option_fees[]?}`.
+  Each option has `{id, name, template, applicability: "applicable" | "not_applicable", not_applicable_reason?, lodging_not_required_reason?, legs[], passes[]?, option_fees[]?}`.
   Each **Transport Leg** has `{id, role, mode, origin, destination, travel_regions[], border_crossing?, route_id?, ticket_id?, vehicle_id?, day_index?, date?, buffer_min?, connection?}` and must reference at least `route_id` or `ticket_id`.
 - `daily_plan_option_id`: binds `daily_plans[]` to one primary **Transport Option**.
 - `daily_plans[]`: grounded itinerary days (see below).

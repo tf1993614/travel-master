@@ -612,6 +612,52 @@ class TestV1UpgradeAndLegacyFieldGuard(unittest.TestCase):
             self.assertEqual(v2.find_legacy_fields_in_v2(upgraded_data), [])
             self.assertEqual(upgraded_data["cost_comparison"]["settlement_currency"], "CNY")
 
+            # Upgraded merged v1 bundle MUST pass v2 validate_trip_bundle with 0 errors
+            val_merged = json.loads(
+                run_cli(
+                    [PY, "scripts/validate_trip_bundle.py", str(upgraded_merged), "--json"],
+                    check=False,
+                ).stdout
+            )
+            self.assertTrue(val_merged["valid"], f"upgraded merged v1 errors: {val_merged['errors']}")
+            self.assertEqual(val_merged["errors"], [])
+
+            # Upgraded raw v1 bundle -> cost_compare --merge -> validate_trip_bundle MUST pass with 0 errors
+            upgraded_raw = Path(tmp) / "upgraded_raw.json"
+            upgraded_raw_cost = Path(tmp) / "upgraded_raw_cost.json"
+            run_cli(
+                [
+                    PY,
+                    "scripts/trip_bundle_v2.py",
+                    "upgrade",
+                    "fixtures/sample_mcp_bundle.json",
+                    "-o",
+                    str(upgraded_raw),
+                ]
+            )
+            run_cli(
+                [
+                    PY,
+                    "scripts/cost_compare.py",
+                    str(upgraded_raw),
+                    "--merge",
+                    "-o",
+                    str(upgraded_raw_cost),
+                ]
+            )
+            raw_cost_data = json.loads(upgraded_raw_cost.read_text(encoding="utf-8"))
+            self.assertEqual(raw_cost_data["cost_comparison"]["recommendation_status"], "recommended")
+            for opt in raw_cost_data["cost_comparison"]["options"]:
+                self.assertEqual(opt["status"], "complete", f"option {opt['option_id']} not complete: {opt}")
+            val_raw = json.loads(
+                run_cli(
+                    [PY, "scripts/validate_trip_bundle.py", str(upgraded_raw_cost), "--json"],
+                    check=False,
+                ).stdout
+            )
+            self.assertTrue(val_raw["valid"], f"upgraded raw+cost v1 errors: {val_raw['errors']}")
+            self.assertEqual(val_raw["errors"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

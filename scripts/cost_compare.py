@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compute deterministic v2 multidimensional travel option cost comparisons (with v1 compatibility)."""
+"""Compute deterministic v2 multidimensional Transport Option cost comparisons (with v1 compatibility)."""
 
 from __future__ import annotations
 
@@ -16,8 +16,10 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from trip_bundle_v2 import (  # noqa: E402
+    DRIVING_MODES,
     PREFERENCE_PROFILES,
     PREFERENCE_WEIGHTS,
+    TEMPLATE_MODE_REQUIREMENTS,
     TRAVEL_REGION_OVERSEAS,
     FxRateMissingError,
     adapt_bundle_v1_to_v2,
@@ -37,7 +39,6 @@ from trip_bundle_v2 import (  # noqa: E402
 )
 
 SCHEMA_VERSION = "cost_comparison.v2"
-OPTION_IDS = ["self_drive", "hsr", "hybrid"]
 TOLL_EXACT_STATUSES = {"provided", "confirmed_zero"}
 TOLL_ESTIMATE_STATUS = "missing_estimate"
 
@@ -59,7 +60,6 @@ CANONICAL_COMPONENTS = (
 
 TRUNK_ROLES = frozenset({"outbound", "intercity", "return"})
 HUB_TRANSFER_ROLES = frozenset({"airport_transfer", "station_transfer"})
-DRIVING_MODES = frozenset({"driving", "rental_car"})
 
 TIE_BREAK_MARGIN = Decimal("2.0")
 
@@ -77,18 +77,6 @@ FATIGUE_LABELS_ZH = {
     "high": "高疲劳",
     "extreme": "极高疲劳",
 }
-
-
-def money(value: Any) -> Decimal:
-    if value in (None, ""):
-        return Decimal("0")
-    if isinstance(value, dict):
-        return parse_decimal(value.get("amount"), "Money.amount")
-    return parse_decimal(value, "amount")
-
-
-def q2(value: Decimal) -> str:
-    return str(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def _round1(value: float | Decimal) -> float:
@@ -199,6 +187,7 @@ class _CostAccumulator:
             return round_money_amount(subtotal, quote)
 
         components: dict[str, str] = {}
+        orig_components_fmt: dict[str, dict[str, str]] = {}
         total_point = Decimal("0")
         total_min = Decimal("0")
         total_max = Decimal("0")
@@ -209,6 +198,16 @@ class _CostAccumulator:
             hi_rounded = _sum_round(self.max_items[comp])
             if p_rounded != 0:
                 components[comp] = format_money_amount(p_rounded, quote)
+            comp_by_cur: dict[str, Decimal] = {}
+            for amt, cur in self.point_items[comp]:
+                comp_by_cur[cur] = comp_by_cur.get(cur, Decimal("0")) + amt
+            non_zero_orig = {
+                cur: format_money_amount(val, cur)
+                for cur, val in sorted(comp_by_cur.items())
+                if val != 0
+            }
+            if non_zero_orig:
+                orig_components_fmt[comp] = non_zero_orig
             total_point += p_rounded
             total_min += lo_rounded
             total_max += hi_rounded
@@ -220,6 +219,7 @@ class _CostAccumulator:
         }
         return {
             "components": components,
+            "original_currency_components": orig_components_fmt,
             "total_dec": total_point,
             "total": format_money_amount(total_point, quote),
             "total_min_dec": total_min,
@@ -714,34 +714,12 @@ def _check_option_topology(
 
     trunk_modes = {str(leg.get("mode") or "") for leg in legs if leg.get("role") in TRUNK_ROLES}
     all_modes = {str(leg.get("mode") or "") for leg in legs}
-    if template == "self_drive" and "driving" not in all_modes:
-        missing_required.append(f"{opt_id} driving leg")
-        missing_trunk_leg = True
-    elif template == "hsr" and "rail" not in trunk_modes:
-        missing_required.append(f"{opt_id} rail leg")
-        missing_trunk_leg = True
-    elif template == "hsr_rental":
-        if "rail" not in trunk_modes:
-            missing_required.append(f"{opt_id} rail leg")
-            missing_trunk_leg = True
-        if "rental_car" not in all_modes:
-            missing_required.append(f"{opt_id} rental_car leg")
-    elif template == "flight_transit" and "flight" not in trunk_modes:
-        missing_required.append(f"{opt_id} flight leg")
-        missing_trunk_leg = True
-    elif template == "flight_rental":
-        if "flight" not in trunk_modes:
-            missing_required.append(f"{opt_id} flight leg")
-            missing_trunk_leg = True
-        if "rental_car" not in all_modes:
-            missing_required.append(f"{opt_id} rental_car leg")
-    elif template == "air_rail_mix":
-        if "flight" not in trunk_modes:
-            missing_required.append(f"{opt_id} flight leg")
-            missing_trunk_leg = True
-        if "rail" not in trunk_modes:
-            missing_required.append(f"{opt_id} rail leg")
-            missing_trunk_leg = True
+    for req_mode, scope, blocks_trunk in TEMPLATE_MODE_REQUIREMENTS.get(template, ()):
+        mode_pool = trunk_modes if scope == "trunk" else all_modes
+        if req_mode not in mode_pool:
+            missing_required.append(f"{opt_id} {req_mode} leg")
+            if blocks_trunk:
+                missing_trunk_leg = True
     return missing_trunk_leg
 
 
@@ -981,6 +959,7 @@ def _evaluate_option(
             "total": None,
             "total_range": None,
             "components": {},
+            "original_currency_components": {},
             "original_currency_totals": {},
             "metrics": {},
             "scores": None,
@@ -1098,6 +1077,11 @@ def _evaluate_option(
                     assumptions=assumptions,
                     legacy_v1=legacy_v1,
                 )
+        elif not legacy_v1 and route is not None and (role in TRUNK_ROLES or role in HUB_TRANSFER_ROLES):
+            raw_dist = route.get("distance_km")
+            dist = parse_decimal(raw_dist, "route.distance_km") if raw_dist not in (None, "") else Decimal("0")
+            if dist <= 0:
+                missing_required.append(f"{opt_id} route {r_id} distance_km")
 
         if role in TRUNK_ROLES and mode not in DRIVING_MODES:
             if ticket is not None:
@@ -1446,6 +1430,7 @@ def _evaluate_option(
         "total": finalized["total"],
         "total_range": total_range,
         "components": finalized["components"],
+        "original_currency_components": finalized["original_currency_components"],
         "original_currency_totals": finalized["original_currency_totals"],
         "metrics": metrics,
         "scores": None,

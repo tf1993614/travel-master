@@ -1,7 +1,7 @@
 interface:
   display_name: "Travel Master"
   short_description: "Source-indexed domestic flight, HSR, and self-drive multi-option PDF travel planner"
-  default_prompt: "Use $travel-master to compare multi-option transport plans (flights, HSR, self-drive, rentals) and create a source-indexed PDF travel plan."
+  default_prompt: "Use $travel-master to compare multi-option Transport Options (flights, HSR, self-drive, rentals) and create a source-indexed PDF travel plan."
 dependencies:
   tools:
     - type: "mcp"

@@ -31,9 +31,11 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+import cost_compare  # noqa: E402
 from provider_registry import required_attribution  # noqa: E402
 from trip_bundle_v2 import (  # noqa: E402
     PREFERENCE_WEIGHTS,
+    RISK_CODE_SEVERITY,
     TRAVEL_REGION_OVERSEAS,
     FxRateMissingError,
     adapt_bundle_v1_to_v2,
@@ -42,14 +44,11 @@ from trip_bundle_v2 import (  # noqa: E402
     derive_border_crossing,
     derive_travel_regions,
     format_money_amount,
-    normalize_energy_bucket,
     parse_decimal,
     parse_money,
-    resolve_vehicle_specs,
-    round_money_amount,
     validate_currency,
 )
-from validate_trip_bundle import validate, validate_bundle  # noqa: E402
+from validate_trip_bundle import validate_bundle  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -147,10 +146,9 @@ BORDER_CROSSING_LABELS: dict[str, str] = {
 }
 
 ELIGIBILITY_LABELS: dict[str, str] = {
-    "permitted_mutual_recognition": "驾照互认（可合法自驾）",
-    "permitted_with_translation": "需认证译本 / 翻译件",
-    "permitted_with_idp": "需合法国际驾照 (IDP)",
-    "prohibited_redline": "红线禁驾（不可自驾）",
+    "bilateral_mutual_recognition": "双边互认（可合法自驾）",
+    "unilateral_conditional": "单方有条件认可（须持指定翻译件/认证件）",
+    "idp_required": "须持合法国际驾照 (IDP)",
     "unverified_requires_check": "待官方复核",
 }
 
@@ -532,7 +530,7 @@ def _normalize_cc(working: dict[str, Any]) -> dict[str, Any]:
             or src_opt.get("applicability")
             or ("not_applicable" if status == "not_applicable" else "applicable")
         )
-        total = raw_opt.get("total") if raw_opt.get("total") is not None else raw_opt.get("total_cny")
+        total = raw_opt.get("total")
         components = dict(raw_opt.get("components") or {})
         if total is None and components:
             comp_sum = sum((parse_decimal(v) for v in components.values()), Decimal("0"))
@@ -549,6 +547,7 @@ def _normalize_cc(working: dict[str, Any]) -> dict[str, Any]:
                 "total": total,
                 "total_range": raw_opt.get("total_range"),
                 "components": components,
+                "original_currency_components": dict(raw_opt.get("original_currency_components") or {}),
                 "original_currency_totals": dict(raw_opt.get("original_currency_totals") or {}),
                 "metrics": dict(raw_opt.get("metrics") or {}),
                 "scores": raw_opt.get("scores"),
@@ -1276,268 +1275,34 @@ def _derive_fx_component_orig(
     ctx: dict[str, Any],
     reco: dict[str, Any],
 ) -> dict[str, list[tuple[Decimal, str]]]:
-    """Best-effort derivation of per-component original currency amounts for Page 2b FX audit ledger."""
-    # Optional direct hook if provided by caller
-    raw_override = reco.get("original_currency_components")
-    if isinstance(raw_override, dict):
-        parsed: dict[str, list[tuple[Decimal, str]]] = {}
-        for comp, items in raw_override.items():
-            if isinstance(items, list):
-                parsed[comp] = [(parse_decimal(a), validate_currency(c)) for a, c in items]
-            elif isinstance(items, dict):
-                parsed[comp] = [(parse_decimal(a), validate_currency(c)) for c, a in items.items()]
-        return parsed
+    """Consume original_currency_components from cost_compare.py (single source of truth for Page 2b)."""
+    raw_orig = reco.get("original_currency_components")
+    if not isinstance(raw_orig, dict) or not raw_orig:
+        try:
+            recomputed = cost_compare.compare(ctx["working"])
+            matched = next(
+                (
+                    opt
+                    for opt in (recomputed.get("options") or [])
+                    if isinstance(opt, dict) and opt.get("option_id") == reco.get("option_id")
+                ),
+                None,
+            )
+            if isinstance(matched, dict):
+                raw_orig = matched.get("original_currency_components")
+        except Exception:  # noqa: BLE001
+            raw_orig = None
 
-    working = ctx["working"]
-    opt = ctx["options_by_id"].get(reco["option_id"])
-    if not isinstance(opt, dict):
+    if not isinstance(raw_orig, dict):
         return {}
 
-    trip = ctx["trip"]
-    travelers = int(trip.get("travelers") or 1)
-    rooms_default = int(trip.get("rooms") or 1)
-    days = int(trip.get("days") or len(ctx["daily_plans"]) or 1)
-    settlement = ctx["settlement"]
-    cost_inputs = working.get("cost_inputs") or {}
-
-    def _ci_get(key: str) -> Any:
-        by_opt = cost_inputs.get("by_option")
-        if isinstance(by_opt, dict) and isinstance(by_opt.get(reco["option_id"]), dict):
-            if cost_inputs["by_option"][reco["option_id"]].get(key) is not None:
-                return cost_inputs["by_option"][reco["option_id"]][key]
-        return cost_inputs.get(key)
-
-    buckets: dict[str, dict[str, Decimal]] = {}
-
-    def _add(comp: str, amt: Decimal, cur: str) -> None:
-        if amt == 0:
-            return
-        cur_u = validate_currency(cur)
-        buckets.setdefault(comp, {})
-        buckets[comp][cur_u] = buckets[comp].get(cur_u, Decimal("0")) + amt
-
-    # Tickets & routes from legs + driving distance tracking
-    driving_dist_by_veh: dict[str, Decimal] = {}
-    rental_veh_ids: set[str] = set()
-    driving_legs: list[dict[str, Any]] = []
-    rental_legs: list[dict[str, Any]] = []
-    unpriced_hub_legs = 0
-    explicit_in_dest_non_driving = 0
-
-    for leg in opt.get("legs") or []:
-        if not isinstance(leg, dict):
-            continue
-        role = str(leg.get("role") or "")
-        mode = str(leg.get("mode") or "")
-        comp_target = "hub_transfers" if role in ("airport_transfer", "station_transfer") else (
-            "local_transit" if role == "in_destination" else "tickets"
-        )
-        t_id = leg.get("ticket_id")
-        r_id = leg.get("route_id")
-        leg_priced = False
-        if t_id and str(t_id) in ctx["tickets_by_id"]:
-            tkt = ctx["tickets_by_id"][str(t_id)]
-            cnt = int(tkt.get("count") if tkt.get("count") not in (None, "") else travelers)
-            if tkt.get("fare_status") == "reference_range" and isinstance(tkt.get("fare_range"), dict):
-                if tkt.get("fare") is not None:
-                    a, c = parse_money(tkt["fare"])
-                    _add(comp_target, a * cnt, c)
-                else:
-                    fr = tkt["fare_range"]
-                    mid = (parse_decimal(fr["min"]) + parse_decimal(fr["max"])) / Decimal("2")
-                    _add(comp_target, mid * cnt, str(fr["currency"]))
-                leg_priced = True
-            elif tkt.get("fare_status") != "pass_covered" and tkt.get("fare") is not None:
-                a, c = parse_money(tkt["fare"])
-                _add(comp_target, a * cnt, c)
-                leg_priced = True
-            elif tkt.get("fare_status") == "pass_covered":
-                leg_priced = True
-            if tkt.get("taxes_included") is False and tkt.get("taxes_and_fees") is not None:
-                ta, tc = parse_money(tkt["taxes_and_fees"])
-                _add("ticket_taxes_and_baggage", ta * cnt, tc)
-            fd = tkt.get("flight_details") if isinstance(tkt.get("flight_details"), dict) else {}
-            bag = fd.get("checked_baggage") if isinstance(fd.get("checked_baggage"), dict) else {}
-            if bag.get("included") is not True and bag.get("extra_fee") is not None:
-                ba, bc = parse_money(bag["extra_fee"])
-                bcnt = int(bag.get("count") if bag.get("count") not in (None, "") else cnt)
-                _add("ticket_taxes_and_baggage", ba * bcnt, bc)
-
-        if r_id and str(r_id) in ctx["routes_by_id"]:
-            rt = ctx["routes_by_id"][str(r_id)]
-            if mode in ("driving", "rental_car"):
-                driving_legs.append(leg)
-                if mode == "rental_car":
-                    rental_legs.append(leg)
-                dist = parse_decimal(rt.get("distance_km") or 0)
-                vid = str(leg.get("vehicle_id") or "")
-                if not vid and len(ctx["vehicles_by_id"]) == 1:
-                    vid = next(iter(ctx["vehicles_by_id"]))
-                if vid:
-                    driving_dist_by_veh[vid] = driving_dist_by_veh.get(vid, Decimal("0")) + dist
-                    if mode == "rental_car":
-                        rental_veh_ids.add(vid)
-                ts = str(rt.get("toll_status") or "")
-                if ts in ("provided", "confirmed_zero") and rt.get("toll") is not None:
-                    ta, tc = parse_money(rt["toll"])
-                    _add("tolls", ta, tc)
-                elif ts == "missing_estimate" and dist > 0:
-                    tpk = _ci_get("toll_per_km")
-                    if tpk is not None:
-                        ra, rc = parse_money(tpk, default_currency=settlement)
-                        _add("tolls", dist * ra, rc)
-            else:
-                if rt.get("fare") is not None:
-                    fa, fc = parse_money(rt["fare"])
-                    mult = int(rt["count"]) if rt.get("count") not in (None, "") else (
-                        1 if (rt.get("per_person") is False or mode == "taxi_rideshare") else travelers
-                    )
-                    _add(comp_target, fa * mult, fc)
-                    leg_priced = True
-
-        if role in ("airport_transfer", "station_transfer") and not leg_priced:
-            unpriced_hub_legs += 1
-        if role == "in_destination" and mode not in ("driving", "rental_car"):
-            explicit_in_dest_non_driving += 1
-
-    # Unpriced hub transfer cost_inputs fallback
-    if unpriced_hub_legs > 0:
-        ht_leg = _ci_get("hub_transfer_per_leg") or _ci_get("airport_transfer_per_leg")
-        ht_pp = _ci_get("hub_transfer_per_person")
-        ht_lump = _ci_get("hub_transfers")
-        if ht_leg is not None:
-            a, c = parse_money(ht_leg, default_currency=settlement)
-            _add("hub_transfers", a * unpriced_hub_legs, c)
-        elif ht_pp is not None:
-            a, c = parse_money(ht_pp, default_currency=settlement)
-            _add("hub_transfers", a * travelers * unpriced_hub_legs, c)
-        elif ht_lump is not None:
-            a, c = parse_money(ht_lump, default_currency=settlement)
-            _add("hub_transfers", a, c)
-
-    # Driving energy
-    for vid, dist in driving_dist_by_veh.items():
-        veh = ctx["vehicles_by_id"].get(vid)
-        if not veh or dist <= 0:
-            continue
-        try:
-            resolved = resolve_vehicle_specs(veh)
-            bucket = normalize_energy_bucket(resolved.get("energy_type"))
-            if bucket == "ev" and resolved.get("charge_consumption_kwh_per_100km") and veh.get("charge_price_per_kwh"):
-                cons = parse_decimal(resolved["charge_consumption_kwh_per_100km"])
-                pa, pc = parse_money(veh["charge_price_per_kwh"], default_currency=settlement)
-                _add("driving_energy", (dist / Decimal("100")) * cons * pa, pc)
-            elif bucket != "ev" and resolved.get("fuel_consumption_l_per_100km") and veh.get("fuel_price_per_l"):
-                cons = parse_decimal(resolved["fuel_consumption_l_per_100km"])
-                pa, pc = parse_money(veh["fuel_price_per_l"], default_currency=settlement)
-                _add("driving_energy", (dist / Decimal("100")) * cons * pa, pc)
-        except ValueError:
-            continue
-
-    # Rental
-    rental_days_from_terms = 0
-    priced_rental = False
-    for vid in sorted(rental_veh_ids):
-        veh = ctx["vehicles_by_id"].get(vid)
-        rt = (veh or {}).get("rental_terms") if isinstance(veh, dict) else None
-        if isinstance(rt, dict) and rt.get("daily_rate") is not None:
-            ra, rc = parse_money(rt["daily_rate"], default_currency=settlement)
-            rdays = int(rt.get("rental_days") or _ci_get("rental_days") or days)
-            rental_days_from_terms += rdays
-            _add("rental", ra * rdays, rc)
-            if rt.get("one_way_fee") is not None:
-                oa, oc = parse_money(rt["one_way_fee"], default_currency=settlement)
-                _add("rental", oa, oc)
-            priced_rental = True
-    if not priced_rental and (rental_legs or opt.get("template") in ("hsr_rental", "flight_rental")):
-        r_rate = _ci_get("rental_per_day")
-        if r_rate is not None:
-            ra, rc = parse_money(r_rate, default_currency=settlement)
-            rdays = int(_ci_get("rental_days") or days)
-            _add("rental", ra * rdays, rc)
-
-    # Hotels
-    for hotel in working.get("hotels") or []:
-        if not isinstance(hotel, dict):
-            continue
-        opt_ids = hotel.get("option_ids")
-        if opt_ids and reco["option_id"] not in opt_ids:
-            continue
-        if hotel.get("nightly_rate") is not None:
-            ha, hc = parse_money(hotel["nightly_rate"])
-            nights = int(hotel.get("nights") or 1)
-            rooms = int(hotel.get("rooms") or rooms_default)
-            _add("hotels", ha * nights * rooms, hc)
-        if hotel.get("extra_taxes_per_night") is not None:
-            ea, ec = parse_money(hotel["extra_taxes_per_night"])
-            nights = int(hotel.get("nights") or 1)
-            mult = travelers if hotel.get("extra_taxes_per_person") is True else int(hotel.get("rooms") or rooms_default)
-            _add("hotels", ea * nights * mult, ec)
-
-    # Parking & Local transit
-    p_rate = _ci_get("parking_per_day")
-    if p_rate is not None and driving_legs:
-        pa, pc = parse_money(p_rate, default_currency=settlement)
-        p_days = _ci_get("parking_days")
-        if p_days is None:
-            if rental_days_from_terms > 0:
-                p_days = rental_days_from_terms
-            else:
-                d_set = {lg.get("day_index") or lg.get("date") for lg in driving_legs if lg.get("day_index") or lg.get("date")}
-                p_days = len(d_set) or len(driving_legs)
-        _add("parking", pa * int(p_days), pc)
-
-    lt_rate = _ci_get("local_transit_per_day")
-    if lt_rate is not None and (not driving_legs and explicit_in_dest_non_driving == 0):
-        la, lc = parse_money(lt_rate, default_currency=settlement)
-        lt_days = int(_ci_get("local_transit_days") or days)
-        _add("local_transit", la * lt_days, lc)
-
-    # Passes & Fees
-    for p in opt.get("passes") or []:
-        if isinstance(p, dict) and p.get("cost") is not None:
-            pa, pc = parse_money(p["cost"])
-            qty = int(p["quantity"]) if p.get("quantity") not in (None, "") else (
-                1 if p.get("kind") == "toll_pass" else travelers
-            )
-            _add("passes", pa * qty, pc)
-    for fee in [*(working.get("trip_fees") or []), *(opt.get("option_fees") or [])]:
-        if not isinstance(fee, dict) or fee.get("cost") is None:
-            continue
-        opt_ids = fee.get("option_ids")
-        if opt_ids and reco["option_id"] not in opt_ids:
-            continue
-        fa, fc = parse_money(fee["cost"])
-        mult = int(fee["quantity"]) if fee.get("quantity") not in (None, "") else (travelers if fee.get("per_person") else 1)
-        _add("entry_and_option_fees", fa * mult, fc)
-
-    # Meals & Misc
-    meal_ci = _ci_get("meal_per_person_day")
-    if meal_ci is not None:
-        ma, mc = parse_money(meal_ci, default_currency=settlement)
-        _add("meals", ma * travelers * days, mc)
-    misc_ci = _ci_get("misc")
-    if misc_ci is not None:
-        xa, xc = parse_money(misc_ci, default_currency=settlement)
-        _add("misc", xa, xc)
-
-    # Verify each derived bucket converts to reco["components"][comp] cleanly
-    fx_rates = working.get("fx_rates") or ctx["cc"]["fx_rates_used"]
-    verified: dict[str, list[tuple[Decimal, str]]] = {}
-    for comp, cur_map in buckets.items():
-        if comp not in reco["components"]:
-            continue
-        expected = parse_decimal(reco["components"][comp])
-        try:
-            converted_sum = Decimal("0")
-            for cur, amt in cur_map.items():
-                conv, _ = convert_money({"amount": str(amt), "currency": cur}, settlement, fx_rates, quantize=False)
-                converted_sum += conv
-            if round_money_amount(converted_sum, settlement) == expected:
-                verified[comp] = [(amt, cur) for cur, amt in sorted(cur_map.items())]
-        except (FxRateMissingError, ValueError):
-            continue
-    return verified
+    parsed: dict[str, list[tuple[Decimal, str]]] = {}
+    for comp, items in raw_orig.items():
+        if isinstance(items, list):
+            parsed[comp] = [(parse_decimal(a), validate_currency(c)) for a, c in items]
+        elif isinstance(items, dict):
+            parsed[comp] = [(parse_decimal(a), validate_currency(c)) for c, a in sorted(items.items())]
+    return parsed
 
 
 def _ledger_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
@@ -1976,7 +1741,7 @@ def _render_food_row(food: dict[str, Any], ctx: dict[str, Any]) -> tuple[str, fl
     local_name = display(food.get("local_name"), "")
     addr = display(food.get("area_or_address") or food.get("address"), "")
     reason = display(food.get("reason"), "")
-    price_txt = fmt_price_hint(food.get("price_hint") or food.get("price_hint_cny"), ctx["settlement"])
+    price_txt = fmt_price_hint(food.get("price_hint"), ctx["settlement"])
 
     if ctx["is_overseas"]:
         row_html = (
@@ -2148,85 +1913,62 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             subpages.append([f'<h1 class="c-day-title">{esc(bp_zh)} · D{esc(d_idx)} (续)</h1>'])
             cur_mm = 11.0
 
-        # Pack timeline items
-        if tl_entries:
-            tl_buf: list[str] = []
-            tl_continued = False
-            if cur_mm + 16.0 > DAILY_COMPACT_PAGE_MM and len(subpages[-1]) > 1:
+        def _pack_daily_section(
+            entries: list[tuple[str, float]],
+            title: str,
+            wrap_fn: Any,
+            *,
+            min_start_mm: float,
+            header_mm: float,
+            guard_non_empty_first_page: bool = False,
+        ) -> None:
+            nonlocal cur_mm
+            if not entries:
+                return
+            buf: list[str] = []
+            continued = False
+            if cur_mm + min_start_mm > DAILY_COMPACT_PAGE_MM and (
+                not guard_non_empty_first_page or len(subpages[-1]) > 1
+            ):
                 _start_cont_page()
-            cur_mm += 7.0
-            for item_html, item_mm in tl_entries:
-                c_mm = item_mm * scale
-                if tl_buf and (cur_mm + c_mm > DAILY_COMPACT_PAGE_MM):
-                    heading = f"{tl_title}（续）" if tl_continued else tl_title
-                    subpages[-1].append(
-                        f'<h2 class="section-title">{heading}</h2><div class="c-tl-list">{"".join(tl_buf)}</div>'
-                    )
-                    tl_buf = []
-                    tl_continued = True
+            cur_mm += header_mm
+            for entry_html, entry_mm in entries:
+                c_mm = entry_mm * scale
+                if buf and (cur_mm + c_mm > DAILY_COMPACT_PAGE_MM):
+                    heading = f"{title}（续）" if continued else title
+                    subpages[-1].append(wrap_fn(heading, "".join(buf)))
+                    buf = []
+                    continued = True
                     _start_cont_page()
-                    cur_mm += 7.0
-                tl_buf.append(item_html)
+                    cur_mm += header_mm
+                buf.append(entry_html)
                 cur_mm += c_mm
-            if tl_buf:
-                heading = f"{tl_title}（续）" if tl_continued else tl_title
-                subpages[-1].append(
-                    f'<h2 class="section-title">{heading}</h2><div class="c-tl-list">{"".join(tl_buf)}</div>'
-                )
+            if buf:
+                heading = f"{title}（续）" if continued else title
+                subpages[-1].append(wrap_fn(heading, "".join(buf)))
 
-        # Pack food rows
-        if food_entries:
-            food_buf: list[str] = []
-            food_continued = False
-            if cur_mm + 20.0 > DAILY_COMPACT_PAGE_MM:
-                _start_cont_page()
-            cur_mm += 13.0
-            for row_html, row_mm in food_entries:
-                c_mm = row_mm * scale
-                if food_buf and (cur_mm + c_mm > DAILY_COMPACT_PAGE_MM):
-                    heading = f"{food_title}（续）" if food_continued else food_title
-                    subpages[-1].append(
-                        f'<h2 class="section-title">{heading}</h2>'
-                        f'<table class="compact-table">{food_head}<tbody>{"".join(food_buf)}</tbody></table>'
-                    )
-                    food_buf = []
-                    food_continued = True
-                    _start_cont_page()
-                    cur_mm += 13.0
-                food_buf.append(row_html)
-                cur_mm += c_mm
-            if food_buf:
-                heading = f"{food_title}（续）" if food_continued else food_title
-                subpages[-1].append(
-                    f'<h2 class="section-title">{heading}</h2>'
-                    f'<table class="compact-table">{food_head}<tbody>{"".join(food_buf)}</tbody></table>'
-                )
-
-        # Pack notes
-        if note_entries:
-            note_buf: list[str] = []
-            note_continued = False
-            if cur_mm + 16.0 > DAILY_COMPACT_PAGE_MM:
-                _start_cont_page()
-            cur_mm += 7.0
-            for n_html, n_mm in note_entries:
-                c_mm = n_mm * scale
-                if note_buf and (cur_mm + c_mm > DAILY_COMPACT_PAGE_MM):
-                    heading = "备注（续）" if note_continued else "备注"
-                    subpages[-1].append(
-                        f'<h2 class="section-title">{heading}</h2><ul class="notes-list">{"".join(note_buf)}</ul>'
-                    )
-                    note_buf = []
-                    note_continued = True
-                    _start_cont_page()
-                    cur_mm += 7.0
-                note_buf.append(n_html)
-                cur_mm += c_mm
-            if note_buf:
-                heading = "备注（续）" if note_continued else "备注"
-                subpages[-1].append(
-                    f'<h2 class="section-title">{heading}</h2><ul class="notes-list">{"".join(note_buf)}</ul>'
-                )
+        _pack_daily_section(
+            tl_entries,
+            tl_title,
+            lambda h, b: f'<h2 class="section-title">{h}</h2><div class="c-tl-list">{b}</div>',
+            min_start_mm=16.0,
+            header_mm=7.0,
+            guard_non_empty_first_page=True,
+        )
+        _pack_daily_section(
+            food_entries,
+            food_title,
+            lambda h, b: f'<h2 class="section-title">{h}</h2><table class="compact-table">{food_head}<tbody>{b}</tbody></table>',
+            min_start_mm=20.0,
+            header_mm=13.0,
+        )
+        _pack_daily_section(
+            note_entries,
+            "备注",
+            lambda h, b: f'<h2 class="section-title">{h}</h2><ul class="notes-list">{b}</ul>',
+            min_start_mm=16.0,
+            header_mm=7.0,
+        )
 
         for sp_idx, fragments in enumerate(subpages, start=1):
             if sp_idx == 1:
@@ -2595,16 +2337,7 @@ def _infer_risk_severity(risk: dict[str, Any]) -> str:
     if raw in ("high", "medium", "low", "info"):
         return raw
     code = str(risk.get("code") or "").strip().lower()
-    if code in {
-        "extreme_driving_fatigue",
-        "ev_charging_poi_unavailable",
-        "self_transfer_tight_connection",
-        "driver_license_redline",
-    }:
-        return "high"
-    if code in {"not_applicable_option", "rental_vehicle_assumed"}:
-        return "info"
-    return "medium"
+    return RISK_CODE_SEVERITY.get(code, "medium")
 
 
 def _risk_appendix_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:

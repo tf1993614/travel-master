@@ -27,14 +27,14 @@ Each component accumulates full-precision `Decimal` values in original currency,
 
 1. `tickets` — base ticket fares (`fare * count`; for `reference_range`, point estimate uses explicit `fare` else `(min + max) / 2`, while rolling up `total_range`).
 2. `ticket_taxes_and_baggage` — flight/rail separate taxes (`taxes_and_fees * count`) plus paid checked baggage (`extra_fee * checked_baggage_count`, defaulting count to `ticket.count`).
-3. `hub_transfers` — `airport_transfer` / `station_transfer` route `fare`s.
-4. `hotels` — linked hotels (`nightly_rate * nights * rooms`, plus `extra_taxes_per_night` when provided). Multi-day trips (`days > 1`) with 0 linked hotel nights become `incomplete` unless covered by overnight legs or `lodging_not_required_reason`.
-5. `rental` — `rental_terms.daily_rate * rental_days + one_way_fee`.
+3. `hub_transfers` — `airport_transfer` / `station_transfer` legs, priced in priority order: linked `ticket.fare` (when `ticket_id` is priced or `pass_covered`) → `route.fare` → `cost_inputs` fallback (`hub_transfer_fare` / `hub_transfer_per_leg` / `hub_transfer_per_person` / `hub_transfers`).
+4. `hotels` — linked hotels (`nightly_rate * nights * rooms`, plus `extra_taxes_per_night` when provided). Multi-day trips (`days > 1`) with 0 linked hotel nights become `incomplete` unless covered by overnight legs or an explicit `lodging_not_required_reason` on `trip` or `transport_options[]`.
+5. `rental` — `rental_terms.daily_rate * rental_days + one_way_fee` (falling back to `cost_inputs.rental_per_day` × `rental_days` + `one_way_fee` when `rental_terms` is omitted).
 6. `driving_energy` — `distance_km / 100 * consumption * unit_price` (uses ADR-0005 conservative physical presets for unknown-model rentals; NEVER hardcodes fuel/charging unit prices—missing unit price forces `incomplete`).
 7. `tolls` — exact `route.toll` (`toll_status: "provided"` or `"confirmed_zero"`), `0` when `pass_covered`, or `distance_km * cost_inputs.toll_per_km` when `missing_estimate` (missing `toll_per_km` on `missing_estimate` forces `incomplete`).
 8. `passes` — `transport_options[].passes[]` (`rail_pass` / `transit_pass` default per-person `× travelers`; `toll_pass` default per-vehicle `1`; explicit `quantity` overrides).
 9. `parking` — `parking_per_day * parking_days` (priority: `by_option.parking_days` → `rental_terms.rental_days` → distinct driving leg days → `trip.days` fallback for `self_drive`).
-10. `local_transit` — `local_transit_per_day * days` (for options relying on local transit rather than owned/rental car, unless overridden via `by_option`).
+10. `local_transit` — explicit `in_destination` non-driving legs (`ticket.fare` or `route.fare`), or `local_transit_per_day * local_transit_days` (default `days`) when an option has no owned/rental driving and no explicit `in_destination` non-driving legs (or when explicitly overridden via `cost_inputs.by_option.<opt>.local_transit_per_day`).
 11. `entry_and_option_fees` — `option_fees[]` + applicable top-level `trip_fees[]`.
 12. `meals` — `meal_per_person_day * travelers * days` (when supplied in `cost_inputs`).
 13. `misc` — `cost_inputs.misc` (when supplied).
@@ -78,7 +78,7 @@ All option metrics (**Door-to-Door Duration**, transfers, self-transfers, drivin
 ## Blocked Contender & `recommendation_status`
 
 An `incomplete` applicable option becomes a **Blocked Contender** whenever:
-1. It lacks a trunk leg or required FX rate (no reliable cost lower bound), OR
+1. It lacks a trunk leg, required FX rate, or valid **Door-to-Door Duration** (`not has_valid_duration`), OR
 2. Its known lower-bound cost `<=` winner `total`, OR
 3. Its valid `door_to_door_min <` winner duration.
 

@@ -426,6 +426,42 @@ class TestOpenMeteoWeatherCLI(unittest.TestCase):
             self.assertNotEqual(res_bad_date.returncode, 0)
             self.assertIn("YYYY-MM-DD", res_bad_date.stderr)
 
+    def test_geocode_zh_non_cn_does_not_copy_chinese_name_into_local_name(self) -> None:
+        import open_meteo_weather as omw
+
+        zh_payload = {
+            "results": [
+                {
+                    "id": 1850147,
+                    "name": "东京",
+                    "latitude": 35.6895,
+                    "longitude": 139.6917,
+                    "country_code": "JP",
+                    "country": "日本",
+                    "timezone": "Asia/Tokyo",
+                }
+            ]
+        }
+        res_zh = omw.normalize_geocode(zh_payload, "东京", lang="zh", retrieved_at="2026-09-20T09:00:00+08:00")
+        self.assertEqual(res_zh["place"]["name_zh"], "东京")
+        self.assertNotIn("local_name", res_zh["place"])
+
+        en_payload = {
+            "results": [
+                {
+                    "id": 1850147,
+                    "name": "Tokyo",
+                    "latitude": 35.6895,
+                    "longitude": 139.6917,
+                    "country_code": "JP",
+                    "country": "Japan",
+                    "timezone": "Asia/Tokyo",
+                }
+            ]
+        }
+        res_en = omw.normalize_geocode(en_payload, "Tokyo", lang="en", retrieved_at="2026-09-20T09:00:00+08:00")
+        self.assertEqual(res_en["place"]["local_name"], "Tokyo")
+
 
 class TestTripcomFlightSnapshotV2CLI(unittest.TestCase):
     def test_parse_flight_v2_extracts_taxes_baggage_and_refund_policy(self) -> None:
@@ -741,6 +777,78 @@ class TestTripcomFlightSnapshotV2CLI(unittest.TestCase):
         self.assertEqual(cz["refund_change_policy"]["status"], "verified")
         self.assertIn("退票：起飞前2小时外退票扣30%", cz["refund_change_policy"]["summary"])
         self.assertIn("改签：同舱改签扣15%加差价", cz["refund_change_policy"]["summary"])
+
+    def test_blocked_re_does_not_false_block_verification_status_navbar_login_or_fare_rules(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            benign = tmpdir / "benign_flight_with_navbar_and_verification_status.html"
+            benign.write_text(
+                """<!doctype html>
+<html>
+<body>
+  <header><nav><a href="/login">登录</a> | <a href="/en/signin">Sign in</a></nav></header>
+  <main>
+    <p>温馨提示：特价机票退改需验证身份证原件，出票前请核对乘机人信息。</p>
+  </main>
+  <script id="__NEXT_DATA__" type="application/json">
+  {
+    "flights": [
+      {
+        "flightNo": "CA1353",
+        "airline": "Air China",
+        "departureAirport": "PEK",
+        "arrivalAirport": "SYX",
+        "fare": {"amount": "1280.00", "currency": "CNY"},
+        "taxesIncluded": true,
+        "refundChangePolicy": {
+          "verificationStatus": "verified",
+          "summary": "退改需验证身份证，起飞前4小时外退票扣20%"
+        }
+      }
+    ]
+  }
+  </script>
+</body>
+</html>
+""",
+                encoding="utf-8",
+            )
+            res = run_cli(
+                [
+                    PY,
+                    "scripts/tripcom_scraper.py",
+                    "parse",
+                    "--input",
+                    str(benign),
+                    "--include-flights",
+                ]
+            )
+            data = json.loads(res.stdout)
+            self.assertFalse(data["blocked_page_detected"])
+            self.assertEqual(data["warnings"], [])
+            self.assertEqual(len(data["flights"]), 1)
+            self.assertEqual(data["flights"][0]["flight_no"], "CA1353")
+            self.assertEqual(data["flights"][0]["refund_change_policy"]["status"], "verified")
+
+            # Real login-wall interstitial still blocks cleanly
+            login_wall = tmpdir / "login_wall.html"
+            login_wall.write_text(
+                "<!doctype html><html><body><h2>请先登录后查看完整报价</h2></body></html>",
+                encoding="utf-8",
+            )
+            res_wall = run_cli(
+                [
+                    PY,
+                    "scripts/tripcom_scraper.py",
+                    "parse",
+                    "--input",
+                    str(login_wall),
+                    "--include-flights",
+                ]
+            )
+            wall_data = json.loads(res_wall.stdout)
+            self.assertTrue(wall_data["blocked_page_detected"])
+            self.assertEqual(wall_data["flights"], [])
 
 
 

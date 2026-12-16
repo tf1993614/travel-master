@@ -37,6 +37,32 @@
         "name": "直飞 + 三亚机场租车（SUV）",
         "not_applicable_reason": null,
         "option_id": "flight_rental",
+        "original_currency_components": {
+          "driving_energy": {
+            "CNY": "304.39"
+          },
+          "hotels": {
+            "CNY": "6800.00"
+          },
+          "meals": {
+            "CNY": "4320.00"
+          },
+          "misc": {
+            "CNY": "300.00"
+          },
+          "parking": {
+            "CNY": "180.00"
+          },
+          "rental": {
+            "CNY": "1680.00"
+          },
+          "ticket_taxes_and_baggage": {
+            "CNY": "960.00"
+          },
+          "tickets": {
+            "CNY": "10400.00"
+          }
+        },
         "original_currency_totals": {
           "CNY": "24944.39"
         },
@@ -88,6 +114,29 @@
         "name": "直飞 + 三亚市内打车包车",
         "not_applicable_reason": null,
         "option_id": "flight_transit",
+        "original_currency_components": {
+          "hotels": {
+            "CNY": "6800.00"
+          },
+          "hub_transfers": {
+            "CNY": "280.00"
+          },
+          "local_transit": {
+            "CNY": "2520.00"
+          },
+          "meals": {
+            "CNY": "4320.00"
+          },
+          "misc": {
+            "CNY": "300.00"
+          },
+          "ticket_taxes_and_baggage": {
+            "CNY": "960.00"
+          },
+          "tickets": {
+            "CNY": "10400.00"
+          }
+        },
         "original_currency_totals": {
           "CNY": "25580.00"
         },
@@ -117,6 +166,7 @@
         "name": "全程自驾",
         "not_applicable_reason": "北京至三亚单程超 2700 公里且需跨越琼州海峡轮渡，6 日往返纯驾驶耗时过长不具可行性。",
         "option_id": "self_drive",
+        "original_currency_components": {},
         "original_currency_totals": {},
         "scores": null,
         "status": "not_applicable",
