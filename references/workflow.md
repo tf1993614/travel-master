@@ -1,149 +1,132 @@
-# Travel Planning Workflow
+# Travel Planning Workflow (M1 — Domestic & Flights)
 
-Use this file whenever the user asks for a complete trip plan or PDF output.
+Use this file whenever the user asks for a complete trip plan or PDF deliverable. All domain terms follow `GLOSSARY.md` (**Trip Bundle**, **Place**, **Travel Region**, **Border Crossing**, **Transport Option**, **Transport Leg**, **Settlement Currency**, **FX Snapshot**, **Source Entry**, **Preference Profile**, **Door-to-Door Duration**, **Blocked Contender**, **Daily Plan**).
 
-## 1. Intake
+## 1. Progressive Intake
 
-Collect a canonical request:
+Collect only what is missing, without front-loading unnecessary questions:
 
-- Origin.
-- Destination or destination region.
-- Start date and end date.
-- Traveler count.
-- Room count or room sharing assumption.
-- Travel preferences and constraints.
-- Vehicle model when any self-drive plan is possible.
+- **4 Mandatory Fields** (ask only if omitted):
+  1. `origin` (city or address; normalized into a structured **Place**)
+  2. Destination(s) (`destinations[]`, supporting multi-city routes and optional open-jaw `return_to`)
+  3. `start_date` and `end_date` (`YYYY-MM-DD`)
+  4. `travelers` (positive integer; auto-derive `rooms = max(1, (travelers + 1) // 2)` and confirm inline on the first turn without blocking)
+- **Max 1 Bundled Conditional Follow-Up**:
+  - **Owned vehicle specs**: ask ONLY when `self_drive` enters candidate **Transport Options** (never ask for pure flight trips, sea-crossing routes like Beijing → Sanya, or user-excluded `self_drive`).
+  - **Destination rentals (`hsr_rental`, `flight_rental`)**: never block on unknown rental car model; infer `vehicle_class` (`1–3` pax → `compact`, `4–5` pax or bulky luggage → `suv`, `6+` pax → `mpv`) and apply ADR-0005 conservative physical presets with a mandatory `rental_vehicle_assumed` entry in `risks[]`.
+- **Soft Preference Defaults**:
+  - **Preference Profile** (`trip.preferences.priority`): extract from user intent; default to `budget_first` when `budget_tier == "economy"`, otherwise `balanced`.
+  - `needs_checked_baggage`: default `true` when `days >= 3` (or cross-border/overseas), else `false`.
 
-If the user only gives destination, date range, and traveler count, ask for origin and whether self-drive is acceptable. Because the required comparison includes self-drive and hybrid modes, ask for the vehicle model or vehicle fallback metrics before final cost comparison.
+## 2. Normalize Trip Request (Before Bootstrap)
 
-## 2. First-Run Bootstrap
-
-Before the dependency check, run the workspace bootstrap once:
-
-```bash
-python scripts/bootstrap.py --json
-```
-
-The bootstrap safely creates or merges Codex MCP config at `~/.codex/config.toml`, configuring Amap and 12306 while preserving unrelated Codex config and unrelated MCP server entries. It does not download upstream binaries, run Docker, open a browser, or ask for new secrets.
-
-If the bootstrap result includes `required_info`, ask the user whether to configure the missing MCP dependencies. Tell the user that configuration requires permission to write `~/.codex/config.toml`, an Amap API key or `TRAVEL_MASTER_AMAP_MCP_URL` proxy, local `npx`, and local `uvx`. If the user approves and can provide the missing information, run:
+Always normalize the request **before** checking or writing MCP configuration so dependency profiles are derived from the actual trip topology:
 
 ```bash
-python scripts/configure_mcp.py --json
+python3 scripts/normalize_trip_request.py request.json --schema v2 --inspect-meta --pretty -o trip_skeleton.json
 ```
 
-If the script reports `restart_required`, tell the user to restart the current Codex agent/session before retrying MCP tool discovery or live planning.
+- `--schema v2` emits a clean `schema_version: "trip_bundle.v2"` skeleton with zero transient workflow keys, auto-filling `Asia/Shanghai` for `CN` **Places** and deriving `travel_regions[]`, `border_crossing`, `rooms`, `priority`, `needs_checked_baggage`, and default `rental_vehicle_class`.
+- `--inspect-meta` prints derived metadata to stdout without polluting `trip_skeleton.json`.
 
-## 3. Dependency Check
+## 3. Tiered Bootstrap & Static Dependency Check
 
-Run:
+Run first-run bootstrap and static local dependency inspection using the normalized request:
 
 ```bash
-python scripts/check_mcp_servers.py --json
+python3 scripts/bootstrap.py --trip-request trip_skeleton.json --json
+python3 scripts/check_mcp_servers.py --trip-request trip_skeleton.json --json
 ```
 
-If a dependency appears in `missing`, `unready`, or `action_required`, read [mcp-setup.md](mcp-setup.md). Configure what can be configured safely in the current environment. If a setup needs API keys, network install, or writes outside the workspace, ask for approval or credentials rather than fabricating data.
+- Pure `Mainland China` ground trips resolve to profile `mainland` (`amap-maps` + `12306` only — zero overseas keys or network calls).
+- Domestic trips including flight templates (`flight_transit`, `flight_rental`, `air_rail_mix`) resolve to profile `mainland_flights` (adds keyless Fliggy FlyAI CLI check + optional BYOK VariFlight MCP; neither blocks planning if absent).
+- Checks are 100% static local inspection by default (`probe_mode: "static_local"`).
+- If required servers appear in `missing`, `unready`, or `action_required`, follow [mcp-setup.md](mcp-setup.md), obtain approval before writing `~/.codex/config.toml` via `scripts/configure_mcp.py`, and inform the user when `restart_required` is `true`.
 
-For non-Codex clients, create a generic workspace MCP JSON file with:
+## 4. Select Domestic Candidate Transport Options
+
+Evaluate at least 2 distinct **Transport Option** templates (unless the user explicitly locks a single mode in `trip.preferences.compare_modes`). Every excluded option must remain in `transport_options[]` with `applicability: "not_applicable"`, an explicit `not_applicable_reason`, and a corresponding disclosure in `risks[]`.
+
+| Domestic Scenario | Recommended Candidate Templates | Typical `not_applicable` Handling |
+| :--- | :--- | :--- |
+| Short/medium intercity (`<= 500 km`, e.g. Shanghai → Hangzhou/Anji, Guangzhou → Guilin) | `self_drive`, `hsr`, `hsr_rental` | Omit flight templates unless user requests air |
+| Long-haul mainland (`> 800 km` or `> 6h` rail, e.g. Chengdu → Xinjiang) | `flight_rental`, `flight_transit`, `hsr` or `air_rail_mix` | Mark `self_drive` `not_applicable` on short trips where driving eats most days |
+| Sea-crossing / island (e.g. Beijing → Sanya) | `flight_rental`, `flight_transit`, plus `self_drive` marked `not_applicable` | Explain sea-crossing ferry + `> 2700 km` infeasibility in `not_applicable_reason` & `risks[]` |
+| Multi-city / open-jaw domestic loop | `air_rail_mix`, `flight_rental`, `hsr_rental` | Use `return_to` (or `null` for one-way) to verify topology closure |
+
+## 5. Gather Region-Scoped Facts & Normalize
+
+Record every non-obvious claim in `sources[]` with an approved `provider_id` from `scripts/provider_registry.py` and ISO-8601 `retrieved_at`.
+
+- **Amap MCP (`amap`)**: geocoding, driving/rental routes (`distance_km`, `duration_min`, `toll_status` + `toll`), 1–4 day baseline weather, hotel/restaurant POI verification (`poi_source_id`), gas stations, and EV charging stations (`energy_pois[]`). Amap lodging search verifies POI/address only—not live hotel prices unless explicitly returned.
+- **12306 MCP (`12306`)**: high-speed-rail train numbers (`service_no`), station pairs, ISO-8601 timestamps with `+08:00` offset, seat class, and live fares.
+- **Domestic Flights (`flyai` / `variflight` / `tripcom_snapshot`)**: query keyless Fliggy FlyAI CLI first, optional BYOK VariFlight MCP when configured, or parse user-saved Trip.com HTML snapshots via `scripts/tripcom_scraper.py parse --kind flight_search --include-flights`. Always collect `taxes_included`, `taxes_and_fees`, `flight_details.checked_baggage`, and `flight_details.refund_change_policy`.
+- **Weather Horizon Chain (`Mainland China`)**:
+  - **1–4 days**: Amap MCP primary; fallback to `scripts/open_meteo_weather.py` (or `scripts/wttr_weather.py` within 3 days); `web_fallback` only if both Amap and Open-Meteo/wttr fail (must log `weather_attempts[]` + `weather_web_fallback` risk).
+  - **5–16 days**: `scripts/open_meteo_weather.py` primary (`coverage_status: "exact"`, mandatory `CC BY 4.0` attribution); `web_fallback` only if Open-Meteo fails (log `weather_attempts[]` + `weather_web_fallback`).
+  - **`> 16` days**: `scripts/open_meteo_weather.py --mode historical_climate` (`coverage_status: "historical_climate"`, non-forecast climate disclaimer + `CC BY 4.0` attribution).
+- **Normalize Scratch Pools**: convert raw tool outputs into canonical fact pools and registry-backed **Source Entries**:
 
 ```bash
-python scripts/check_mcp_servers.py --write-config .mcp.json
+python3 scripts/normalize_mcp_results.py raw_facts.json --pretty -o normalized_facts.json
 ```
 
-The generated workspace config uses `uvx --with mcp<2 mcp-server-12306` for the 12306 server from `drfccv/mcp-server-12306`.
+## 6. Deterministic Cost Comparison & Cumulative Energy Planning
 
-Use `--amap-key` only when the user has provided a key and approves storing it at the chosen path. If `TRAVEL_MASTER_AMAP_MCP_URL` is set, bootstrap configures Amap through that controlled proxy and does not write an Amap key.
-
-## 4. Data Collection
-
-Record every non-obvious data point in `sources`.
-
-Amap MCP:
-
-- Convert origin, destination, hotels, and scenic spots to coordinates.
-- Query driving routes for all self-drive segments and hybrid rental driving segments.
-- Query weather for each day location. The final weather object must include `forecast_date` equal to the travel date and `coverage_status`. If Amap does not cover the target date, record a failed `weather_attempts` entry and use `python scripts/wttr_weather.py <location> --date YYYY-MM-DD`. Use ordinary web fetch only when both Amap and the wttr script fail, and add both failed attempts plus a `weather_web_fallback` risk explaining the primary-source failures.
-- Search hotels or lodging POIs near overnight locations. Treat Amap lodging results as POI confirmation only; do not use them as hotel prices unless the response explicitly includes a price field.
-- Search gas stations or charging stations around planned route stop anchors.
-- Search restaurant or food POIs for daily food recommendations when possible.
-
-12306 MCP:
-
-- Query outbound and return high-speed-rail options.
-- Capture train number, station pair, departure and arrival times, duration, seat class, price, seat status, and query timestamp.
-- If 12306 MCP is unavailable, mark train data missing and use the setup checklist. Do not estimate live ticket prices as final facts.
-
-Inspiration notes:
-
-- Capture route ideas, seasonal tips, scenic clusters, restaurant clusters, and user pain points from source-indexed notes or approved external sources.
-- Treat inspiration as non-authoritative. Verify factual route, hotel, opening-hours, restaurant location, and distance claims with Amap or other primary sources; verify weather claims with Amap, wttr.in, or documented web fallback.
-
-Trip.com:
-
-- Use `scripts/tripcom_scraper.py` for saved snapshot extraction or approved live capture.
-- Follow [tripcom-scraper-plan-grill.md](tripcom-scraper-plan-grill.md) before changing live scraping behavior.
-
-## 5. Build Three Transport Options
-
-Always compare:
-
-- `self_drive`: complete origin-to-destination route by car.
-- `hsr`: high-speed rail for outbound and return; local transit or taxi assumptions at destination.
-- `hybrid`: high-speed rail to the destination area, rental car for local route, high-speed rail return.
-
-For options the user would reject, keep them in the risk appendix with concrete rejection reasons.
-
-## 6. Deterministic Calculation
-
-Do not do final totals by hand. Use:
+Never calculate totals, tax/baggage rollups, scores, or multi-day charging stops by hand:
 
 ```bash
-python scripts/cost_compare.py trip_bundle.json --output cost_comparison.json
+python3 scripts/cost_compare.py trip_bundle.json --merge --pretty -o trip_bundle.json
+python3 scripts/refuel_charge_planner.py trip_bundle.json --merge --pretty -o trip_bundle.json
 ```
 
-Then merge the resulting `cost_comparison` into the trip bundle.
+- `cost_compare.py` produces `cost_comparison.v2` across all 13 canonical components, applies the selected **Preference Profile**, and surfaces any **Blocked Contender** (`recommendation_status: "conditional"`). See [cost-model.md](cost-model.md).
+- `refuel_charge_planner.py` produces `energy_plan.v2` for `daily_plan_option_id` (or `--all-options`), tracking cross-day cumulative range per `(option_id, vehicle_id)`, overnight EV charging resets (`overnight_charging_confirmed: true`), 3×3 conservative rental presets, and rental final-leg `return_refuel_reminder`.
 
-Cost assumptions must be visible in the PDF. Examples: fuel price, charging price, toll rate, parking, rental daily rate, rooms, hotel nightly rate, ticket class, and traveler count.
+## 7. Assemble Daily Plans
 
-Use exact route `toll_cny` only when `toll_status` is `provided`. Use `confirmed_zero` only when the segment is confirmed to have no toll. If Amap omits the toll field, set `toll_status` to `missing_estimate`, set `cost_inputs.toll_cny_per_km`, and show the toll estimate as an assumption; if no toll estimate is acceptable, leave the affected driving option incomplete.
+Bind `daily_plans[]` to a single primary **Transport Option** via `daily_plan_option_id`. Every **Daily Plan** must include:
 
-## 7. Daily Plan
+- `day_index`, `date`, `timezone` (`Asia/Shanghai` for Mainland China), `base_place`, `leg_ids[]`.
+- `weather` (`forecast_date == date`, `coverage_status in {"exact", "historical_climate", "fallback_unavailable"}`, valid `source_id`).
+- `driving` & `energy` when the primary option drives on that day (including cumulative range / mandatory stop POI or return-full reminder).
+- Typed `lodging`: `hotel` (`hotel_id` + `source_id`, date within `[check_in, check_out)`), `in_transit`, `return_home`, or `self_arranged`.
+- `food_recommendations[]`: full days `3–5` items; arrival/departure/transit days (`< 6h` ground time) `1–3` items; verified via Amap `poi_source_id` (unverified ideas stay in `inspiration_notes[]`).
+- `timeline[]`: monotonic UTC order, explicit `kind` (`transport`, `buffer`, `sightseeing`, `meal`, `lodging`, `practical`, `free_time`), explicit `kind: "buffer"` entries on flight days meeting pre/post buffer rules, and `coords`/`area` to prevent backtracking and lodging-zone mismatches.
+- `notes[]`: concise practical tips and weather/traffic contingencies.
 
-Each daily plan must include:
+## 8. Validation & Two-Category Warning Closure Loop
 
-- Date and day number.
-- Day location or base area.
-- Weather with source.
-- Driving plan when applicable: segment, kilometers, duration, route ID, fatigue risk, departure buffer.
-- Lodging: hotel or overnight area with source.
-- Refueling or charging conclusion when applicable.
-- Food recommendations: 3-5 local restaurants, food stops, or dishes with source IDs; use Amap POI verification when available.
-- Detailed timeline.
-- Notes and risks.
-
-Use `scripts/refuel_charge_planner.py` for mandatory stop logic. Use Amap POI data to name real gas or charging stations when available.
-
-## 8. Validate And Render
-
-Validate:
+Run the dual-layer validator:
 
 ```bash
-python scripts/validate_trip_bundle.py trip_bundle.json
+python3 scripts/validate_trip_bundle.py trip_bundle.json --json
+# For regression fixtures / clean baselines:
+python3 scripts/validate_trip_bundle.py trip_bundle.json --strict --json
 ```
 
-Render:
+1. **Hard-Blocking `errors[]`**: delivery is strictly blocked until `valid: true` (`errors: []`). Fix schema, topology, UTC timeline ordering, ticket consistency, hard buffer floors, hotel night coverage, blacklisted provider, or missing mandatory risk mirrors (`rental_vehicle_assumed`, `extreme_driving_fatigue`, `weather_web_fallback`, tight self-transfer, missing energy POI).
+2. **Structured `warnings[]` — Two-Category Closure**:
+   - **Category A — Self-Healable Quality & Pacing Warnings (max 2 re-plan rounds)**:
+     `route_backtrack`, `lodging_zone_mismatch`, `high_sightseeing_density`, `high_driving_fatigue`, `extreme_driving_fatigue`, `short_overnight_rest`, `food_count_out_of_range`, `buffer_below_recommended`, `missing_buffer_item`, `redeye_early_arrival_logistics`, `missing_attribution`.
+     Re-order stops, adjust buffers/lodging/meals, or add required attribution, then re-validate (up to **2 rounds**). If a user constraint prevents eliminating a warning after 2 rounds, document the trade-off explicitly in `daily_plans[].notes` and `risks[]`.
+   - **Category B — Objective Constraint / Degradation Warnings (audit trail & proceed)**:
+     `energy_poi_degraded`, `ev_charging_poi_degraded` (`severity: "high"`), `unverified_fare_rules` (and cross-border degradation codes in M2).
+     Verify each warning has a matching entry in `risks[]` (so it renders in the PDF Risk Appendix) and disclose it clearly in the final response.
+
+## 9. Render PDF & Deliver 6-Item Final Answer
+
+Render using the bundled templates (never invent ad-hoc HTML/PDF formats):
 
 ```bash
-python scripts/render_pdf.py trip_bundle.json final_travel_plan.pdf
+python3 scripts/render_pdf.py trip_bundle.json final_travel_plan.pdf
 ```
 
-The renderer must read `templates/travel_plan.html.j2` and `templates/travel_plan.css` every time. Keep the final PDF page order fixed.
+Confirm `final_travel_plan.pdf` exists and begins with `%PDF`, then reply with all **6 required items**:
 
-## 9. Final Response
-
-Return the PDF path and a concise summary:
-
-- Recommended option and total cost.
-- Major assumptions.
-- Missing or stale live-data warnings.
-- Source index scope.
+1. **Deliverable Path & Engine**: exact PDF file path (plus HTML preview path if kept) and render engine used (`chrome` vs `simple`).
+2. **Recommendation & Cost Conclusion**: recommended **Transport Option**, **Settlement Currency** total (plus range if `estimated`), **Preference Profile** weights, and `recommendation_status` — if `conditional`, explicitly name every **Blocked Contender** and its `missing_required` fields.
+3. **Key Assumptions & Weather/FX Basis**: vehicle specs (`conservative_default` if unknown rental), fuel/charging unit prices, toll/parking/meal rates, weather source horizon (e.g. Amap 1–4d vs Open-Meteo 5–16d / `historical_climate`), and **FX Snapshot** date if applicable.
+4. **Unresolved Warnings & Degradation Notes**: list any remaining `warnings[]` (self-healable trade-offs after ≤ 2 rounds or objective degradations such as `energy_poi_degraded`, `ev_charging_poi_degraded`, `unverified_fare_rules`).
+5. **Pre-Departure Recheck & Operational Notices**: airline baggage/refund rules, rental pickup/return-full check, weather/traffic contingencies (and cross-border official portal recheck when applicable in M2).
+6. **Source Entry Coverage Summary**: count and provider scope of timestamped **Source Entries** (noting required attributions such as Open-Meteo `CC BY 4.0`).

@@ -1,35 +1,88 @@
-# Cost Model
+# Cost Model & Multidimensional Recommendation (`cost_comparison.v2`)
 
-All final totals must come from `scripts/cost_compare.py`.
+All cost totals, FX conversions, metrics, scores, and option rankings MUST be produced deterministically by `scripts/cost_compare.py` (never computed manually in prose).
 
-## Option IDs
+```bash
+python3 scripts/cost_compare.py trip_bundle.json --merge --pretty -o trip_bundle.json
+```
 
-- `self_drive`: complete route by the user's car.
-- `hsr`: high-speed rail outbound and return; local transit assumptions for in-destination travel.
-- `hybrid`: high-speed rail to destination, rental car during the destination route, high-speed rail return.
+## Structural Applicability & Four-State Evaluation
 
-## Cost Components
+Instead of hardcoding 3 fixed options, v2 evaluates all dynamic `transport_options[]`:
 
-Use these components when available:
+- Require `>= 1` `applicable` **Transport Option**, and `>= 2` distinct templates unless `trip.preferences.compare_modes` explicitly specifies a single template.
+- Every excluded option keeps `applicability: "not_applicable"` with an explicit `not_applicable_reason` (and matching disclosure in `risks[]`).
+- Topology closure: round-trip / open-jaw requires `>= 1` `outbound` and `>= 1` `return` leg; one-way (`return_to: null`) requires `>= 1` `outbound` leg.
 
-- Tickets: `tickets[].price_cny * tickets[].count`.
-- Hotel: `hotels[].nightly_rate_cny * hotels[].nights * hotels[].rooms`.
-- Driving energy: `distance_km / 100 * consumption * unit_price`.
-- Toll: route `toll_cny` only when `toll_status` is `provided` or `confirmed_zero`; use `distance_km * toll_cny_per_km` when `toll_status` is `missing_estimate`.
-- Parking: `parking_cny_per_day * driving_days`, where driving days are counted from daily plans that reference driving/rental route IDs. If daily route references are unavailable, use explicit `cost_inputs.driving_days`; for hybrid fallback, use `rental_days`.
-- Rental: `rental_cny_per_day * rental_days`.
-- Local transit: explicit quote if available, otherwise assumption.
+| Option `status` | Meaning | Eligible for Recommendation? |
+| :--- | :--- | :--- |
+| `complete` | All required quotes, taxes, baggage, energy inputs, and lodging nights are exact/complete | Yes |
+| `estimated` | Complete coverage, but contains `reference_range` fares (rolls up `total_range: {min, max}`) | Yes (tie-breaker prefers `complete` over `estimated`) |
+| `incomplete` | Missing one or more required inputs (listed in `missing_required[]`) | **Never** — may trigger **Blocked Contender** |
+| `not_applicable` | Structurally excluded (`not_applicable_reason` required) | No |
 
-## Assumption Rules
+## 13 Canonical Cost Components (Non-Zero Only)
 
-Mark assumptions explicitly:
+Each component accumulates full-precision `Decimal` values in original currency, converts via zero-spread **FX Snapshot** (`fx_rates[]`, direct or exact reciprocal only; no multi-hop), rounds each component once (`ROUND_HALF_UP`: 2 decimals for `CNY`/`USD`/`EUR`/`HKD`/`SGD`, 0 decimals for `JPY`/`KRW`/`VND`), and sums the rounded components so printed rows reconcile 100% with `total`.
 
-- Fuel or charging unit price.
-- Consumption or range.
-- Toll rate when exact toll is absent.
-- Parking and local transit budgets.
-- Rental daily rate if no live quote is available.
+1. `tickets` — base ticket fares (`fare * count`; for `reference_range`, point estimate uses explicit `fare` else `(min + max) / 2`, while rolling up `total_range`).
+2. `ticket_taxes_and_baggage` — flight/rail separate taxes (`taxes_and_fees * count`) plus paid checked baggage (`extra_fee * checked_baggage_count`, defaulting count to `ticket.count`).
+3. `hub_transfers` — `airport_transfer` / `station_transfer` route `fare`s.
+4. `hotels` — linked hotels (`nightly_rate * nights * rooms`, plus `extra_taxes_per_night` when provided). Multi-day trips (`days > 1`) with 0 linked hotel nights become `incomplete` unless covered by overnight legs or `lodging_not_required_reason`.
+5. `rental` — `rental_terms.daily_rate * rental_days + one_way_fee`.
+6. `driving_energy` — `distance_km / 100 * consumption * unit_price` (uses ADR-0005 conservative physical presets for unknown-model rentals; NEVER hardcodes fuel/charging unit prices—missing unit price forces `incomplete`).
+7. `tolls` — exact `route.toll` (`toll_status: "provided"` or `"confirmed_zero"`), `0` when `pass_covered`, or `distance_km * cost_inputs.toll_per_km` when `missing_estimate` (missing `toll_per_km` on `missing_estimate` forces `incomplete`).
+8. `passes` — `transport_options[].passes[]` (`rail_pass` / `transit_pass` default per-person `× travelers`; `toll_pass` default per-vehicle `1`; explicit `quantity` overrides).
+9. `parking` — `parking_per_day * parking_days` (priority: `by_option.parking_days` → `rental_terms.rental_days` → distinct driving leg days → `trip.days` fallback for `self_drive`).
+10. `local_transit` — `local_transit_per_day * days` (for options relying on local transit rather than owned/rental car, unless overridden via `by_option`).
+11. `entry_and_option_fees` — `option_fees[]` + applicable top-level `trip_fees[]`.
+12. `meals` — `meal_per_person_day * travelers * days` (when supplied in `cost_inputs`).
+13. `misc` — `cost_inputs.misc` (when supplied).
 
-Do not invent exact toll values when Amap driving output omits tolls. Do not write `toll_cny: 0` for missing tolls; use `toll_status: "missing_estimate"` and `cost_inputs.toll_cny_per_km`, or leave the affected driving option incomplete.
+## Flight Tax & Checked-Baggage Completeness Gates
 
-If a component is unknown and materially changes the recommendation, set `status` to `incomplete` for that option instead of inventing a total.
+Bare airfares must never be compared against all-in options:
+
+- **Taxes gate**: on any `flight` ticket, if `taxes_included is None` OR (`taxes_included is False` and `taxes_and_fees is None`) → add to `missing_required[]` and mark option `incomplete`.
+- **Checked-baggage gate**: when `trip.preferences.needs_checked_baggage` is `true`, if `flight_details.checked_baggage.included in (False, None)` and `extra_fee is None` → add to `missing_required[]` and mark option `incomplete`.
+- **Hotel city taxes**: unknown local city taxes emit assumptions/risks without forcing `incomplete`.
+
+## Symmetry Invariant, Buffers & Driving Fatigue
+
+All option metrics (**Door-to-Door Duration**, transfers, self-transfers, driving fatigue, parking/local-transit days) are computed **solely** from `transport_options[].legs[]`, fact pools, and `cost_inputs` — never from `daily_plans[]`.
+
+- **Default `buffer_min`** (total per leg; decomposed pre/post floors live in `scripts/trip_bundle_v2.py` and `scripts/validate_trip_bundle.py`):
+  - Domestic flight: `120` min | Intl/HMT flight: `210` min | Schengen flight: `150` min
+  - Domestic/Schengen rail: `40` min | Cross-border rail: `90` min
+  - Ferry/coach: `30` min domestic / `75` min cross-border
+  - Rental pickup + return: `45` min per distinct rental vehicle
+  - Owned driving & local transfer: `0` min
+- **Driving fatigue tiers** (`peak_daily_driving_min` / `total_driving_min`):
+  `none` (`0`), `low` (peak `<= 240` & total `<= 360`), `moderate` (peak `240–360` or total `> 360`), `high` (peak `360–480`), `extreme` (peak `> 480`).
+
+## Four Preference Profiles & Hybrid Scoring
+
+| `Preference Profile` | Cost | Door-to-Door Duration | Transfers | Driving Comfort |
+| :--- | ---: | ---: | ---: | ---: |
+| `balanced` (default) | 40% | 30% | 15% | 15% |
+| `budget_first` (default for `economy`) | 65% | 15% | 10% | 10% |
+| `time_first` | 20% | 55% | 15% | 10% |
+| `low_fatigue` | 20% | 20% | 25% | 35% |
+
+- **Sub-scores (`0–100`)** for `complete` / `estimated` options:
+  - Cost & **Door-to-Door Duration**: ratio-to-best `100 * (min_val / option_val)`.
+  - Transfers: `max(0, 100 - 20 * transfer_count - 25 * self_transfer_count)`.
+  - Driving comfort: absolute physical anchors (`0` driving = `100`, peak `<= 2h` → `90–100`, `4h` → `75`, `6h` → `45`, `8h` → `15`, `> 8h` linear to `0`, minus `0–10` penalty when total driving `> 6h`).
+- **Tie-break (`score diff <= 2.0`)**: `complete` over `estimated` → lower `total` → shorter `door_to_door_min` → lexicographical `option_id`.
+
+## Blocked Contender & `recommendation_status`
+
+An `incomplete` applicable option becomes a **Blocked Contender** whenever:
+1. It lacks a trunk leg or required FX rate (no reliable cost lower bound), OR
+2. Its known lower-bound cost `<=` winner `total`, OR
+3. Its valid `door_to_door_min <` winner duration.
+
+- `recommended`: winner is `complete` with no **Blocked Contender**.
+- `estimated_recommended`: winner is `estimated` with no **Blocked Contender**.
+- `conditional`: winner is `complete` or `estimated`, but `>= 1` **Blocked Contender** exists (must be surfaced in PDF overview banner, cost dashboard, and final answer).
+- `blocked_incomplete`: all applicable options are `incomplete` (`recommended_option_id: null`).

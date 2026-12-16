@@ -1,0 +1,2167 @@
+{
+  "cost_comparison": {
+    "blocked_contenders": [],
+    "fx_rates_used": [],
+    "options": [
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "租车（suv / gasoline）按保守物理预设估算（spec_source=conservative_default，安全续航 440.0 km）。",
+          "燃油费用按 9.5 L/100km、油价 8.95 CNY/L 估算。",
+          "租车按 280 CNY/天 × 6 天计入。",
+          "停车按 30 CNY/天 × 6 个用车日估算。",
+          "餐饮按 180 CNY/人/天 × 4 人 × 6 天估算。"
+        ],
+        "components": {
+          "driving_energy": "304.39",
+          "hotels": "6800.00",
+          "meals": "4320.00",
+          "misc": "300.00",
+          "parking": "180.00",
+          "rental": "1680.00",
+          "ticket_taxes_and_baggage": "960.00",
+          "tickets": "10400.00"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 775,
+          "driving_fatigue": "moderate",
+          "in_destination_driving_min": 475,
+          "max_daily_driving_min": 145,
+          "self_transfer_count": 0,
+          "total_driving_km": 358.0,
+          "total_driving_min": 475,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "直飞 + 三亚机场租车（SUV）",
+        "not_applicable_reason": null,
+        "option_id": "flight_rental",
+        "original_currency_totals": {
+          "CNY": "24944.39"
+        },
+        "scores": {
+          "badges": [
+            "综合推荐",
+            "最低总价",
+            "最快门到门",
+            "零中转"
+          ],
+          "cost": 100.0,
+          "driving_comfort": 85.0,
+          "duration": 100.0,
+          "total": 97.7,
+          "transfers": 100.0
+        },
+        "status": "complete",
+        "template": "flight_rental",
+        "total": "24944.39",
+        "total_range": null
+      },
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "市内交通按 420 CNY/天 × 6 天估算。",
+          "餐饮按 180 CNY/人/天 × 4 人 × 6 天估算。"
+        ],
+        "components": {
+          "hotels": "6800.00",
+          "hub_transfers": "280.00",
+          "local_transit": "2520.00",
+          "meals": "4320.00",
+          "misc": "300.00",
+          "ticket_taxes_and_baggage": "960.00",
+          "tickets": "10400.00"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 830,
+          "driving_fatigue": "none",
+          "in_destination_driving_min": 0,
+          "max_daily_driving_min": 0,
+          "self_transfer_count": 0,
+          "total_driving_km": 0.0,
+          "total_driving_min": 0,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "直飞 + 三亚市内打车包车",
+        "not_applicable_reason": null,
+        "option_id": "flight_transit",
+        "original_currency_totals": {
+          "CNY": "25580.00"
+        },
+        "scores": {
+          "badges": [
+            "免驾车",
+            "零中转"
+          ],
+          "cost": 97.5,
+          "driving_comfort": 100.0,
+          "duration": 93.4,
+          "total": 97.0,
+          "transfers": 100.0
+        },
+        "status": "complete",
+        "template": "flight_transit",
+        "total": "25580.00",
+        "total_range": null
+      },
+      {
+        "applicability": "not_applicable",
+        "assumptions": [],
+        "components": {},
+        "is_blocked_contender": false,
+        "metrics": {},
+        "missing_required": [],
+        "name": "全程自驾",
+        "not_applicable_reason": "北京至三亚单程超 2700 公里且需跨越琼州海峡轮渡，6 日往返纯驾驶耗时过长不具可行性。",
+        "option_id": "self_drive",
+        "original_currency_totals": {},
+        "scores": null,
+        "status": "not_applicable",
+        "template": "self_drive",
+        "total": null,
+        "total_range": null
+      }
+    ],
+    "priority_profile": "balanced",
+    "recommendation_status": "recommended",
+    "recommendation_summary": {
+      "headline_zh": "综合推荐「直飞 + 三亚机场租车（SUV）」（均衡优先，综合分 97.7，估算总额 24944.39 CNY）。",
+      "reasons_zh": [
+        "在「均衡优先」权重下综合得分 97.7（成本 100.0 / 耗时 100.0 / 中转 100.0 / 驾驶轻松度 85.0）。",
+        "门到门耗时约 12小时55分钟，中转 0 次（自助中转 0 次），驾驶疲劳等级为中等疲劳。",
+        "前 2 名分差在 2.0 分以内，按「完整优先 > 更低总成本 > 更短门到门耗时 > 字典序」确定胜出。"
+      ],
+      "vs_fastest": "为当前全部可比方案中门到门耗时最短方案（12小时55分钟）。",
+      "vs_lowest_cost": "为当前全部可比方案中总价最低方案（24944.39 CNY）。"
+    },
+    "recommended_option_id": "flight_rental",
+    "schema_version": "cost_comparison.v2",
+    "settlement_currency": "CNY",
+    "weights": {
+      "cost": 40,
+      "driving_comfort": 15,
+      "duration": 30,
+      "transfers": 15
+    }
+  },
+  "cost_inputs": {
+    "local_transit_per_day": {
+      "amount": "420",
+      "currency": "CNY"
+    },
+    "meal_per_person_day": {
+      "amount": "180",
+      "currency": "CNY"
+    },
+    "misc": {
+      "amount": "300",
+      "currency": "CNY"
+    },
+    "parking_per_day": {
+      "amount": "30",
+      "currency": "CNY"
+    }
+  },
+  "daily_plan_option_id": "flight_rental",
+  "daily_plans": [
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-01",
+      "day_index": 1,
+      "driving": {
+        "route_id": "route-syx-yalong-d1",
+        "summary": "三亚凤凰机场取车自驾至亚龙湾度假区酒店，38 km，约 50 分钟（海南环岛高速免通行费）。"
+      },
+      "energy": {
+        "conclusion": "当日行驶 38 km，累计 38 km（安全续航 440 km），无需中途加油。",
+        "source_ids": [
+          "src-amap-route-d1"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "亚龙湾百花谷商业街",
+          "category": "海南椰子鸡",
+          "name": "萌哒哒椰子鸡（亚龙湾百花谷店）",
+          "poi_source_id": "src-amap-food-yalong-1",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "135",
+            "min": "95"
+          },
+          "reason": "抵达首日晚餐就近选择，椰青原汤清爽不辣，适合亲子家庭。",
+          "source_id": "src-food-sanya"
+        },
+        {
+          "area_or_address": "亚龙湾东榕美食广场",
+          "category": "本地甜品小吃",
+          "name": "老海南清补凉甜品铺",
+          "poi_source_id": "src-amap-food-yalong-2",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "35",
+            "min": "20"
+          },
+          "reason": "晚饭后步行顺路打卡，冰爽椰奶清补凉解暑。",
+          "source_id": "src-food-sanya"
+        }
+      ],
+      "leg_ids": [
+        "leg-fr-out",
+        "leg-fr-drive-d1"
+      ],
+      "lodging": {
+        "hotel_id": "hotel-sanya-yalong-01",
+        "name": "亚龙湾海景度假酒店",
+        "source_id": "src-tripcom-hotel-yalong",
+        "type": "hotel"
+      },
+      "notes": [
+        "海南省高速公路不设收费站，通行费计入油价，故海南段92号汽油零售指导价（8.95元/L）高于内地省份。",
+        "机场取车时请重点拍摄车身划痕并确认初始满油刻度，以便第6日还车核验。"
+      ],
+      "timeline": [
+        {
+          "activity": "北京首都机场T3值机、行李托运与安检候机（预留90分钟）",
+          "kind": "buffer",
+          "leg_id": "leg-fr-out",
+          "source_id": "src-flyai-out",
+          "time": "07:00-08:30"
+        },
+        {
+          "activity": "乘坐国航 CA1353 北京PEK T3 直飞三亚SYX T1（含20kg托运行李）",
+          "kind": "transport",
+          "leg_id": "leg-fr-out",
+          "source_id": "src-flyai-out",
+          "ticket_id": "ticket-pek-syx-out",
+          "time": "08:30-12:35"
+        },
+        {
+          "activity": "三亚凤凰机场提取托运行李与出站（预留30分钟）",
+          "kind": "buffer",
+          "leg_id": "leg-fr-out",
+          "source_id": "src-flyai-out",
+          "time": "12:35-13:05"
+        },
+        {
+          "activity": "三亚凤凰机场租车中心验车取车（SUV 未知具体车款，核对油表满油状态）",
+          "kind": "buffer",
+          "leg_id": "leg-fr-drive-d1",
+          "source_id": "src-rental-syx-suv",
+          "time": "13:05-13:35"
+        },
+        {
+          "activity": "自驾前往亚龙湾海景度假酒店（38 km）",
+          "kind": "transport",
+          "leg_id": "leg-fr-drive-d1",
+          "source_id": "src-amap-route-d1",
+          "time": "13:35-14:25"
+        },
+        {
+          "activity": "办理入住并在房间短休换装",
+          "hotel_id": "hotel-sanya-yalong-01",
+          "kind": "lodging",
+          "source_id": "src-tripcom-hotel-yalong",
+          "time": "14:30-15:15"
+        },
+        {
+          "activity": "亚龙湾公共海滩亲子踏浪与日落漫步",
+          "area": "亚龙湾",
+          "coords": {
+            "lat": 18.2028,
+            "lon": 109.6392
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-sanya",
+          "time": "16:00-17:45"
+        },
+        {
+          "activity": "百花谷商业街享用椰子鸡晚餐与清补凉",
+          "area": "亚龙湾",
+          "coords": {
+            "lat": 18.2035,
+            "lon": 109.6388
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-yalong-1",
+          "time": "18:15-19:45"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-01",
+        "source_id": "src-open-meteo-weather-三亚-2026-10-01-to-2026-10-06",
+        "summary": "晴间多云，25.1-31.2°C，降水概率 20%，降水量 0.4 mm，最大风速 18.5 km/h，紫外线指数 8.6"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-02",
+      "day_index": 2,
+      "driving": {
+        "route_id": "route-yalong-sunbay-d2",
+        "summary": "亚龙湾出发，顺路游览亚龙湾热带天堂森林公园与太阳湾最美盘山海景公路，往返 42 km，约 65 分钟。"
+      },
+      "energy": {
+        "conclusion": "当日行驶 42 km，累计 80 km（安全续航 440 km），无需中途加油。",
+        "source_ids": [
+          "src-amap-route-d2"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "亚龙湾奥特莱斯海鲜广场",
+          "category": "海南海鲜",
+          "name": "阿浪海鲜连锁（亚龙湾店）",
+          "poi_source_id": "src-amap-food-yalong-3",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "180",
+            "min": "120"
+          },
+          "reason": "明码标价现捞加工，椒盐皮皮虾与清蒸石斑口碑稳定。",
+          "source_id": "src-food-sanya"
+        },
+        {
+          "area_or_address": "吉阳区博后村主街",
+          "category": "海南粉小吃",
+          "name": "海南粉老字号档口（博后村）",
+          "poi_source_id": "src-amap-food-yalong-4",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "30",
+            "min": "18"
+          },
+          "reason": "森林公园下山顺路品尝本地腌粉与抱罗粉。",
+          "source_id": "src-food-sanya"
+        },
+        {
+          "area_or_address": "亚龙湾东榕美食广场",
+          "category": "粤菜茶点",
+          "name": "东榕喜家港式茶餐厅",
+          "poi_source_id": "src-amap-food-yalong-2",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "120",
+            "min": "80"
+          },
+          "reason": "晚间口味温和清淡，兼顾孩子与长辈。",
+          "source_id": "src-food-sanya"
+        }
+      ],
+      "leg_ids": [
+        "leg-fr-drive-d2"
+      ],
+      "lodging": {
+        "hotel_id": "hotel-sanya-yalong-01",
+        "name": "亚龙湾海景度假酒店",
+        "source_id": "src-tripcom-hotel-yalong",
+        "type": "hotel"
+      },
+      "notes": [
+        "太阳湾盘山公路弯道较多且观景车位有限，请减速慢行并在合规停靠区拍照。"
+      ],
+      "timeline": [
+        {
+          "activity": "酒店自助早餐并做好高倍防晒准备",
+          "kind": "meal",
+          "source_id": "src-tripcom-hotel-yalong",
+          "time": "08:30-09:15"
+        },
+        {
+          "activity": "游览亚龙湾热带天堂森林公园（过江龙索桥与山顶观景台）",
+          "area": "亚龙湾森林公园",
+          "coords": {
+            "lat": 18.241,
+            "lon": 109.631
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-sanya",
+          "time": "09:30-12:30"
+        },
+        {
+          "activity": "博后村品尝海南粉与简餐并避开正午烈日",
+          "area": "博后村",
+          "coords": {
+            "lat": 18.2345,
+            "lon": 109.622
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-yalong-4",
+          "time": "12:45-14:00"
+        },
+        {
+          "activity": "自驾太阳湾盘山公路观景与太阳湾细沙海滩亲子戏水",
+          "area": "太阳湾",
+          "coords": {
+            "lat": 18.1865,
+            "lon": 109.612
+          },
+          "kind": "sightseeing",
+          "leg_id": "leg-fr-drive-d2",
+          "source_id": "src-amap-route-d2",
+          "time": "14:30-17:30"
+        },
+        {
+          "activity": "亚龙湾奥特莱斯海鲜广场晚餐",
+          "area": "亚龙湾",
+          "coords": {
+            "lat": 18.2108,
+            "lon": 109.6365
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-yalong-3",
+          "time": "18:30-20:00"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-02",
+        "source_id": "src-open-meteo-weather-三亚-2026-10-01-to-2026-10-06",
+        "summary": "多云，24.9-30.8°C，降水概率 35%，降水量 1.2 mm，最大风速 21 km/h，紫外线指数 8.1"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-03",
+      "day_index": 3,
+      "driving": {
+        "route_id": "route-yalong-haitang-d3",
+        "summary": "亚龙湾往返海棠湾蜈支洲岛码头及海棠湾免税区，76 km，约 95 分钟。"
+      },
+      "energy": {
+        "conclusion": "当日行驶 76 km，累计 156 km（安全续航 440 km），无需中途加油。",
+        "source_ids": [
+          "src-amap-route-d3"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "海棠区龙海风情小镇",
+          "category": "海南本帮菜",
+          "name": "琼乡阁海南菜（海棠湾店）",
+          "poi_source_id": "src-amap-food-haitang-1",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "140",
+            "min": "100"
+          },
+          "reason": "主打文昌鸡与定安黑猪，午后从码头上岸顺路用餐。",
+          "source_id": "src-food-sanya"
+        },
+        {
+          "area_or_address": "海棠北路68号",
+          "category": "海南糟粕醋",
+          "name": "海棠68环球美食街糟粕醋火锅",
+          "poi_source_id": "src-amap-food-haitang-2",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "135",
+            "min": "95"
+          },
+          "reason": "酸辣开胃的海南特色锅底，配文昌鸡与鲜虾。",
+          "source_id": "src-food-sanya"
+        },
+        {
+          "area_or_address": "亚龙湾百花谷商业街",
+          "category": "水果甜饮",
+          "name": "亚龙湾鲜榨热带水果吧",
+          "poi_source_id": "src-amap-food-yalong-1",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "45",
+            "min": "25"
+          },
+          "reason": "返程回亚龙湾补水，现切芒果与红心火龙果。",
+          "source_id": "src-food-sanya"
+        }
+      ],
+      "leg_ids": [
+        "leg-fr-drive-d3"
+      ],
+      "lodging": {
+        "hotel_id": "hotel-sanya-yalong-01",
+        "name": "亚龙湾海景度假酒店",
+        "source_id": "src-tripcom-hotel-yalong",
+        "type": "hotel"
+      },
+      "notes": [
+        "当日预报小阵雨（降水概率 65%），建议早班登岛、午后转入免税城等室内空间；离岛免税提货需核对离岛航班时间。"
+      ],
+      "timeline": [
+        {
+          "activity": "自驾前往海棠湾蜈支洲岛旅游码头停车场",
+          "kind": "transport",
+          "leg_id": "leg-fr-drive-d3",
+          "source_id": "src-amap-route-d3",
+          "time": "08:15-09:05"
+        },
+        {
+          "activity": "乘船登蜈支洲岛游览白沙滩与观日岩（小阵雨间隙灵活避雨）",
+          "area": "蜈支洲岛",
+          "coords": {
+            "lat": 18.313,
+            "lon": 109.761
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-sanya",
+          "time": "09:15-13:30"
+        },
+        {
+          "activity": "海棠湾龙海风情小镇享用海南菜午餐",
+          "area": "海棠湾",
+          "coords": {
+            "lat": 18.334,
+            "lon": 109.742
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-haitang-1",
+          "time": "13:45-15:00"
+        },
+        {
+          "activity": "三亚国际免税城室内逛购与亲子休息（规避午后阵雨）",
+          "area": "海棠湾免税城",
+          "coords": {
+            "lat": 18.361,
+            "lon": 109.748
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-sanya",
+          "time": "15:15-17:30"
+        },
+        {
+          "activity": "自驾返回亚龙湾度假区",
+          "kind": "transport",
+          "leg_id": "leg-fr-drive-d3",
+          "source_id": "src-amap-route-d3",
+          "time": "17:45-18:35"
+        },
+        {
+          "activity": "亚龙湾东榕美食广场简餐与热带水果甜饮",
+          "area": "亚龙湾",
+          "coords": {
+            "lat": 18.2035,
+            "lon": 109.6388
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-yalong-2",
+          "time": "18:45-20:00"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-03",
+        "source_id": "src-open-meteo-weather-三亚-2026-10-01-to-2026-10-06",
+        "summary": "小阵雨，24.3-29.5°C，降水概率 65%，降水量 5.8 mm，最大风速 24.3 km/h，紫外线指数 6.4"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-04",
+      "day_index": 4,
+      "driving": {
+        "route_id": "route-yalong-dadonghai-d4",
+        "summary": "雨天弹性短途：亚龙湾往返大东海及鹿回头片区，48 km，约 70 分钟。"
+      },
+      "energy": {
+        "conclusion": "当日行驶 48 km，累计 204 km（安全续航 440 km），无需中途加油。",
+        "source_ids": [
+          "src-amap-route-d4"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "吉阳区榆亚路大东海片区",
+          "category": "海南文昌鸡",
+          "name": "沿江海南菜（大东海店）",
+          "poi_source_id": "src-amap-food-ddh-1",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "130",
+            "min": "90"
+          },
+          "reason": "传统白切文昌鸡与椰子饭，雨天室内环境舒适。",
+          "source_id": "src-food-sanya"
+        },
+        {
+          "area_or_address": "天涯区新建街",
+          "category": "三亚特色粉",
+          "name": "第一市场港门粉老店",
+          "poi_source_id": "src-amap-food-ddh-2",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "30",
+            "min": "18"
+          },
+          "reason": "鲜海鱼汤底港门粉配虾饼，适合雨天暖胃。",
+          "source_id": "src-food-sanya"
+        },
+        {
+          "area_or_address": "亚龙湾龙海路8号",
+          "category": "粤菜家庭餐",
+          "name": "亚龙湾酒店中餐厅粤式小炒",
+          "poi_source_id": "src-amap-hotel-yalong",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "150",
+            "min": "110"
+          },
+          "reason": "若晚间持续降雨可直接酒店内用餐免淋雨。",
+          "source_id": "src-food-sanya"
+        }
+      ],
+      "leg_ids": [
+        "leg-fr-drive-d4"
+      ],
+      "lodging": {
+        "hotel_id": "hotel-sanya-yalong-01",
+        "name": "亚龙湾海景度假酒店",
+        "source_id": "src-tripcom-hotel-yalong",
+        "type": "hotel"
+      },
+      "notes": [
+        "Open-Meteo 预报 10 月 4 日小雨（12.6 mm，降水概率 80%），已主动将户外出海改为室内科普+酒店休整弹性节奏。"
+      ],
+      "timeline": [
+        {
+          "activity": "雨天慢节奏：酒店儿童俱乐部与恒温泳池休闲",
+          "kind": "free_time",
+          "source_id": "src-tripcom-hotel-yalong",
+          "time": "09:30-11:30"
+        },
+        {
+          "activity": "自驾前往大东海片区（24 km）",
+          "kind": "transport",
+          "leg_id": "leg-fr-drive-d4",
+          "source_id": "src-amap-route-d4",
+          "time": "11:45-12:20"
+        },
+        {
+          "activity": "大东海室内餐厅享用文昌鸡与椰子饭午餐",
+          "area": "大东海",
+          "coords": {
+            "lat": 18.2235,
+            "lon": 109.521
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-ddh-1",
+          "time": "12:30-13:45"
+        },
+        {
+          "activity": "三亚自然博物馆/室内海洋科普馆雨天备选游览",
+          "area": "大东海商圈",
+          "coords": {
+            "lat": 18.229,
+            "lon": 109.514
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-sanya",
+          "time": "14:00-16:00"
+        },
+        {
+          "activity": "视雨势登鹿回头观景台俯瞰三亚湾全景（若雨大改为大东海咖啡馆休整）",
+          "area": "鹿回头",
+          "coords": {
+            "lat": 18.2215,
+            "lon": 109.509
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-sanya",
+          "time": "16:15-17:45"
+        },
+        {
+          "activity": "自驾返回亚龙湾海景度假酒店",
+          "kind": "transport",
+          "leg_id": "leg-fr-drive-d4",
+          "source_id": "src-amap-route-d4",
+          "time": "18:00-18:35"
+        },
+        {
+          "activity": "酒店中餐厅享用粤式家庭晚餐",
+          "area": "亚龙湾",
+          "coords": {
+            "lat": 18.2015,
+            "lon": 109.635
+          },
+          "kind": "meal",
+          "source_id": "src-amap-hotel-yalong",
+          "time": "18:45-20:00"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-04",
+        "source_id": "src-open-meteo-weather-三亚-2026-10-01-to-2026-10-06",
+        "summary": "小雨，23.8-28.4°C，降水概率 80%，降水量 12.6 mm，最大风速 27.8 km/h，紫外线指数 5.2"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-05",
+      "day_index": 5,
+      "driving": {
+        "route_id": "route-yalong-nanshan-d5",
+        "summary": "西线人文海岸日：亚龙湾往返南山文化旅游区与天涯小镇，往返 116 km，约 145 分钟。"
+      },
+      "energy": {
+        "conclusion": "当日行驶 116 km，累计 320 km（安全续航 440 km），油量充裕无需中途补能。",
+        "source_ids": [
+          "src-amap-route-d5"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "南山文化旅游区内",
+          "category": "禅意素斋",
+          "name": "南山缘起楼素斋餐厅",
+          "poi_source_id": "src-amap-food-nanshan-1",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "98",
+            "min": "68"
+          },
+          "reason": "景区内顺路午餐，菜品清淡适合全家游览间隙补充体力。",
+          "source_id": "src-food-sanya"
+        },
+        {
+          "area_or_address": "天涯区马岭社区海滨蓝白街巷",
+          "category": "海景下午茶",
+          "name": "天涯小镇临海咖啡与椰子冻小馆",
+          "poi_source_id": "src-amap-food-tianya-1",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "60",
+            "min": "35"
+          },
+          "reason": "午后吹海风歇脚，现开老椰冻与手冲咖啡。",
+          "source_id": "src-food-sanya"
+        },
+        {
+          "area_or_address": "亚龙湾博后村商业区",
+          "category": "海南海鲜",
+          "name": "林姐香味海鲜（亚龙湾博后店）",
+          "poi_source_id": "src-amap-food-yalong-3",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "170",
+            "min": "120"
+          },
+          "reason": "最后一晚告别海鲜大餐，返回亚龙湾后就近享用。",
+          "source_id": "src-food-sanya"
+        }
+      ],
+      "leg_ids": [
+        "leg-fr-drive-d5"
+      ],
+      "lodging": {
+        "hotel_id": "hotel-sanya-yalong-01",
+        "name": "亚龙湾海景度假酒店",
+        "source_id": "src-tripcom-hotel-yalong",
+        "type": "hotel"
+      },
+      "notes": [
+        "南山景区面积较大，建议携老人/儿童购景区观光车通票以控制步行强度。"
+      ],
+      "timeline": [
+        {
+          "activity": "沿海南环岛高速自驾前往南山文化旅游区（58 km）",
+          "kind": "transport",
+          "leg_id": "leg-fr-drive-d5",
+          "source_id": "src-amap-route-d5",
+          "time": "08:30-09:40"
+        },
+        {
+          "activity": "游览南山文化旅游区与海上观音广场（建议乘坐景区观光车省力）",
+          "area": "南山景区",
+          "coords": {
+            "lat": 18.301,
+            "lon": 109.208
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-sanya",
+          "time": "09:45-12:45"
+        },
+        {
+          "activity": "南山缘起楼素斋午餐与午休",
+          "area": "南山景区",
+          "coords": {
+            "lat": 18.3022,
+            "lon": 109.211
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-nanshan-1",
+          "time": "12:50-14:00"
+        },
+        {
+          "activity": "返程顺路停靠天涯小镇蓝白海滨街巷漫步与下午茶",
+          "area": "天涯小镇",
+          "coords": {
+            "lat": 18.2925,
+            "lon": 109.349
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-sanya",
+          "time": "14:15-16:45"
+        },
+        {
+          "activity": "自驾返回亚龙湾度假区",
+          "kind": "transport",
+          "leg_id": "leg-fr-drive-d5",
+          "source_id": "src-amap-route-d5",
+          "time": "17:00-18:10"
+        },
+        {
+          "activity": "亚龙湾博后村海鲜告别晚餐",
+          "area": "亚龙湾",
+          "coords": {
+            "lat": 18.2115,
+            "lon": 109.634
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-yalong-3",
+          "time": "18:30-20:00"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-05",
+        "source_id": "src-open-meteo-weather-三亚-2026-10-01-to-2026-10-06",
+        "summary": "多云，24.5-30.1°C，降水概率 30%，降水量 0.8 mm，最大风速 19.4 km/h，紫外线指数 7.8"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-06",
+      "day_index": 6,
+      "driving": {
+        "route_id": "route-yalong-syx-d6",
+        "summary": "亚龙湾自驾前往三亚凤凰机场还车（途经机场旁加油站满油加注），38 km，约 50 分钟。"
+      },
+      "energy": {
+        "conclusion": "当日行驶 38 km，全程累计 358 km（安全续航 440 km），无需中途必停；末段还车前请于中国石化凤凰机场加油站加满92号汽油并保留小票以满油还车。",
+        "source_ids": [
+          "src-amap-route-d6",
+          "src-amap-gas-syx"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "亚龙湾商业中心",
+          "category": "海南后安粉",
+          "name": "亚龙湾后安粉早餐馆",
+          "poi_source_id": "src-amap-food-yalong-2",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "45",
+            "min": "25"
+          },
+          "reason": "返程日上午清淡简餐，顺手购买椰子糖与兴隆咖啡伴手礼。",
+          "source_id": "src-food-sanya"
+        },
+        {
+          "area_or_address": "亚龙湾东榕美食广场",
+          "category": "海南鸡饭",
+          "name": "三亚湾椰香鸡饭午餐厅",
+          "poi_source_id": "src-amap-food-yalong-1",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "90",
+            "min": "60"
+          },
+          "reason": "退房后便捷午餐，不耽误下午前往机场还车。",
+          "source_id": "src-food-sanya"
+        }
+      ],
+      "leg_ids": [
+        "leg-fr-drive-d6",
+        "leg-fr-ret"
+      ],
+      "lodging": {
+        "leg_id": "leg-fr-ret",
+        "name": "当日返程抵京",
+        "source_id": "src-flyai-ret",
+        "ticket_id": "ticket-syx-pek-ret",
+        "type": "return_home"
+      },
+      "notes": [
+        "租车末段还车提醒：请在抵达三亚凤凰机场前于中国石化凤凰机场加油站加满油箱并留存加油小票，避免租车公司收取高额加油服务费。",
+        "如购买离岛免税品，请预留机场安检后提货排队时间。"
+      ],
+      "timeline": [
+        {
+          "activity": "亚龙湾滨海栈道晨间漫步与伴手礼采买",
+          "area": "亚龙湾",
+          "coords": {
+            "lat": 18.2028,
+            "lon": 109.6392
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-sanya",
+          "time": "09:00-10:45"
+        },
+        {
+          "activity": "办理酒店退房并装车核对随身证件与免税提货单",
+          "hotel_id": "hotel-sanya-yalong-01",
+          "kind": "lodging",
+          "source_id": "src-tripcom-hotel-yalong",
+          "time": "11:00-11:30"
+        },
+        {
+          "activity": "东榕美食广场享用返程前午餐",
+          "area": "亚龙湾",
+          "coords": {
+            "lat": 18.2035,
+            "lon": 109.6388
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-yalong-1",
+          "time": "11:45-13:00"
+        },
+        {
+          "activity": "自驾前往三亚凤凰机场并顺路在中国石化凤凰机场加油站满油加注（38 km）",
+          "kind": "transport",
+          "leg_id": "leg-fr-drive-d6",
+          "source_id": "src-amap-route-d6",
+          "time": "14:25-15:15"
+        },
+        {
+          "activity": "机场租车中心满油验车还车并办结押金预授权解冻（预留25分钟）",
+          "kind": "buffer",
+          "leg_id": "leg-fr-drive-d6",
+          "source_id": "src-rental-syx-suv",
+          "time": "15:15-15:40"
+        },
+        {
+          "activity": "三亚凤凰机场T1值机、行李托运、安检与离岛免税提货（预留110分钟）",
+          "kind": "buffer",
+          "leg_id": "leg-fr-ret",
+          "source_id": "src-flyai-ret",
+          "time": "15:40-17:30"
+        },
+        {
+          "activity": "乘坐国航 CA1354 三亚SYX T1 直飞北京PEK T3（含20kg托运行李）",
+          "kind": "transport",
+          "leg_id": "leg-fr-ret",
+          "source_id": "src-flyai-ret",
+          "ticket_id": "ticket-syx-pek-ret",
+          "time": "17:30-21:35"
+        },
+        {
+          "activity": "北京首都机场T3提取托运行李与出站返家（预留30分钟）",
+          "kind": "buffer",
+          "leg_id": "leg-fr-ret",
+          "source_id": "src-flyai-ret",
+          "time": "21:35-22:05"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-06",
+        "source_id": "src-open-meteo-weather-三亚-2026-10-01-to-2026-10-06",
+        "summary": "晴，25-31.6°C，降水概率 10%，降水量 0 mm，最大风速 16.2 km/h，紫外线指数 9.1"
+      }
+    }
+  ],
+  "energy_plan": {
+    "options": [
+      {
+        "mandatory_stop_count": 0,
+        "option_id": "flight_rental",
+        "option_name": "直飞 + 三亚机场租车（SUV）",
+        "template": "flight_rental",
+        "total_distance_km": 358.0,
+        "vehicles": [
+          {
+            "applied_defaults": [
+              "usable_range_km",
+              "reserve_ratio",
+              "fuel_consumption_l_per_100km"
+            ],
+            "assumptions": [
+              "Rental vehicle 'veh-sanya-rental-suv' uses conservative_default physical specs (suv gasoline: usable_range_km=550.0, reserve_ratio=0.2, practical_range_km=440.0); requires rental_vehicle_assumed risk disclosure."
+            ],
+            "energy_bucket": "gasoline",
+            "energy_type": "gasoline",
+            "kind": "gas_station",
+            "legs": [
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 38.0,
+                "cumulative_km_before": 0.0,
+                "date": "2026-10-01",
+                "day_index": 1,
+                "distance_km": 38.0,
+                "kind": "gas_station",
+                "leg_id": "leg-fr-drive-d1",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 440.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "in_destination",
+                "route_id": "route-syx-yalong-d1",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 80.0,
+                "cumulative_km_before": 38.0,
+                "date": "2026-10-02",
+                "day_index": 2,
+                "distance_km": 42.0,
+                "kind": "gas_station",
+                "leg_id": "leg-fr-drive-d2",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 440.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "in_destination",
+                "route_id": "route-yalong-sunbay-d2",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 156.0,
+                "cumulative_km_before": 80.0,
+                "date": "2026-10-03",
+                "day_index": 3,
+                "distance_km": 76.0,
+                "kind": "gas_station",
+                "leg_id": "leg-fr-drive-d3",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 440.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "in_destination",
+                "route_id": "route-yalong-haitang-d3",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 204.0,
+                "cumulative_km_before": 156.0,
+                "date": "2026-10-04",
+                "day_index": 4,
+                "distance_km": 48.0,
+                "kind": "gas_station",
+                "leg_id": "leg-fr-drive-d4",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 440.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "in_destination",
+                "route_id": "route-yalong-dadonghai-d4",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 320.0,
+                "cumulative_km_before": 204.0,
+                "date": "2026-10-05",
+                "day_index": 5,
+                "distance_km": 116.0,
+                "kind": "gas_station",
+                "leg_id": "leg-fr-drive-d5",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 440.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "in_destination",
+                "route_id": "route-yalong-nanshan-d5",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve. Return-full energy check required before rental drop-off.",
+                "cumulative_km_after": 358.0,
+                "cumulative_km_before": 320.0,
+                "date": "2026-10-06",
+                "day_index": 6,
+                "distance_km": 38.0,
+                "kind": "gas_station",
+                "leg_id": "leg-fr-drive-d6",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 440.0,
+                "return_refuel_note": "Rental vehicle final leg: verify full-to-full fuel policy and refuel before drop-off.",
+                "return_refuel_reminder": true,
+                "role": "in_destination",
+                "route_id": "route-yalong-syx-d6",
+                "stop_trigger": null,
+                "stops": []
+              }
+            ],
+            "mandatory_stop_count": 0,
+            "model": null,
+            "needs_rental_vehicle_assumed_risk": true,
+            "ownership": "rental",
+            "practical_range_km": 440.0,
+            "reserve_ratio": 0.2,
+            "spec_source": "conservative_default",
+            "total_distance_km": 358.0,
+            "usable_range_km": 550.0,
+            "vehicle_class": "suv",
+            "vehicle_id": "veh-sanya-rental-suv"
+          }
+        ]
+      }
+    ],
+    "primary_option_id": "flight_rental",
+    "schema_version": "energy_plan.v2",
+    "scope": "primary_option"
+  },
+  "energy_pois": [
+    {
+      "coords": {
+        "lat": 18.3018,
+        "lon": 109.4235
+      },
+      "kind": "gas_station",
+      "km_marker": 35.0,
+      "name_zh": "中国石化凤凰机场加油站",
+      "route_id": "route-yalong-syx-d6",
+      "source_id": "src-amap-gas-syx"
+    }
+  ],
+  "fx_rates": [],
+  "generated_at": "2026-09-25T10:30:00+08:00",
+  "hotels": [
+    {
+      "address": "三亚市吉阳区亚龙湾国家旅游度假区龙海路8号",
+      "check_in": "2026-10-01",
+      "check_out": "2026-10-06",
+      "city": "三亚",
+      "coords": {
+        "lat": 18.2015,
+        "lon": 109.635
+      },
+      "id": "hotel-sanya-yalong-01",
+      "name": "亚龙湾海景度假酒店",
+      "nightly_rate": {
+        "amount": "680",
+        "currency": "CNY"
+      },
+      "nights": 5,
+      "poi_source_id": "src-amap-hotel-yalong",
+      "rating": 4.7,
+      "rooms": 2,
+      "source_id": "src-tripcom-hotel-yalong"
+    }
+  ],
+  "risks": [
+    {
+      "code": "option_not_applicable",
+      "details": "北京至三亚单程超 2700 公里且需跨越琼州海峡滚装轮渡，6 日往返纯驾驶耗时过长不具可行性，已标记为 not_applicable。",
+      "option_id": "self_drive",
+      "severity": "info",
+      "title": "全程自驾（北京至三亚）不适用"
+    },
+    {
+      "code": "rental_vehicle_assumed",
+      "details": "三亚机场租赁 SUV 未绑定具体车款，成本与补能引擎按 ADR-0005 保守物理预设（汽油 SUV 550 km 可用续航、20% 安全余量、有效安全续航 440 km、油耗 9.5 L/100km）测算；油价采用海南官方 92# 指导价 8.95 元/L，实际取车后请核对车型油箱与油耗。",
+      "option_id": "flight_rental",
+      "severity": "medium",
+      "title": "目的地租车未指定具体车款（已套用保守物理预设）",
+      "vehicle_id": "veh-sanya-rental-suv"
+    },
+    {
+      "code": "weather_rain_contingency",
+      "details": "Open-Meteo 预报 10 月 3 日小阵雨（65%）、10 月 4 日小雨（80%，12.6 mm），已安排室内科普馆、免税城与酒店休闲弹性衔接，若海浪偏大导致蜈支洲岛停航可改为三亚国际免税城与亚龙湾室内活动。",
+      "severity": "low",
+      "title": "第3—4日热带阵雨与小雨预案"
+    }
+  ],
+  "routes": [
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 38,
+      "duration_min": 50,
+      "id": "route-syx-yalong-d1",
+      "mode": "rental_car",
+      "origin": {
+        "code": "SYX",
+        "jurisdiction": "CN",
+        "name_zh": "三亚凤凰国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-d1",
+      "toll": {
+        "amount": "0",
+        "currency": "CNY"
+      },
+      "toll_status": "confirmed_zero",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "太阳湾公路与亚龙湾热带天堂森林公园",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 42,
+      "duration_min": 65,
+      "id": "route-yalong-sunbay-d2",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-d2",
+      "toll": {
+        "amount": "0",
+        "currency": "CNY"
+      },
+      "toll_status": "confirmed_zero",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "海棠湾与蜈支洲岛码头",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 76,
+      "duration_min": 95,
+      "id": "route-yalong-haitang-d3",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-d3",
+      "toll": {
+        "amount": "0",
+        "currency": "CNY"
+      },
+      "toll_status": "confirmed_zero",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "鹿回头与大东海片区",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 48,
+      "duration_min": 70,
+      "id": "route-yalong-dadonghai-d4",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-d4",
+      "toll": {
+        "amount": "0",
+        "currency": "CNY"
+      },
+      "toll_status": "confirmed_zero",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "南山文化旅游区与天涯小镇",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 116,
+      "duration_min": 145,
+      "id": "route-yalong-nanshan-d5",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-d5",
+      "toll": {
+        "amount": "0",
+        "currency": "CNY"
+      },
+      "toll_status": "confirmed_zero",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "code": "SYX",
+        "jurisdiction": "CN",
+        "name_zh": "三亚凤凰国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 38,
+      "duration_min": 50,
+      "id": "route-yalong-syx-d6",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-d6",
+      "toll": {
+        "amount": "0",
+        "currency": "CNY"
+      },
+      "toll_status": "confirmed_zero",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 38,
+      "duration_min": 50,
+      "fare": {
+        "amount": "140",
+        "currency": "CNY"
+      },
+      "id": "route-syx-taxi-d1",
+      "mode": "taxi_rideshare",
+      "origin": {
+        "code": "SYX",
+        "jurisdiction": "CN",
+        "name_zh": "三亚凤凰国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-d1",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "code": "SYX",
+        "jurisdiction": "CN",
+        "name_zh": "三亚凤凰国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 38,
+      "duration_min": 50,
+      "fare": {
+        "amount": "140",
+        "currency": "CNY"
+      },
+      "id": "route-syx-taxi-d6",
+      "mode": "taxi_rideshare",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "三亚亚龙湾度假区",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-d6",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    }
+  ],
+  "schema_version": "trip_bundle.v2",
+  "sources": [
+    {
+      "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)",
+      "coverage_status": "exact",
+      "covered_dates": [
+        "2026-10-01",
+        "2026-10-02",
+        "2026-10-03",
+        "2026-10-04",
+        "2026-10-05",
+        "2026-10-06"
+      ],
+      "details": "覆盖 6 日精确预报（2026-10-01 至 2026-10-06）；Weather data by Open-Meteo.com (CC BY 4.0)",
+      "id": "src-open-meteo-weather-三亚-2026-10-01-to-2026-10-06",
+      "label": "Open-Meteo 天气预报：三亚 2026-10-01 至 2026-10-06",
+      "provider": "Open-Meteo",
+      "provider_id": "open_meteo",
+      "retrieved_at": "2026-09-25T10:00:00+08:00",
+      "url": "https://api.open-meteo.com/v1/forecast?latitude=18.25&longitude=109.5&daily=weather_code%2Ctemperature_2m_max%2Ctemperature_2m_min%2Cprecipitation_sum%2Cprecipitation_probability_max%2Cwind_speed_10m_max%2Cuv_index_max&forecast_days=16&timezone=Asia%2FShanghai"
+    },
+    {
+      "details": "2026-10-01 08:30-12:35，经济舱票面 1280 CNY/人 + 税费 120 CNY/人，含 20kg 托运行李，退改规已核验。",
+      "id": "src-flyai-out",
+      "label": "去程航班：国航 CA1353（PEK T3 -> SYX T1）",
+      "provider": "Fliggy FlyAI",
+      "provider_id": "flyai",
+      "retrieved_at": "2026-09-25T10:05:00+08:00"
+    },
+    {
+      "details": "2026-10-06 17:30-21:35，经济舱票面 1320 CNY/人 + 税费 120 CNY/人，含 20kg 托运行李，退改规已核验。",
+      "id": "src-flyai-ret",
+      "label": "返程航班：国航 CA1354（SYX T1 -> PEK T3）",
+      "provider": "Fliggy FlyAI",
+      "provider_id": "flyai",
+      "retrieved_at": "2026-09-25T10:06:00+08:00"
+    },
+    {
+      "details": "海南省发改委成品油价格公示：92# 汽油 8.95 CNY/L（含高速通行附加费）。",
+      "id": "src-fuel-hainan-92",
+      "label": "海南省92号汽油零售指导价",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-09-25T10:08:00+08:00"
+    },
+    {
+      "details": "机场店同店取还，SUV 级别 280 CNY/日 × 6 天，满油取还，异地费 0。",
+      "id": "src-rental-syx-suv",
+      "label": "三亚凤凰机场 SUV 6日租车快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-09-25T10:10:00+08:00"
+    },
+    {
+      "details": "2026-10-01 至 2026-10-06 共 5 晚 × 2 间，680 CNY/间/晚含双早。",
+      "id": "src-tripcom-hotel-yalong",
+      "label": "亚龙湾海景度假酒店5晚房价快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-09-25T10:12:00+08:00"
+    },
+    {
+      "details": "三亚市吉阳区亚龙湾龙海路8号，坐标 18.2015,109.6350，提供住客停车场。",
+      "id": "src-amap-hotel-yalong",
+      "label": "高德 POI 核验：亚龙湾海景度假酒店",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:13:00+08:00"
+    },
+    {
+      "details": "38 km，约 50 分钟，海南环岛高速免过路费（confirmed_zero）。",
+      "id": "src-amap-route-d1",
+      "label": "高德驾车路线：凤凰机场 -> 亚龙湾",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:15:00+08:00"
+    },
+    {
+      "details": "42 km，约 65 分钟，无收费站（confirmed_zero）。",
+      "id": "src-amap-route-d2",
+      "label": "高德驾车路线：亚龙湾森林公园与太阳湾环线",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:16:00+08:00"
+    },
+    {
+      "details": "往返 76 km，约 95 分钟，海南高速免过路费（confirmed_zero）。",
+      "id": "src-amap-route-d3",
+      "label": "高德驾车路线：亚龙湾 <-> 海棠湾/蜈支洲岛码头",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:17:00+08:00"
+    },
+    {
+      "details": "往返 48 km，约 70 分钟，无收费站（confirmed_zero）。",
+      "id": "src-amap-route-d4",
+      "label": "高德驾车路线：亚龙湾 <-> 鹿回头与大东海",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:18:00+08:00"
+    },
+    {
+      "details": "往返 116 km，约 145 分钟，海南环岛高速免过路费（confirmed_zero）。",
+      "id": "src-amap-route-d5",
+      "label": "高德驾车路线：亚龙湾 <-> 南山文化旅游区与天涯小镇",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:19:00+08:00"
+    },
+    {
+      "details": "38 km，约 50 分钟，无收费站（confirmed_zero）。",
+      "id": "src-amap-route-d6",
+      "label": "高德驾车路线：亚龙湾 -> 凤凰机场还车",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:20:00+08:00"
+    },
+    {
+      "details": "距三亚凤凰机场航站楼约 3 km，24 小时营业，支持 92#/95# 汽油，用于末段满油还车。",
+      "id": "src-amap-gas-syx",
+      "label": "高德加油站 POI：中国石化凤凰机场加油站",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:21:00+08:00"
+    },
+    {
+      "details": "核验各景区地址、坐标、停车入口与游览动线。",
+      "id": "src-amap-poi-sanya",
+      "label": "高德景区 POI 核验：亚龙湾/蜈支洲/大东海/南山/天涯小镇",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:22:00+08:00"
+    },
+    {
+      "details": "结合本地风味榜单筛选椰子鸡、糟粕醋、海南粉、海鲜及素斋推荐理由。",
+      "id": "src-food-sanya",
+      "label": "三亚本地餐饮口碑与品类参考",
+      "provider": "Bundled reference",
+      "provider_id": "bundled_reference",
+      "retrieved_at": "2026-09-25T10:23:00+08:00"
+    },
+    {
+      "details": "核验百花谷商业街门店营业状态与坐标。",
+      "id": "src-amap-food-yalong-1",
+      "label": "高德餐饮 POI：亚龙湾百花谷椰子鸡与鸡饭",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:24:00+08:00"
+    },
+    {
+      "details": "核验东榕美食广场甜品、茶点与简餐门店地址。",
+      "id": "src-amap-food-yalong-2",
+      "label": "高德餐饮 POI：亚龙湾东榕美食广场",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:24:00+08:00"
+    },
+    {
+      "details": "核验亚龙湾奥特莱斯海鲜广场及博后村海鲜门店坐标。",
+      "id": "src-amap-food-yalong-3",
+      "label": "高德餐饮 POI：亚龙湾奥特莱斯与博后村海鲜店",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:25:00+08:00"
+    },
+    {
+      "details": "核验博后村主街粉面门店位置。",
+      "id": "src-amap-food-yalong-4",
+      "label": "高德餐饮 POI：博后村海南粉档口",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:25:00+08:00"
+    },
+    {
+      "details": "核验海棠湾龙海风情小镇门店位置与营业时段。",
+      "id": "src-amap-food-haitang-1",
+      "label": "高德餐饮 POI：海棠湾龙海风情小镇琼菜馆",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:26:00+08:00"
+    },
+    {
+      "details": "核验海棠北路68号美食街门店坐标。",
+      "id": "src-amap-food-haitang-2",
+      "label": "高德餐饮 POI：海棠68美食街糟粕醋火锅",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:26:00+08:00"
+    },
+    {
+      "details": "核验榆亚路大东海店地址与停车信息。",
+      "id": "src-amap-food-ddh-1",
+      "label": "高德餐饮 POI：大东海沿江海南菜",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:27:00+08:00"
+    },
+    {
+      "details": "核验天涯区新建街门店位置。",
+      "id": "src-amap-food-ddh-2",
+      "label": "高德餐饮 POI：第一市场港门粉",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:27:00+08:00"
+    },
+    {
+      "details": "核验南山景区内餐厅位置。",
+      "id": "src-amap-food-nanshan-1",
+      "label": "高德餐饮 POI：南山缘起楼素斋",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:28:00+08:00"
+    },
+    {
+      "details": "核验马岭社区海滨街巷位置。",
+      "id": "src-amap-food-tianya-1",
+      "label": "高德餐饮 POI：天涯小镇临海咖啡馆",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-09-25T10:28:00+08:00"
+    }
+  ],
+  "tickets": [
+    {
+      "arrive_at": "2026-10-01T12:35:00+08:00",
+      "cabin_or_class": "economy",
+      "carrier": "中国国际航空",
+      "count": 4,
+      "depart_at": "2026-10-01T08:30:00+08:00",
+      "destination_hub": {
+        "code": "SYX",
+        "jurisdiction": "CN",
+        "name_zh": "三亚凤凰国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 245,
+      "fare": {
+        "amount": "1280",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "20kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前4小时外退票扣20%，改签扣10%加差价"
+        },
+        "segments": [
+          {
+            "arrive_at": "2026-10-01T12:35:00+08:00",
+            "carrier": "中国国际航空",
+            "depart_at": "2026-10-01T08:30:00+08:00",
+            "destination_code": "SYX",
+            "origin_code": "PEK",
+            "service_no": "CA1353"
+          }
+        ],
+        "stops": 0
+      },
+      "id": "ticket-pek-syx-out",
+      "origin_hub": {
+        "code": "PEK",
+        "jurisdiction": "CN",
+        "name_zh": "北京首都国际机场",
+        "terminal": "T3",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "Fliggy FlyAI",
+      "service_no": "CA1353",
+      "source_id": "src-flyai-out",
+      "taxes_and_fees": {
+        "amount": "120",
+        "currency": "CNY"
+      },
+      "taxes_included": false,
+      "transport_type": "flight"
+    },
+    {
+      "arrive_at": "2026-10-06T21:35:00+08:00",
+      "cabin_or_class": "economy",
+      "carrier": "中国国际航空",
+      "count": 4,
+      "depart_at": "2026-10-06T17:30:00+08:00",
+      "destination_hub": {
+        "code": "PEK",
+        "jurisdiction": "CN",
+        "name_zh": "北京首都国际机场",
+        "terminal": "T3",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 245,
+      "fare": {
+        "amount": "1320",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "20kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前4小时外退票扣20%，改签扣10%加差价"
+        },
+        "segments": [
+          {
+            "arrive_at": "2026-10-06T21:35:00+08:00",
+            "carrier": "中国国际航空",
+            "depart_at": "2026-10-06T17:30:00+08:00",
+            "destination_code": "PEK",
+            "origin_code": "SYX",
+            "service_no": "CA1354"
+          }
+        ],
+        "stops": 0
+      },
+      "id": "ticket-syx-pek-ret",
+      "origin_hub": {
+        "code": "SYX",
+        "jurisdiction": "CN",
+        "name_zh": "三亚凤凰国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "Fliggy FlyAI",
+      "service_no": "CA1354",
+      "source_id": "src-flyai-ret",
+      "taxes_and_fees": {
+        "amount": "120",
+        "currency": "CNY"
+      },
+      "taxes_included": false,
+      "transport_type": "flight"
+    }
+  ],
+  "transport_options": [
+    {
+      "applicability": "applicable",
+      "id": "flight_rental",
+      "legs": [
+        {
+          "date": "2026-10-01",
+          "day_index": 1,
+          "destination": {
+            "code": "SYX",
+            "jurisdiction": "CN",
+            "name_zh": "三亚凤凰国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-fr-out",
+          "mode": "flight",
+          "origin": {
+            "code": "PEK",
+            "jurisdiction": "CN",
+            "name_zh": "北京首都国际机场",
+            "terminal": "T3",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "ticket-pek-syx-out",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        },
+        {
+          "date": "2026-10-01",
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "三亚亚龙湾度假区",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-fr-drive-d1",
+          "mode": "rental_car",
+          "origin": {
+            "code": "SYX",
+            "jurisdiction": "CN",
+            "name_zh": "三亚凤凰国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-syx-yalong-d1",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-sanya-rental-suv"
+        },
+        {
+          "date": "2026-10-02",
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "太阳湾公路与亚龙湾热带天堂森林公园",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-fr-drive-d2",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "三亚亚龙湾度假区",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-yalong-sunbay-d2",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-sanya-rental-suv"
+        },
+        {
+          "date": "2026-10-03",
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "海棠湾与蜈支洲岛码头",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-fr-drive-d3",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "三亚亚龙湾度假区",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-yalong-haitang-d3",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-sanya-rental-suv"
+        },
+        {
+          "date": "2026-10-04",
+          "day_index": 4,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "鹿回头与大东海片区",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-fr-drive-d4",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "三亚亚龙湾度假区",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-yalong-dadonghai-d4",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-sanya-rental-suv"
+        },
+        {
+          "date": "2026-10-05",
+          "day_index": 5,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "南山文化旅游区与天涯小镇",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-fr-drive-d5",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "三亚亚龙湾度假区",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-yalong-nanshan-d5",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-sanya-rental-suv"
+        },
+        {
+          "date": "2026-10-06",
+          "day_index": 6,
+          "destination": {
+            "code": "SYX",
+            "jurisdiction": "CN",
+            "name_zh": "三亚凤凰国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-fr-drive-d6",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "三亚亚龙湾度假区",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-yalong-syx-d6",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-sanya-rental-suv"
+        },
+        {
+          "date": "2026-10-06",
+          "day_index": 6,
+          "destination": {
+            "code": "PEK",
+            "jurisdiction": "CN",
+            "name_zh": "北京首都国际机场",
+            "terminal": "T3",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-fr-ret",
+          "mode": "flight",
+          "origin": {
+            "code": "SYX",
+            "jurisdiction": "CN",
+            "name_zh": "三亚凤凰国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "return",
+          "ticket_id": "ticket-syx-pek-ret",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        }
+      ],
+      "name": "直飞 + 三亚机场租车（SUV）",
+      "template": "flight_rental"
+    },
+    {
+      "applicability": "applicable",
+      "id": "flight_transit",
+      "legs": [
+        {
+          "date": "2026-10-01",
+          "day_index": 1,
+          "destination": {
+            "code": "SYX",
+            "jurisdiction": "CN",
+            "name_zh": "三亚凤凰国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-ft-out",
+          "mode": "flight",
+          "origin": {
+            "code": "PEK",
+            "jurisdiction": "CN",
+            "name_zh": "北京首都国际机场",
+            "terminal": "T3",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "ticket-pek-syx-out",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        },
+        {
+          "date": "2026-10-01",
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "三亚亚龙湾度假区",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-ft-xfer-d1",
+          "mode": "taxi_rideshare",
+          "origin": {
+            "code": "SYX",
+            "jurisdiction": "CN",
+            "name_zh": "三亚凤凰国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-syx-taxi-d1",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        },
+        {
+          "date": "2026-10-06",
+          "day_index": 6,
+          "destination": {
+            "code": "SYX",
+            "jurisdiction": "CN",
+            "name_zh": "三亚凤凰国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-ft-xfer-d6",
+          "mode": "taxi_rideshare",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "三亚亚龙湾度假区",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-syx-taxi-d6",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        },
+        {
+          "date": "2026-10-06",
+          "day_index": 6,
+          "destination": {
+            "code": "PEK",
+            "jurisdiction": "CN",
+            "name_zh": "北京首都国际机场",
+            "terminal": "T3",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-ft-ret",
+          "mode": "flight",
+          "origin": {
+            "code": "SYX",
+            "jurisdiction": "CN",
+            "name_zh": "三亚凤凰国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "return",
+          "ticket_id": "ticket-syx-pek-ret",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        }
+      ],
+      "name": "直飞 + 三亚市内打车包车",
+      "template": "flight_transit"
+    },
+    {
+      "applicability": "not_applicable",
+      "id": "self_drive",
+      "legs": [],
+      "name": "全程自驾",
+      "not_applicable_reason": "北京至三亚单程超 2700 公里且需跨越琼州海峡轮渡，6 日往返纯驾驶耗时过长不具可行性。",
+      "template": "self_drive"
+    }
+  ],
+  "trip": {
+    "border_crossing": {
+      "from_jurisdiction": "CN",
+      "override_reason": null,
+      "to_jurisdiction": "CN",
+      "type": "none"
+    },
+    "currency": "CNY",
+    "days": 6,
+    "destination": "三亚",
+    "destinations": [
+      {
+        "code": "SYX",
+        "jurisdiction": "CN",
+        "name_zh": "三亚",
+        "timezone": "Asia/Shanghai"
+      }
+    ],
+    "end_date": "2026-10-06",
+    "origin": {
+      "code": "BJS",
+      "jurisdiction": "CN",
+      "name_zh": "北京",
+      "timezone": "Asia/Shanghai"
+    },
+    "preferences": {
+      "budget_tier": "comfort",
+      "compare_modes": [
+        "flight_rental",
+        "flight_transit",
+        "self_drive"
+      ],
+      "needs_checked_baggage": true,
+      "priority": "balanced",
+      "rental_vehicle_class": "suv"
+    },
+    "rooms": 2,
+    "start_date": "2026-10-01",
+    "title": "北京至三亚6日亲子海岛航空租车方案",
+    "travel_regions": [
+      "mainland_china"
+    ],
+    "travelers": 4
+  },
+  "vehicles": [
+    {
+      "energy_type": "gasoline",
+      "fuel_price_per_l": {
+        "amount": "8.95",
+        "currency": "CNY"
+      },
+      "fuel_price_source_id": "src-fuel-hainan-92",
+      "id": "veh-sanya-rental-suv",
+      "ownership": "rental",
+      "rental_terms": {
+        "daily_rate": {
+          "amount": "280",
+          "currency": "CNY"
+        },
+        "dropoff_place": {
+          "code": "SYX",
+          "jurisdiction": "CN",
+          "name_zh": "三亚凤凰国际机场",
+          "terminal": "T1",
+          "timezone": "Asia/Shanghai"
+        },
+        "one_way_fee": null,
+        "pickup_place": {
+          "code": "SYX",
+          "jurisdiction": "CN",
+          "name_zh": "三亚凤凰国际机场",
+          "terminal": "T1",
+          "timezone": "Asia/Shanghai"
+        },
+        "rental_days": 6,
+        "source_id": "src-rental-syx-suv"
+      },
+      "vehicle_class": "suv"
+    }
+  ]
+}
