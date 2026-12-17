@@ -1,0 +1,68 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "country": "瑞士",
+        "country_code": "ch",
+        "state": "苏黎世州",
+        "city": "苏黎世",
+        "name": "苏黎世",
+        "formatted": "苏黎世, 瑞士",
+        "address_line1": "苏黎世",
+        "address_line2": "瑞士",
+        "lat": 47.376887,
+        "lon": 8.541694,
+        "result_type": "city",
+        "timezone": {
+          "name": "Europe/Zurich",
+          "offset_STD": "+01:00",
+          "offset_DST": "+02:00"
+        },
+        "datasource": {
+          "sourcename": "whosonfirst",
+          "raw": {
+            "name": "Zürich",
+            "name:zh": "苏黎世",
+            "name:en": "Zurich"
+          }
+        },
+        "rank": {
+          "confidence": 1.0
+        }
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [8.541694, 47.376887]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "country": "瑞士",
+        "country_code": "ch",
+        "city": "苏黎世",
+        "name": "Zürich HB",
+        "formatted": "Zürich HB, Bahnhofplatz, 8001 Zürich, Switzerland",
+        "address_line1": "Zürich HB",
+        "address_line2": "Bahnhofplatz, 8001 Zürich, Switzerland",
+        "lat": 47.377862,
+        "lon": 8.540322,
+        "result_type": "amenity",
+        "timezone": {
+          "name": "Europe/Zurich",
+          "offset_STD": "+01:00",
+          "offset_DST": "+02:00"
+        }
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [8.540322, 47.377862]
+      }
+    }
+  ],
+  "query": {
+    "text": "苏黎世"
+  }
+}

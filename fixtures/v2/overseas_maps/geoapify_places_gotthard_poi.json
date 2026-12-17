@@ -1,0 +1,104 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Shell Gotthard Nord",
+        "name_international": {
+          "zh": "壳牌圣哥达北服务区加油站",
+          "en": "Shell Gotthard Nord"
+        },
+        "country": "Switzerland",
+        "country_code": "ch",
+        "city": "Erstfeld",
+        "formatted": "Shell Gotthard Nord, A2, 6472 Erstfeld, Switzerland",
+        "address_line1": "Shell Gotthard Nord",
+        "address_line2": "A2, 6472 Erstfeld, Switzerland",
+        "categories": [
+          "service",
+          "service.vehicle",
+          "service.vehicle.fuel"
+        ],
+        "lat": 46.8291,
+        "lon": 8.6455,
+        "distance": 420,
+        "place_id": "51a7c8d9shellgotthard",
+        "datasource": {
+          "sourcename": "openstreetmap",
+          "raw": {
+            "brand": "Shell",
+            "opening_hours": "24/7",
+            "fuel:octane_95": "yes",
+            "fuel:diesel": "yes"
+          }
+        }
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [8.6455, 46.8291]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Gasthaus Tell Erstfeld",
+        "country": "Switzerland",
+        "country_code": "ch",
+        "city": "Erstfeld",
+        "formatted": "Gasthaus Tell, Gotthardstrasse 48, 6472 Erstfeld, Switzerland",
+        "address_line1": "Gasthaus Tell Erstfeld",
+        "address_line2": "Gotthardstrasse 48, 6472 Erstfeld, Switzerland",
+        "categories": [
+          "catering",
+          "catering.restaurant"
+        ],
+        "lat": 46.8224,
+        "lon": 8.6498,
+        "distance": 1180,
+        "place_id": "51a7c8d9gasthaustell",
+        "datasource": {
+          "sourcename": "openstreetmap",
+          "raw": {
+            "cuisine": "swiss",
+            "opening_hours": "Tu-Su 11:00-22:00"
+          }
+        }
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [8.6498, 46.8224]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Hotel Frohsinn Erstfeld",
+        "country": "Switzerland",
+        "country_code": "ch",
+        "city": "Erstfeld",
+        "formatted": "Hotel Frohsinn, Bahnhofplatz 4, 6472 Erstfeld, Switzerland",
+        "address_line1": "Hotel Frohsinn Erstfeld",
+        "address_line2": "Bahnhofplatz 4, 6472 Erstfeld, Switzerland",
+        "categories": [
+          "accommodation",
+          "accommodation.hotel"
+        ],
+        "lat": 46.8206,
+        "lon": 8.6502,
+        "distance": 1390,
+        "place_id": "51a7c8d9hotelfrohsinn",
+        "datasource": {
+          "sourcename": "openstreetmap",
+          "raw": {
+            "stars": "3"
+          }
+        }
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [8.6502, 46.8206]
+      }
+    }
+  ]
+}
