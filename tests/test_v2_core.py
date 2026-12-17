@@ -765,9 +765,14 @@ class TestSelftestOrchestrator(unittest.TestCase):
         suite_m1 = selftest.discover_suite(milestone="m1")
         suite_all = selftest.discover_suite(milestone="all")
         suite_m2 = selftest.discover_suite(milestone="m2")
-        self.assertGreater(suite_m1.countTestCases(), 0)
-        self.assertGreaterEqual(suite_all.countTestCases(), suite_m1.countTestCases())
-        self.assertEqual(suite_m2.countTestCases(), 0)
+        m1_ids = {case.id() for case in selftest._iter_test_cases(suite_m1)}
+        m2_ids = {case.id() for case in selftest._iter_test_cases(suite_m2)}
+        all_ids = {case.id() for case in selftest._iter_test_cases(suite_all)}
+        self.assertGreater(len(m1_ids), 0)
+        self.assertGreater(len(m2_ids), 0)
+        self.assertEqual(m1_ids | m2_ids, all_ids)
+        self.assertIn(self.id(), m1_ids)
+        self.assertNotIn(self.id(), m2_ids)
 
     def test_selftest_require_chrome_fails_when_chrome_missing_from_path(self) -> None:
         from tests.helpers import isolated_bin_env
