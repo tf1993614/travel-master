@@ -1,0 +1,195 @@
+[
+  {
+    "ID": 214582,
+    "UUID": "8E7B4F21-92A1-4E53-9C4A-11B02C5D6E01",
+    "IsRecentlyVerified": true,
+    "DateLastVerified": "2026-09-18T14:20:00Z",
+    "OperatorInfo": {
+      "ID": 3299,
+      "Title": "IONITY",
+      "WebsiteURL": "https://ionity.eu"
+    },
+    "UsageType": {
+      "ID": 5,
+      "Title": "Public - Pay At Location",
+      "IsPayAtLocation": true
+    },
+    "StatusType": {
+      "ID": 50,
+      "Title": "Operational",
+      "IsOperational": true
+    },
+    "AddressInfo": {
+      "ID": 214965,
+      "Title": "IONITY Gotthard Raststätte Nord",
+      "AddressLine1": "Gotthard Raststätte A2",
+      "Town": "Schattdorf",
+      "StateOrProvince": "Uri",
+      "Postcode": "6467",
+      "Country": {
+        "ID": 217,
+        "ISOCode": "CH",
+        "Title": "Switzerland"
+      },
+      "Latitude": 46.8421,
+      "Longitude": 8.6342,
+      "AccessComments": "24/7 highway service area, contactless card & IONITY app"
+    },
+    "NumberOfPoints": 6,
+    "OpeningTimes": "24/7",
+    "Connections": [
+      {
+        "ID": 358120,
+        "ConnectionType": {
+          "ID": 33,
+          "FormalName": "IEC 62196-3 Configuration FF",
+          "Title": "CCS (Type 2)"
+        },
+        "StatusType": {
+          "ID": 50,
+          "Title": "Operational",
+          "IsOperational": true
+        },
+        "Level": {
+          "ID": 3,
+          "Title": "Level 3: High (Over 40kW)",
+          "IsFastChargeCapable": true
+        },
+        "PowerKW": 350.0,
+        "CurrentType": {
+          "ID": 30,
+          "Title": "DC"
+        },
+        "Quantity": 6
+      }
+    ]
+  },
+  {
+    "ID": 312045,
+    "UUID": "7A3C1E88-30B2-4F41-A722-55C91D8E7F02",
+    "IsRecentlyVerified": true,
+    "DateLastVerified": "2026-09-21T09:10:00Z",
+    "OperatorInfo": {
+      "ID": 74,
+      "Title": "Fastned",
+      "WebsiteURL": "https://fastnedcharging.com"
+    },
+    "UsageType": {
+      "ID": 5,
+      "Title": "Public - Pay At Location",
+      "IsPayAtLocation": true
+    },
+    "StatusType": {
+      "ID": 50,
+      "Title": "Operational",
+      "IsOperational": true
+    },
+    "AddressInfo": {
+      "ID": 312400,
+      "Title": "Fastned Bellinzona Nord",
+      "AddressLine1": "Autostrada A2 Area di Servizio Bellinzona Nord",
+      "Town": "Bellinzona",
+      "StateOrProvince": "Ticino",
+      "Postcode": "6500",
+      "Country": {
+        "ID": 217,
+        "ISOCode": "CH",
+        "Title": "Switzerland"
+      },
+      "Latitude": 46.2089,
+      "Longitude": 9.0291,
+      "AccessComments": "Canopy fast hub on A2 southbound"
+    },
+    "NumberOfPoints": 8,
+    "OpeningTimes": "24/7",
+    "Connections": [
+      {
+        "ID": 401110,
+        "ConnectionType": {
+          "ID": 33,
+          "FormalName": "IEC 62196-3 Configuration FF",
+          "Title": "CCS (Type 2)"
+        },
+        "PowerKW": 300.0,
+        "Quantity": 4
+      },
+      {
+        "ID": 401111,
+        "ConnectionType": {
+          "ID": 2,
+          "Title": "CHAdeMO"
+        },
+        "PowerKW": 50.0,
+        "Quantity": 2
+      },
+      {
+        "ID": 401112,
+        "ConnectionType": {
+          "ID": 25,
+          "Title": "Type 2 (Socket Only)"
+        },
+        "PowerKW": 22.0,
+        "Quantity": 2
+      }
+    ]
+  },
+  {
+    "ID": 298410,
+    "UUID": "6D4E9B11-22C3-4A98-B101-88F01A2C3D03",
+    "IsRecentlyVerified": true,
+    "DateLastVerified": "2026-09-25T16:45:00Z",
+    "OperatorInfo": {
+      "ID": 23,
+      "Title": "Tesla",
+      "WebsiteURL": "https://www.tesla.com/supercharger"
+    },
+    "UsageType": {
+      "ID": 4,
+      "Title": "Public - Membership Required",
+      "IsPayAtLocation": false
+    },
+    "StatusType": {
+      "ID": 50,
+      "Title": "Operational",
+      "IsOperational": true
+    },
+    "AddressInfo": {
+      "ID": 298771,
+      "Title": "Tesla Supercharger Monte Ceneri",
+      "AddressLine1": "Via Cantonale 10",
+      "Town": "Rivera",
+      "StateOrProvince": "Ticino",
+      "Postcode": "6802",
+      "Country": {
+        "ID": 217,
+        "ISOCode": "CH",
+        "Title": "Switzerland"
+      },
+      "Latitude": 46.1432,
+      "Longitude": 8.9024,
+      "AccessComments": "Open to non-Tesla EVs via Tesla app"
+    },
+    "NumberOfPoints": 12,
+    "OpeningTimes": "24/7",
+    "Connections": [
+      {
+        "ID": 399200,
+        "ConnectionType": {
+          "ID": 27,
+          "Title": "NACS / Tesla Supercharger"
+        },
+        "PowerKW": 250.0,
+        "Quantity": 6
+      },
+      {
+        "ID": 399201,
+        "ConnectionType": {
+          "ID": 33,
+          "Title": "CCS (Type 2)"
+        },
+        "PowerKW": 250.0,
+        "Quantity": 6
+      }
+    ]
+  }
+]

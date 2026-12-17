@@ -1,0 +1,75 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "mode": "drive",
+        "waypoints": [
+          {
+            "location": [2.352222, 48.856614],
+            "original_index": 0
+          },
+          {
+            "location": [4.835659, 45.764043],
+            "original_index": 1
+          }
+        ],
+        "units": "metric",
+        "distance": 465240,
+        "distance_units": "meters",
+        "time": 16680.0,
+        "toll": true,
+        "details": ["route_details"],
+        "legs": [
+          {
+            "distance": 465240,
+            "time": 16680.0,
+            "steps": [
+              {
+                "from_index": 0,
+                "to_index": 18,
+                "distance": 24100,
+                "time": 1620.0,
+                "road_class": "trunk"
+              },
+              {
+                "from_index": 18,
+                "to_index": 142,
+                "distance": 412840,
+                "time": 13500.0,
+                "road_class": "motorway",
+                "toll": true
+              },
+              {
+                "from_index": 142,
+                "to_index": 160,
+                "distance": 28300,
+                "time": 1560.0,
+                "road_class": "primary"
+              }
+            ]
+          }
+        ]
+      },
+      "geometry": {
+        "type": "MultiLineString",
+        "coordinates": [
+          [
+            [2.352222, 48.856614],
+            [4.835659, 45.764043]
+          ]
+        ]
+      }
+    }
+  ],
+  "properties": {
+    "mode": "drive",
+    "waypoints": [
+      {"lat": 48.856614, "lon": 2.352222},
+      {"lat": 45.764043, "lon": 4.835659}
+    ],
+    "units": "metric",
+    "details": ["route_details"]
+  }
+}
