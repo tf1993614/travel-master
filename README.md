@@ -96,9 +96,16 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/selftest.py --milestone all --require-
 # 仅跑 M1 国内回归门禁
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/selftest.py --milestone m1 --require-chrome -v
 
-# 2. 对 M1 Golden 样本执行 --strict 零错零警门禁校验
+# 2. 对 M1 + M2 Golden 样本执行 --strict 门禁校验（第 4 套降级样本预期常规 valid:true / --strict 返回非零）
 python3 scripts/validate_trip_bundle.py fixtures/v2/cn_flight_rental_sanya.json --strict --json
 python3 scripts/validate_trip_bundle.py fixtures/v2/cn_ev_multiday_hangzhou.json --strict --json
+python3 scripts/validate_trip_bundle.py fixtures/v2/hmt_hsr_hk_macao.json --strict --json
+python3 scripts/validate_trip_bundle.py fixtures/v2/overseas_jp_redline_tokyo_osaka.json --strict --json
+python3 scripts/validate_trip_bundle.py fixtures/v2/overseas_schengen_openjaw_drive.json --strict --json
+python3 scripts/validate_trip_bundle.py fixtures/v2/overseas_degraded_idl_us.json --json
+
+# 可选（手动 opt-in，不随 selftest/CI 自动执行）：实测当前网络下免 Key 与已配置 BYOK 端点可达性
+python3 scripts/smoke_live_sources.py --format markdown
 
 # 3. 请求规范化 -> 按行程推导 Profile -> 静态依赖检查（或显式 --probe 探测）
 python3 scripts/normalize_trip_request.py fixtures/v2/sample_request_v2.json --schema v2 --inspect-meta --pretty -o /tmp/trip_skeleton.json
@@ -199,9 +206,13 @@ travel-master/
 │   ├── sample_mcp_bundle.json      # v1 广州->桂林兼容基线（SHA-256 锁定，零改动保留）
 │   ├── sample_request.json / sample_tripcom_snapshot.json / tripcom/ / wttr/
 │   └── v2/
-│       ├── cn_flight_rental_sanya.json   # M1 Golden 1：北京->三亚 6 日航空+未知车款租车
-│       ├── cn_ev_multiday_hangzhou.json  # M1 Golden 2：上海->杭州/安吉 3 日纯电累计补能+高铁
-│       ├── open_meteo/                   # 离线地名/16日预报/ERA5气候样本
+│       ├── cn_flight_rental_sanya.json            # M1 Golden 1：北京->三亚 6 日航空+未知车款租车
+│       ├── cn_ev_multiday_hangzhou.json           # M1 Golden 2：上海->杭州/安吉 3 日纯电累计补能+高铁
+│       ├── hmt_hsr_hk_macao.json                  # M2 Golden 1：深圳->香港/澳门 3 日跨境高铁+HKD/MOP
+│       ├── overseas_jp_redline_tokyo_osaka.json   # M2 Golden 2：上海->东京/大阪 6 日驾照红线+新干线区间
+│       ├── overseas_schengen_openjaw_drive.json   # M2 Golden 3：上海->巴黎/苏黎世/米兰 9 日开口程自驾+Page 4.5 拆页
+│       ├── overseas_degraded_idl_us.json          # M2 Golden 4：上海->美西 5 日双向跨日界线+无Key降级
+│       ├── open_meteo/                            # 离线地名/16日预报/ERA5气候样本
 │       ├── fx/                           # Frankfurter v2 / ExchangeRate-API / fawazahmed0 离线样本
 │       ├── overseas_transit/             # Transitous / HK MTR / 瑞士 SBB / TDX / Google 离线样本
 │       ├── overseas_maps/                # Geoapify / ORS / OpenChargeMap 离线样本
@@ -226,6 +237,7 @@ travel-master/
 │   ├── validate_trip_bundle.py / validate_overseas.py  # 双层校验器 v2 与境外合规护栏
 │   ├── render_pdf.py               # 双语混合 PDF v2（Page 2b 账本 / Page 4.5 Travel Prep）
 │   ├── check_repo_hygiene.py       # 仓库静态卫生守卫（纯 stdlib / v1 锁定 / 函数长度棘轮）
+│   ├── smoke_live_sources.py       # 独立 opt-in 在线连通性冒烟工具（绝不随 selftest/CI 运行）
 │   └── selftest.py                 # 统一离线测试编排器（--milestone m1|m2|all / --require-chrome）
 ├── templates/                      # travel_plan.html.j2, travel_plan.css
 └── tests/                          # 纯 stdlib unittest 分层测试套件

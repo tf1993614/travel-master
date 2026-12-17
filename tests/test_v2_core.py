@@ -792,7 +792,7 @@ class TestSelftestOrchestrator(unittest.TestCase):
         content = workflow_path.read_text(encoding="utf-8")
         self.assertIn("ubuntu-latest", content)
         self.assertIn("3.11", content)
-        self.assertIn("python3 scripts/selftest.py --require-chrome", content)
+        self.assertIn("python3 scripts/selftest.py --milestone all --require-chrome", content)
         self.assertNotIn("secrets.", content)
 
 

@@ -97,22 +97,22 @@ A Criticism Agent reviewing any candidate **Trip Bundle** + PDF MUST execute the
    - **Target Branch**: `mainland_flights` profile, domestic flight tax/baggage gate + unknown-model rental + `> 4` day Open-Meteo weather.
    - **Mandatory Assertions**: `self_drive` marked `not_applicable` + `risks[]`, flight taxes & checked baggage complete, SUV conservative preset (`440 km`, `rental_vehicle_assumed`), Open-Meteo `CC BY 4.0`, `> 6` components triggering **Page 2b**, `return_refuel_reminder`, zero Page 4.5, Chrome/`simple` 1:1 parity (`PASS`).
 
-4. **Prompt 4 — Mainland–HMT Cross-Border HSR + Dual Currency (`HKD`/`MOP`) + Bilingual Travel Prep**
+4. **Prompt 4 — Mainland–HMT Cross-Border HSR + Dual Currency (`HKD`/`MOP`) + Bilingual Travel Prep (Golden: `fixtures/v2/hmt_hsr_hk_macao.json`)**
    > "使用 $travel-master 规划深圳到香港、澳门 3 天 2 晚周末跨境游，2 人持内地往来港澳通行证出行。请对比跨境高铁+港珠澳穿梭/船与纯口岸接驳方案，按人民币统一结算 HKD/MOP 费用，补充港澳通关缓冲、双语地址与出行准备清单，输出 PDF。"
    - **Target Branch**: `all` profile, `travel_regions: ["mainland_china", "overseas"]`, `border_crossing.type: "mainland_hmt"`.
    - **Mandatory Assertions**: `12306` allowed for `CN ↔ HK` cross-border rail while `amap` is strictly blocked inside `HK`/`MO`; `fx_rates[]` covers `HKD` & `MOP`; cross-border rail `90` min buffer respected; `travel_prep.entry_advisories[]` lists `HK` and `MO` as **two separate** `scope: "hmt_crossing"` official entries + official & carrier recheck disclaimer; PDF renders bilingual hotel/food tables, **Page 2b** multi-currency ledger, and **Page 4.5** Travel Prep with 1:1 Chrome/`simple` parity (`PASS`).
 
-5. **Prompt 5 — Overseas Japan Driver-License Redline (`CN → JP`) + Shinkansen `reference_range` + `JPY` 0-Decimal Rounding**
+5. **Prompt 5 — Overseas Japan Driver-License Redline (`CN → JP`) + Shinkansen `reference_range` + `JPY` 0-Decimal Rounding (Golden: `fixtures/v2/overseas_jp_redline_tokyo_osaka.json`)**
    > "使用 $travel-master 规划上海到东京+大阪 6 天 5 晚行程，2 人持中国内地护照与内地驾照，想比较直飞+新干线公共交通与直飞+日本租车自驾两种方案，按人民币折算日元并输出双语 PDF。"
    - **Target Branch**: `all` profile, Step 4 `scripts/driving_rules_registry.py` redline prescreen + `reference_range` (`estimated`) overseas rail + `JPY` 0-dp rounding.
    - **Mandatory Assertions**: `flight_rental` / self-drive hard-blocked as `not_applicable` citing `CN → JP` statutory redline in `not_applicable_reason` & `risks[]` (never recommends driving in Japan with `CN` license); Shinkansen uses `fare_status: "reference_range"` yielding `status: "estimated"` + `total_range`; `JPY` formatted with 0 decimals on **Page 2b**; Japanese bilingual `local_name` + Visit Japan Web official **Entry Advisory** on **Page 4.5** (`PASS`).
 
-6. **Prompt 6 — Multi-Country Schengen Open-Jaw Cross-Border Driving (`FR → CH / IT`, `EUR` + `CHF`, Vignette & ZTL, Page 4.5 Auto-Split)**
+6. **Prompt 6 — Multi-Country Schengen Open-Jaw Cross-Border Driving (`FR → CH / IT`, `EUR` + `CHF`, Vignette & ZTL, Page 4.5 Auto-Split) (Golden: `fixtures/v2/overseas_schengen_openjaw_drive.json`)**
    > "使用 $travel-master 规划上海出发至巴黎进、苏黎世与米兰出的 9 天 8 晚开口程欧洲游，3 人持中国内地护照与内地驾照，比较跨国租车自驾与城际铁路方案，覆盖申根签证、瑞士高速贴 Vignette、意大利 ZTL 限行区、跨国还车授权与 EUR/CHF 多币种账本，输出 PDF。"
    - **Target Branch**: `all` profile, open-jaw (`return_to` distinct or multi-city), `international` + `schengen_internal` **Border Crossing**, cross-timezone overnight flight, multi-country overseas driving & Page 4.5 `> 4` advisory split.
    - **Mandatory Assertions**: `schengen_area` consolidated **Entry Advisory** with main-stay rule; `driving_advisories[]` covers `FR`/`CH`/`IT` via `scripts/driving_rules_registry.py`; mandatory risk mirrors `vignette_required` (unless bound `toll_pass`), `restricted_driving_zone` (Crit'Air / ZTL), and `cross_border_rental_authorization`; `EUR` + `CHF` reconciled in **Page 2b** ledger; `> 4` advisories auto-split **Page 4.5** into `travel-prep-1` + `travel-prep-2` with 1:1 Chrome/`simple` parity (`PASS`).
 
-7. **Prompt 7 — Keyless Overseas Degraded Run + Bidirectional International Date Line (`date_line_crossing`) + Blocked Contender**
+7. **Prompt 7 — Keyless Overseas Degraded Run + Bidirectional International Date Line (`date_line_crossing`) + Blocked Contender (Golden: `fixtures/v2/overseas_degraded_idl_us.json`)**
    > "在未配置任何境外地图或付费航班 API Key 的环境下，使用 $travel-master 规划上海到美国西海岸（旧金山/洛杉矶）5 天跨太平洋行程，2 人出行，比较直飞+当地租车与尚缺实价票面的区域铁路方案，处理跨国际日期变更线日序、历史气候参考与无 Key 降级提示，输出 PDF。"
    - **Target Branch**: keyless `overseas` / `all` degradation (`overseas_maps: degraded_keyless`), bidirectional `date_line_crossing`, `historical_climate` Open-Meteo, **Blocked Contender** (`conditional`), and **`PASS (Degraded)`** verdict.
    - **Mandatory Assertions**: zero fabricated live fares/tolls/POIs; `date_repeat_reason` / `date_gap_reason: "date_line_crossing"` verified against real IDL flight ticket & adjacent timezones (`Asia/Shanghai` ↔ `America/Los_Angeles`) with `跨国际日期变更线` PDF badge; Open-Meteo `historical_climate` + `CC BY 4.0` attribution; `overseas_poi_unverified` + `toll_estimate_unverified` logged in `risks[]` (never `confirmed_zero` tolls); schedule-only rail contender triggers `recommendation_status: "conditional"` + **Blocked Contender** warning; validator passes with `valid: true` (`errors: []`) and expected degradation warnings (`PASS (Degraded)`).

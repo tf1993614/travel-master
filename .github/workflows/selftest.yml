@@ -32,5 +32,5 @@ jobs:
       - name: Verify preinstalled Chrome
         run: google-chrome --version || chromium --version || chromium-browser --version
 
-      - name: Run offline selftest with Chrome PDF parity gate
-        run: python3 scripts/selftest.py --require-chrome -v
+      - name: Run offline selftest with Chrome PDF parity gate (all milestones)
+        run: python3 scripts/selftest.py --milestone all --require-chrome -v

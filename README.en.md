@@ -89,9 +89,16 @@ PYTHONDONTWRITEBYTECODE=1 python3 scripts/selftest.py --milestone all --require-
 # Run M1 domestic baseline gate only
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/selftest.py --milestone m1 --require-chrome -v
 
-# 2. Strict zero-error zero-warning validation on M1 Golden fixtures
+# 2. Strict validation on M1 + M2 Golden fixtures (degraded US IDL passes regular validation and fails --strict)
 python3 scripts/validate_trip_bundle.py fixtures/v2/cn_flight_rental_sanya.json --strict --json
 python3 scripts/validate_trip_bundle.py fixtures/v2/cn_ev_multiday_hangzhou.json --strict --json
+python3 scripts/validate_trip_bundle.py fixtures/v2/hmt_hsr_hk_macao.json --strict --json
+python3 scripts/validate_trip_bundle.py fixtures/v2/overseas_jp_redline_tokyo_osaka.json --strict --json
+python3 scripts/validate_trip_bundle.py fixtures/v2/overseas_schengen_openjaw_drive.json --strict --json
+python3 scripts/validate_trip_bundle.py fixtures/v2/overseas_degraded_idl_us.json --json
+
+# Optional opt-in live connectivity smoke check (NEVER run by selftest.py or CI)
+python3 scripts/smoke_live_sources.py --format markdown
 
 # 3. Normalize request -> derive profile -> static local check (or explicit --probe)
 python3 scripts/normalize_trip_request.py fixtures/v2/sample_request_v2.json --schema v2 --inspect-meta --pretty -o /tmp/trip_skeleton.json
@@ -192,9 +199,13 @@ travel-master/
 │   ├── sample_mcp_bundle.json      # Untouched v1 compatibility baseline (SHA-256 locked)
 │   ├── sample_request.json / sample_tripcom_snapshot.json / wttr/ / tripcom/
 │   └── v2/
-│       ├── cn_flight_rental_sanya.json   # M1 Golden 1: Beijing -> Sanya 6d flight + rental SUV
-│       ├── cn_ev_multiday_hangzhou.json  # M1 Golden 2: Shanghai -> Hangzhou/Anji 3d EV + HSR
-│       ├── open_meteo/                   # Offline geocode / 16d forecast / ERA5 samples
+│       ├── cn_flight_rental_sanya.json            # M1 Golden 1: Beijing -> Sanya 6d flight + rental SUV
+│       ├── cn_ev_multiday_hangzhou.json           # M1 Golden 2: Shanghai -> Hangzhou/Anji 3d EV + HSR
+│       ├── hmt_hsr_hk_macao.json                  # M2 Golden 1: Shenzhen -> HK/Macao 3d HSR + HKD/MOP
+│       ├── overseas_jp_redline_tokyo_osaka.json   # M2 Golden 2: Shanghai -> Tokyo/Osaka 6d license redline + Shinkansen
+│       ├── overseas_schengen_openjaw_drive.json   # M2 Golden 3: Shanghai -> Paris/Zurich/Milan 9d open-jaw drive
+│       ├── overseas_degraded_idl_us.json          # M2 Golden 4: Shanghai -> US West Coast 5d IDL + degraded keyless
+│       ├── open_meteo/                            # Offline geocode / 16d forecast / ERA5 samples
 │       ├── fx/                           # Frankfurter v2 / ExchangeRate-API / fawazahmed0 fixtures
 │       ├── overseas_transit/             # Transitous / HK MTR / Swiss SBB / TDX / Google fixtures
 │       ├── overseas_maps/                # Geoapify / ORS / OpenChargeMap fixtures
@@ -219,6 +230,7 @@ travel-master/
 │   ├── validate_trip_bundle.py / validate_overseas.py  # Dual-layer validator & overseas guardrails
 │   ├── render_pdf.py               # Bilingual hybrid PDF v2 (Page 2b ledger / Page 4.5 Travel Prep)
 │   ├── check_repo_hygiene.py       # Static repo guardrails (stdlib / v1 locks / function ratchet)
+│   ├── smoke_live_sources.py       # Opt-in live connectivity smoke CLI (never run by selftest/CI)
 │   └── selftest.py                 # Unified offline test runner (--milestone m1|m2|all / --require-chrome)
 ├── templates/                      # travel_plan.html.j2, travel_plan.css
 └── tests/                          # Pure stdlib unittest suite

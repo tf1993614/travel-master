@@ -28,6 +28,12 @@ python3 scripts/bootstrap.py --trip-request trip_skeleton.json --probe --probe-t
 
 `probe_results[]` reports `{name, provider_id, url (redacted), reachable, status_code, error_kind, latency_ms, guidance}` — classifying `2xx/3xx` reachability, `http_4xx`/`http_5xx`, timeouts, and DNS/connection failures with Mainland direct-network fallback guidance (without ever echoing credentials).
 
+For a standalone opt-in connectivity & latency check across all default keyless public sources (Open-Meteo, Frankfurter `/v2/rates`, `open.er-api.com`, Transitous/MOTIS, HK MTR, Swiss `transport.opendata.ch`, Kiwi remote MCP, local FlyAI CLI) plus auto-detected BYOK env vars (never executed by `selftest.py` or CI), run:
+
+```bash
+python3 scripts/smoke_live_sources.py --format both --output-json /tmp/live-smoke.json --output-markdown /tmp/live-smoke.md
+```
+
 ## 1. Mainland Baseline (`amap-maps` & `12306`)
 
 ### Amap MCP (`amap-maps`, Mainland China ONLY)
