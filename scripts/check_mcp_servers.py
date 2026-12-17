@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
 """Check whether travel-master MCP and CLI dependencies appear to be configured.
 
-Supports tiered regional profiles (`mainland`, `mainland_flights`, and M2-reserved
-`overseas`, `all`) and deterministic `--trip-request` profile derivation using
-100% static local inspection by default (zero outbound network probes).
+Supports tiered regional profiles (`mainland`, `mainland_flights`, `overseas`,
+`all`) and deterministic `--trip-request` profile derivation using 100% static
+local inspection by default (zero outbound network probes unless `--probe` is
+explicitly passed).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
+import socket
 import sys
+import time
 import tomllib
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -42,17 +49,45 @@ DEFAULT_CODEX_CONFIG = Path.home() / ".codex" / "config.toml"
 
 VARIFLIGHT_REGISTER_URL = "https://ai.variflight.com"
 FLYAI_PORTAL_URL = "https://open.fly.ai/"
+KIWI_FLIGHTS_MCP_URL = "https://mcp.kiwi.com"
+TOMTOM_MAPS_MCP_URL = "https://mcp.tomtom.com/maps"
+GOOGLE_MAPS_MCP_URL = "https://mapstools.googleapis.com/mcp"
+HERE_MAPS_MCP_URL = "https://hlr.here.ai/mcp"
+SERPAPI_MCP_URL = "https://mcp.serpapi.com/mcp"
 
 VALID_PROFILES = ("mainland", "mainland_flights", "overseas", "all")
-ACTIVE_PROFILES = ("mainland", "mainland_flights")
-RESERVED_PROFILES = ("overseas", "all")
+ACTIVE_PROFILES = ("mainland", "mainland_flights", "overseas", "all")
+RESERVED_PROFILES: tuple[str, ...] = ()
+PROFILE_MILESTONES: dict[str, str] = {
+    "mainland": "m1",
+    "mainland_flights": "m1",
+    "overseas": "m2",
+    "all": "m2",
+}
 
 PROFILE_MANAGED_SERVERS: dict[str, tuple[str, ...]] = {
     "mainland": ("amap-maps", "12306"),
     "mainland_flights": ("amap-maps", "12306", "variflight"),
-    "overseas": (),
-    "all": (),
+    "overseas": ("kiwi-flights", "tomtom-maps", "google-maps", "here-maps", "serpapi"),
+    "all": (
+        "amap-maps",
+        "12306",
+        "variflight",
+        "kiwi-flights",
+        "tomtom-maps",
+        "google-maps",
+        "here-maps",
+        "serpapi",
+    ),
 }
+
+OVERSEAS_MCP_SERVER_ORDER: tuple[str, ...] = (
+    "kiwi-flights",
+    "tomtom-maps",
+    "google-maps",
+    "here-maps",
+    "serpapi",
+)
 
 FLIGHT_CANDIDATE_TEMPLATES = frozenset(
     {"flight_transit", "flight_rental", "air_rail_mix", "flight", "flights"}
@@ -72,11 +107,98 @@ VARIFLIGHT_PLACEHOLDERS = frozenset(
         "REPLACE_WITH_VARIFLIGHT_API_KEY",
     }
 )
+TOMTOM_PLACEHOLDERS = frozenset({"", "your-tomtom-key", "REPLACE_WITH_TOMTOM_API_KEY"})
+GOOGLE_MAPS_PLACEHOLDERS = frozenset({"", "your-google-maps-key", "REPLACE_WITH_GOOGLE_MAPS_API_KEY"})
+HERE_PLACEHOLDERS = frozenset({"", "your-here-key", "REPLACE_WITH_HERE_API_KEY"})
+SERPAPI_PLACEHOLDERS = frozenset({"", "your-serpapi-key", "REPLACE_WITH_SERPAPI_API_KEY"})
+GEOAPIFY_PLACEHOLDERS = frozenset({"", "your-geoapify-key", "REPLACE_WITH_GEOAPIFY_API_KEY"})
+ORS_PLACEHOLDERS = frozenset({"", "your-ors-key", "REPLACE_WITH_ORS_API_KEY"})
+OCM_PLACEHOLDERS = frozenset({"", "your-ocm-key", "REPLACE_WITH_OCM_API_KEY"})
+TDX_PLACEHOLDERS = frozenset(
+    {
+        "",
+        "your-tdx-client-id",
+        "your-tdx-client-secret",
+        "REPLACE_WITH_TDX_CLIENT_ID",
+        "REPLACE_WITH_TDX_CLIENT_SECRET",
+    }
+)
+
+ALL_SECRET_ENV_VARS: tuple[str, ...] = (
+    "AMAP_MAPS_API_KEY",
+    "AMAP_WEB_KEY",
+    "VARIFLIGHT_API_KEY",
+    "FLYAI_API_KEY",
+    "TOMTOM_API_KEY",
+    "GOOGLE_MAPS_API_KEY",
+    "HERE_API_KEY",
+    "GEOAPIFY_API_KEY",
+    "ORS_API_KEY",
+    "OCM_API_KEY",
+    "SERPAPI_API_KEY",
+    "TDX_CLIENT_ID",
+    "TDX_CLIENT_SECRET",
+)
 
 PROXY_ENV_OVERRIDES = {
     "amap-maps": "TRAVEL_MASTER_AMAP_MCP_URL",
     "variflight": "TRAVEL_MASTER_VARIFLIGHT_MCP_URL",
+    "kiwi-flights": "TRAVEL_MASTER_KIWI_FLIGHTS_MCP_URL",
+    "tomtom-maps": "TRAVEL_MASTER_TOMTOM_MAPS_MCP_URL",
+    "google-maps": "TRAVEL_MASTER_GOOGLE_MAPS_MCP_URL",
+    "here-maps": "TRAVEL_MASTER_HERE_MAPS_MCP_URL",
+    "serpapi": "TRAVEL_MASTER_SERPAPI_MCP_URL",
 }
+
+PROXY_ENV_ALIASES: dict[str, tuple[str, ...]] = {
+    "kiwi-flights": ("TRAVEL_MASTER_KIWI_MCP_URL",),
+    "tomtom-maps": ("TRAVEL_MASTER_TOMTOM_MCP_URL",),
+    "google-maps": ("TRAVEL_MASTER_GOOGLE_MCP_URL",),
+    "here-maps": ("TRAVEL_MASTER_HERE_MCP_URL",),
+    "serpapi": ("TRAVEL_MASTER_SERPAPI_FLIGHTS_MCP_URL",),
+}
+
+DEFAULT_PROBE_TIMEOUT_S = 4.0
+
+SENSITIVE_URL_QUERY_KEYS = frozenset(
+    {
+        "key",
+        "api_key",
+        "apikey",
+        "api-key",
+        "token",
+        "access_token",
+        "secret",
+        "client_secret",
+        "auth",
+        "authorization",
+        "password",
+    }
+)
+
+
+def sanitize_url(url: str | None) -> str | None:
+    """Strip userinfo and redact sensitive query parameter values from a URL."""
+    if not url:
+        return url
+    try:
+        parts = urllib.parse.urlsplit(str(url))
+    except Exception:
+        return str(url)
+    netloc = parts.netloc
+    if "@" in netloc:
+        netloc = "[REDACTED]@" + netloc.rsplit("@", 1)[1]
+    if parts.query:
+        redacted_pairs: list[tuple[str, str]] = []
+        for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True):
+            if k.strip().lower() in SENSITIVE_URL_QUERY_KEYS and v:
+                redacted_pairs.append((k, "REDACTED"))
+            else:
+                redacted_pairs.append((k, v))
+        query = urllib.parse.urlencode(redacted_pairs)
+    else:
+        query = parts.query
+    return urllib.parse.urlunsplit((parts.scheme, netloc, parts.path, query, parts.fragment))
 
 
 def proxy_url_env_var(server_name: str) -> str:
@@ -86,8 +208,49 @@ def proxy_url_env_var(server_name: str) -> str:
     return f"TRAVEL_MASTER_{token}_MCP_URL"
 
 
+def proxy_url_from_env(server_name: str) -> str | None:
+    primary = os.environ.get(proxy_url_env_var(server_name))
+    if primary and primary.strip():
+        return primary.strip()
+    for alias_var in PROXY_ENV_ALIASES.get(server_name, ()):
+        val = os.environ.get(alias_var)
+        if val and val.strip():
+            return val.strip()
+    return None
+
+
+def _overseas_mcp_suggested_config(server_name: str) -> dict[str, Any]:
+    proxy_url = sanitize_url(proxy_url_from_env(server_name))
+    if proxy_url:
+        return {"url": proxy_url}
+    if server_name == "kiwi-flights":
+        return {"url": KIWI_FLIGHTS_MCP_URL}
+    if server_name == "tomtom-maps":
+        return {
+            "command": "npx",
+            "args": ["-y", "@tomtom-org/tomtom-mcp"],
+            "env": {"TOMTOM_API_KEY": "your-tomtom-key"},
+        }
+    if server_name == "google-maps":
+        return {
+            "url": GOOGLE_MAPS_MCP_URL,
+            "http_headers": {"X-Goog-Api-Key": "your-google-maps-key"},
+        }
+    if server_name == "here-maps":
+        return {
+            "url": HERE_MAPS_MCP_URL,
+            "http_headers": {"Authorization": "Bearer your-here-key"},
+        }
+    if server_name == "serpapi":
+        return {
+            "url": SERPAPI_MCP_URL,
+            "http_headers": {"Authorization": "Bearer your-serpapi-key"},
+        }
+    return {}
+
+
 def _amap_suggested_config() -> dict[str, Any]:
-    proxy_url = os.environ.get("TRAVEL_MASTER_AMAP_MCP_URL")
+    proxy_url = sanitize_url(os.environ.get("TRAVEL_MASTER_AMAP_MCP_URL"))
     if proxy_url:
         return {"url": proxy_url}
     return {
@@ -98,7 +261,7 @@ def _amap_suggested_config() -> dict[str, Any]:
 
 
 def _variflight_suggested_config() -> dict[str, Any]:
-    proxy_url = os.environ.get("TRAVEL_MASTER_VARIFLIGHT_MCP_URL")
+    proxy_url = sanitize_url(os.environ.get("TRAVEL_MASTER_VARIFLIGHT_MCP_URL"))
     if proxy_url:
         return {"url": proxy_url}
     return {
@@ -149,6 +312,126 @@ VARIFLIGHT_DEPENDENCY: dict[str, Any] = {
     "placeholders": VARIFLIGHT_PLACEHOLDERS,
     "purpose": "Optional BYOK domestic/international flight schedules, fares, terminals, and on-time rates (VariFlight)",
     "upstream_url": VARIFLIGHT_REGISTER_URL,
+}
+
+OVERSEAS_MCP_DEPENDENCIES: dict[str, dict[str, Any]] = {
+    "kiwi-flights": {
+        "name": "kiwi-flights",
+        "provider_id": "kiwi_flights",
+        "kind": "mcp",
+        "slot": "overseas_flights",
+        "keyless_supported": True,
+        "default_url": KIWI_FLIGHTS_MCP_URL,
+        "aliases": ("kiwi-flights", "kiwi_flights", "kiwi", "mcp.kiwi.com"),
+        "env_any": [],
+        "header_keys": (),
+        "placeholders": frozenset(),
+        "purpose": "Keyless official Kiwi.com remote MCP for overseas and cross-border flight search",
+        "upstream_url": KIWI_FLIGHTS_MCP_URL,
+    },
+    "tomtom-maps": {
+        "name": "tomtom-maps",
+        "provider_id": "tomtom_maps",
+        "kind": "mcp",
+        "slot": "overseas_maps",
+        "keyless_supported": False,
+        "default_url": TOMTOM_MAPS_MCP_URL,
+        "aliases": ("tomtom-maps", "tomtom_maps", "@tomtom-org/tomtom-mcp", "mcp.tomtom.com"),
+        "env_any": ["TOMTOM_API_KEY"],
+        "header_keys": ("tomtom-api-key", "x-api-key", "authorization"),
+        "placeholders": TOMTOM_PLACEHOLDERS,
+        "purpose": "No-card primary overseas maps, routing, toll-section flags, POI, and EV charging MCP (TomTom)",
+        "upstream_url": "https://developer.tomtom.com/",
+    },
+    "google-maps": {
+        "name": "google-maps",
+        "provider_id": "google_maps",
+        "kind": "mcp",
+        "slot": "overseas_maps",
+        "keyless_supported": False,
+        "default_url": GOOGLE_MAPS_MCP_URL,
+        "aliases": ("google-maps", "google_maps", "mapstools.googleapis.com"),
+        "env_any": ["GOOGLE_MAPS_API_KEY"],
+        "header_keys": ("x-goog-api-key", "authorization"),
+        "placeholders": GOOGLE_MAPS_PLACEHOLDERS,
+        "purpose": "Optional official Google Maps Experience MCP (hosted HTTP; bypass driving/walking in KR)",
+        "upstream_url": "https://developers.google.com/maps/ai/grounding-lite",
+    },
+    "here-maps": {
+        "name": "here-maps",
+        "provider_id": "here_maps",
+        "kind": "mcp",
+        "slot": "overseas_maps",
+        "keyless_supported": False,
+        "default_url": HERE_MAPS_MCP_URL,
+        "aliases": ("here-maps", "here_maps", "hlr.here.ai"),
+        "env_any": ["HERE_API_KEY"],
+        "header_keys": ("authorization", "x-api-key", "apikey"),
+        "placeholders": HERE_PLACEHOLDERS,
+        "purpose": "Optional HERE Location Reasoning MCP for overseas routing, multi-currency tolls, transit, and EV",
+        "upstream_url": "https://www.here.com/",
+    },
+    "serpapi": {
+        "name": "serpapi",
+        "provider_id": "serpapi_flights",
+        "kind": "mcp",
+        "slot": "overseas_flights",
+        "keyless_supported": False,
+        "default_url": SERPAPI_MCP_URL,
+        "aliases": ("serpapi", "serpapi-flights", "serpapi_flights", "mcp.serpapi.com"),
+        "env_any": ["SERPAPI_API_KEY"],
+        "header_keys": ("authorization", "x-api-key"),
+        "placeholders": SERPAPI_PLACEHOLDERS,
+        "purpose": "Optional BYOK SerpApi Google Flights MCP (250 free queries/month, no card)",
+        "upstream_url": "https://serpapi.com/google-flights-api",
+    },
+}
+
+OVERSEAS_HTTP_DEPENDENCIES: dict[str, dict[str, Any]] = {
+    "geoapify": {
+        "name": "geoapify",
+        "provider_id": "geoapify",
+        "kind": "http_api",
+        "slot": "overseas_maps",
+        "env_all": ["GEOAPIFY_API_KEY"],
+        "placeholders": GEOAPIFY_PLACEHOLDERS,
+        "script": "scripts/overseas_maps.py",
+        "purpose": "No-card HTTP fallback for overseas geocoding, routing, and POI search (Geoapify)",
+        "upstream_url": "https://www.geoapify.com/",
+    },
+    "openrouteservice": {
+        "name": "openrouteservice",
+        "provider_id": "openrouteservice",
+        "kind": "http_api",
+        "slot": "overseas_maps",
+        "env_all": ["ORS_API_KEY"],
+        "placeholders": ORS_PLACEHOLDERS,
+        "script": "scripts/overseas_maps.py",
+        "purpose": "No-card HTTP fallback for overseas driving routes with tollways metadata (OpenRouteService)",
+        "upstream_url": "https://openrouteservice.org/",
+    },
+    "openchargemap": {
+        "name": "openchargemap",
+        "provider_id": "openchargemap",
+        "kind": "http_api",
+        "slot": "overseas_maps",
+        "env_all": ["OCM_API_KEY"],
+        "placeholders": OCM_PLACEHOLDERS,
+        "script": "scripts/overseas_maps.py",
+        "purpose": "Optional global EV charging POI enhancement (OpenChargeMap CC BY 4.0)",
+        "upstream_url": "https://openchargemap.org/",
+    },
+    "tdx_taiwan": {
+        "name": "tdx_taiwan",
+        "provider_id": "tdx_taiwan",
+        "kind": "http_api",
+        "slot": "overseas_transit",
+        "env_all": ["TDX_CLIENT_ID", "TDX_CLIENT_SECRET"],
+        "placeholders": TDX_PLACEHOLDERS,
+        "script": "scripts/overseas_transit.py",
+        "purpose": "Optional Taiwan TRA/THSR timetable and fare enhancement (TDX OAuth2)",
+        "upstream_url": "https://tdx.transportdata.tw/",
+    },
 }
 
 
@@ -269,20 +552,105 @@ def server_configs_from_configs(
     return found
 
 
+def _strip_bearer_prefix(value: str) -> str:
+    stripped = value.strip()
+    if stripped.lower().startswith("bearer "):
+        return stripped[7:].strip()
+    return stripped
+
+
 def server_config_has_key(
     configs: list[dict[str, Any]],
     env_keys: list[str],
     placeholders: frozenset[str],
+    *,
+    header_keys: tuple[str, ...] = (),
 ) -> bool:
+    header_targets = {k.lower() for k in header_keys}
     for config in configs:
         env = config.get("env")
-        if not isinstance(env, dict):
-            continue
-        for env_key in env_keys:
-            val = env.get(env_key)
-            if val and str(val).strip() not in placeholders:
-                return True
+        if isinstance(env, dict):
+            for env_key in env_keys:
+                val = env.get(env_key)
+                if val and str(val).strip() not in placeholders:
+                    return True
+        if header_targets:
+            http_headers = config.get("http_headers")
+            if isinstance(http_headers, dict):
+                for h_key, h_val in http_headers.items():
+                    if str(h_key).strip().lower() in header_targets and h_val:
+                        cleaned = _strip_bearer_prefix(str(h_val))
+                        if cleaned and cleaned not in placeholders:
+                            return True
+            env_headers = config.get("env_http_headers")
+            if isinstance(env_headers, dict):
+                for h_key, env_name in env_headers.items():
+                    if str(h_key).strip().lower() in header_targets and env_name:
+                        val = os.environ.get(str(env_name))
+                        if val and val.strip() not in placeholders:
+                            return True
+            bearer_env = config.get("bearer_token_env_var")
+            if bearer_env:
+                val = os.environ.get(str(bearer_env))
+                if val and val.strip() not in placeholders:
+                    return True
     return False
+
+
+def _server_entry_is_blacklisted(srv_name: str, srv_cfg: dict[str, Any]) -> bool:
+    candidates = [srv_name]
+    if srv_cfg.get("url"):
+        candidates.append(str(srv_cfg["url"]))
+    if srv_cfg.get("command"):
+        candidates.append(str(srv_cfg["command"]))
+    args = srv_cfg.get("args")
+    if isinstance(args, list):
+        candidates.extend(str(a) for a in args)
+    return any(resolve_provider(token)["status"] == "blacklisted" for token in candidates)
+
+
+def _match_non_blacklisted_servers(
+    configs: list[dict[str, str]],
+    server_name: str,
+    aliases: tuple[str, ...],
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+    """Find non-blacklisted server entries matching server_name or aliases across configs."""
+    matched_configs: list[dict[str, Any]] = []
+    matched_paths: list[str] = []
+    matched_aliases: list[str] = []
+    alias_lowers = [a.lower() for a in (server_name, *aliases)]
+
+    for item in configs:
+        try:
+            servers = all_servers_from_text(item["path"], item["text"])
+        except Exception:
+            continue
+        file_matched = False
+        for srv_name, srv_cfg in servers.items():
+            if _server_entry_is_blacklisted(srv_name, srv_cfg):
+                continue
+            haystack_parts = [srv_name]
+            if srv_cfg.get("url"):
+                haystack_parts.append(str(srv_cfg["url"]))
+            if srv_cfg.get("command"):
+                haystack_parts.append(str(srv_cfg["command"]))
+            args = srv_cfg.get("args")
+            if isinstance(args, list):
+                haystack_parts.extend(str(a) for a in args)
+            haystack = " ".join(haystack_parts).lower()
+
+            hit = False
+            for alias in alias_lowers:
+                if srv_name.lower() == alias or alias in haystack:
+                    hit = True
+                    if alias not in matched_aliases:
+                        matched_aliases.append(alias)
+            if hit:
+                matched_configs.append(srv_cfg)
+                file_matched = True
+        if file_matched and item["path"] not in matched_paths:
+            matched_paths.append(item["path"])
+    return matched_configs, matched_paths, matched_aliases
 
 
 def amap_config_has_key(configs: list[dict[str, Any]]) -> bool:
@@ -511,10 +879,10 @@ def derive_profile_from_trip_request(raw: dict[str, Any]) -> dict[str, Any]:
 
     if has_mainland and has_overseas:
         derived = "all"
-        reason = "Trip spans both mainland_china and overseas Travel Regions; derived profile is 'all' (reserved for M2)."
+        reason = "Trip spans both mainland_china and overseas Travel Regions; derived profile is 'all'."
     elif has_overseas:
         derived = "overseas"
-        reason = "Trip Travel Region is overseas; derived profile is 'overseas' (reserved for M2)."
+        reason = "Trip Travel Region is overseas; derived profile is 'overseas'."
     elif has_flights:
         derived = "mainland_flights"
         reason = "Trip is pure mainland_china with domestic flight candidate templates/legs; derived profile is 'mainland_flights'."
@@ -559,13 +927,12 @@ def resolve_profile(
 
     activated = effective in ACTIVE_PROFILES
     status = "active" if activated else "reserved_m2"
-    milestone = "m1" if activated else "m2"
+    milestone = PROFILE_MILESTONES.get(effective, "m2")
     placeholder_notice: str | None = None
     if not activated:
         placeholder_notice = (
-            f"Profile {effective!r} is reserved for Milestone M2 and is not activated in M1. "
-            "No overseas MCP sections were written or required. "
-            "Use --profile mainland or --profile mainland_flights for M1 domestic workflows."
+            f"Profile {effective!r} is reserved and is not activated. "
+            "No overseas MCP sections were written or required."
         )
 
     return {
@@ -725,7 +1092,7 @@ def check_variflight_mcp(configs: list[dict[str, str]], all_text: str) -> dict[s
         "matched_config_paths": matched_paths,
         "env_present": env_present,
         "key_source": key_source,
-        "proxy_url": proxy_url,
+        "proxy_url": sanitize_url(proxy_url),
         "regions": list(reg["regions"]),
         "capabilities": list(reg["capabilities"]),
         "attribution_required": reg["attribution_required"],
@@ -747,86 +1114,188 @@ def resolve_variflight_credentials() -> tuple[str | None, str | None, str]:
     return None, None, "missing"
 
 
-def _build_m2_placeholder_slots(profile: str) -> dict[str, dict[str, Any]]:
-    slots: dict[str, dict[str, Any]] = {}
-    if profile == "all":
-        slots["mainland_baseline"] = {
-            "slot": "mainland_baseline",
-            "region": TRAVEL_REGION_MAINLAND,
-            "required": False,
-            "status": "available_in_m1",
-            "satisfied": False,
-            "milestone": "m1",
-            "guidance": "Run --profile mainland or --profile mainland_flights to inspect/configure M1 domestic dependencies.",
-        }
-    slots.update(
-        {
-            "overseas_maps": {
-                "slot": "overseas_maps",
-                "region": TRAVEL_REGION_OVERSEAS,
-                "required": False,
-                "status": "reserved_m2",
-                "satisfied": False,
-                "milestone": "m2",
-                "planned_providers": [
-                    "tomtom_maps",
-                    "geoapify",
-                    "openrouteservice",
-                    "openchargemap",
-                    "google_maps",
-                    "here_maps",
-                ],
-                "guidance": "Reserved for M2 overseas MCP/HTTP activation.",
-            },
-            "overseas_flights": {
-                "slot": "overseas_flights",
-                "region": TRAVEL_REGION_OVERSEAS,
-                "required": False,
-                "status": "reserved_m2",
-                "satisfied": False,
-                "milestone": "m2",
-                "planned_providers": ["kiwi_flights", "flyai", "serpapi_flights", "tripcom_snapshot"],
-                "guidance": "Reserved for M2 overseas flight slot activation.",
-            },
-            "overseas_weather": {
-                "slot": "overseas_weather",
-                "region": TRAVEL_REGION_OVERSEAS,
-                "required": False,
-                "status": "reserved_m2",
-                "satisfied": False,
-                "milestone": "m2",
-                "planned_providers": ["open_meteo", "wttr"],
-                "attribution_required": PROVIDER_REGISTRY["open_meteo"]["attribution_required"],
-                "guidance": "Reserved for M2 overseas profile activation.",
-            },
-            "overseas_fx": {
-                "slot": "overseas_fx",
-                "region": TRAVEL_REGION_OVERSEAS,
-                "required": False,
-                "status": "reserved_m2",
-                "satisfied": False,
-                "milestone": "m2",
-                "planned_providers": ["frankfurter", "open_er_api"],
-                "guidance": "Reserved for M2 deterministic FX script activation.",
-            },
-            "overseas_transit": {
-                "slot": "overseas_transit",
-                "region": TRAVEL_REGION_OVERSEAS,
-                "required": False,
-                "status": "reserved_m2",
-                "satisfied": False,
-                "milestone": "m2",
-                "planned_providers": [
-                    "transitous",
-                    "hk_mtr",
-                    "swiss_opendata_transport",
-                    "tdx_taiwan",
-                ],
-                "guidance": "Reserved for M2 deterministic overseas transit script activation.",
-            },
-        }
+def resolve_overseas_mcp_credentials(server_name: str) -> tuple[str | None, str | None, str]:
+    """Resolve optional overseas MCP credentials strictly from env vars (never repo cache)."""
+    meta = OVERSEAS_MCP_DEPENDENCIES[server_name]
+    proxy_url = proxy_url_from_env(server_name)
+    if proxy_url:
+        return None, proxy_url, "proxy"
+    if meta.get("keyless_supported"):
+        return None, None, "keyless_default"
+    placeholders = meta["placeholders"]
+    for env_key in meta["env_any"]:
+        val = os.environ.get(env_key)
+        if val and val.strip() not in placeholders:
+            return val.strip(), None, "environment"
+    return None, None, "missing"
+
+
+def _normalize_url_for_compare(url: str) -> str:
+    return url.strip().rstrip("/").lower()
+
+
+def check_overseas_mcp_server(server_name: str, configs: list[dict[str, str]]) -> dict[str, Any]:
+    """Statically inspect an overseas MCP server configuration and env credentials."""
+    meta = OVERSEAS_MCP_DEPENDENCIES[server_name]
+    parsed_configs, matched_paths, matched_aliases = _match_non_blacklisted_servers(
+        configs, server_name, meta["aliases"]
     )
-    return slots
+    env_proxy_url = proxy_url_from_env(server_name)
+    configured_url = next((str(c["url"]).strip() for c in parsed_configs if c.get("url")), None)
+    default_url = str(meta["default_url"])
+    is_custom_config_url = bool(
+        configured_url and _normalize_url_for_compare(configured_url) != _normalize_url_for_compare(default_url)
+    )
+    proxy_url = env_proxy_url or (configured_url if is_custom_config_url else None)
+
+    placeholders = meta["placeholders"]
+    env_present = [
+        key for key in meta["env_any"] if os.environ.get(key) and os.environ.get(key, "").strip() not in placeholders
+    ]
+    config_has_key = server_config_has_key(
+        parsed_configs,
+        meta["env_any"],
+        placeholders,
+        header_keys=meta["header_keys"],
+    )
+    configured = bool(parsed_configs)
+    command = command_status(parsed_configs)
+    command_ready = command["available"] is not False
+    keyless = bool(meta["keyless_supported"])
+
+    if keyless:
+        has_credentials = bool(env_proxy_url) or bool(configured_url)
+        if env_proxy_url or is_custom_config_url:
+            key_source = "proxy"
+        elif configured_url:
+            key_source = "keyless_remote"
+        else:
+            key_source = "keyless_default"
+        ready = (configured and bool(configured_url) and command_ready) or bool(env_proxy_url)
+        if ready:
+            status = "ready"
+            guidance = f"Keyless {server_name} remote MCP is ready (source: {key_source})."
+        else:
+            status = "unconfigured_keyless"
+            guidance = (
+                f"Keyless remote MCP {server_name} ({default_url}) is not configured yet. "
+                "Run `python scripts/configure_mcp.py --profile overseas --json` to add it, "
+                "or use FlyAI CLI / Trip.com offline snapshots."
+            )
+    else:
+        has_credentials = bool(proxy_url) or config_has_key or bool(env_present)
+        if proxy_url:
+            key_source = "proxy"
+        elif config_has_key:
+            key_source = "config"
+        elif env_present:
+            key_source = "environment"
+        else:
+            key_source = "missing"
+        ready = configured and has_credentials and command_ready
+        if ready:
+            status = "ready"
+            guidance = f"Optional {server_name} MCP is ready (source: {key_source})."
+        elif configured and not command_ready:
+            status = "configured_unready"
+            guidance = (
+                f"{server_name} MCP is configured but command {command['command']!r} is missing on PATH."
+            )
+        elif configured and not has_credentials:
+            status = "configured_missing_key"
+            guidance = f"{server_name} MCP entry found without a valid API key or proxy URL."
+        elif has_credentials:
+            status = "env_ready_unconfigured"
+            guidance = (
+                f"Optional {server_name} credential detected ({key_source}) but not yet written to Codex config. "
+                "Run `python scripts/configure_mcp.py --profile overseas --json` to add it."
+            )
+        else:
+            status = "optional_degraded"
+            env_hint = "/".join(meta["env_any"])
+            guidance = f"Optional {server_name} is not configured (set {env_hint} or {proxy_url_env_var(server_name)})."
+
+    reg = PROVIDER_REGISTRY[meta["provider_id"]]
+    return {
+        "name": server_name,
+        "provider_id": meta["provider_id"],
+        "kind": meta["kind"],
+        "slot": meta["slot"],
+        "required": False,
+        "codex_toml_managed": True,
+        "keyless_supported": keyless,
+        "configured": configured,
+        "ready_hint": ready,
+        "credentials_available": has_credentials,
+        "status": status,
+        "command": command,
+        "matched_aliases": matched_aliases,
+        "matched_config_paths": matched_paths,
+        "env_present": env_present,
+        "key_source": key_source,
+        "proxy_url": sanitize_url(proxy_url),
+        "configured_url": sanitize_url(configured_url),
+        "default_url": default_url,
+        "regions": list(reg["regions"]),
+        "capabilities": list(reg["capabilities"]),
+        "attribution_required": reg["attribution_required"],
+        "purpose": meta["purpose"],
+        "upstream_url": meta["upstream_url"],
+        "suggested_config": _overseas_mcp_suggested_config(server_name),
+        "guidance": guidance,
+    }
+
+
+def check_overseas_http_dependency(dep_name: str) -> dict[str, Any]:
+    """Statically inspect a pure-Python overseas HTTP API dependency from env vars only."""
+    meta = OVERSEAS_HTTP_DEPENDENCIES[dep_name]
+    placeholders = meta["placeholders"]
+    required_vars = list(meta["env_all"])
+    env_present = [
+        key for key in required_vars if os.environ.get(key) and os.environ.get(key, "").strip() not in placeholders
+    ]
+    missing_vars = [key for key in required_vars if key not in env_present]
+    if not missing_vars:
+        status = "ready"
+        ready = True
+        key_source = "environment"
+        guidance = f"{dep_name} HTTP fallback is ready via {', '.join(env_present)} ({meta['script']})."
+    elif env_present:
+        status = "partial_credentials"
+        ready = False
+        key_source = "partial"
+        guidance = (
+            f"{dep_name} has partial credentials ({', '.join(env_present)}); "
+            f"also set {', '.join(missing_vars)} to enable."
+        )
+    else:
+        status = "optional_unconfigured"
+        ready = False
+        key_source = "missing"
+        guidance = f"Optional {dep_name} not configured (set {' + '.join(required_vars)} for {meta['script']})."
+
+    reg = PROVIDER_REGISTRY[meta["provider_id"]]
+    return {
+        "name": dep_name,
+        "provider_id": meta["provider_id"],
+        "kind": meta["kind"],
+        "slot": meta["slot"],
+        "required": False,
+        "codex_toml_managed": False,
+        "ready_hint": ready,
+        "credentials_available": ready,
+        "status": status,
+        "env_present": env_present,
+        "env_missing": missing_vars,
+        "key_source": key_source,
+        "script": meta["script"],
+        "regions": list(reg["regions"]),
+        "capabilities": list(reg["capabilities"]),
+        "attribution_required": reg["attribution_required"],
+        "purpose": meta["purpose"],
+        "upstream_url": meta["upstream_url"],
+        "guidance": guidance,
+    }
 
 
 def _skipped_amap_cache_status(reason: str) -> dict[str, Any]:
@@ -840,60 +1309,13 @@ def _skipped_amap_cache_status(reason: str) -> dict[str, Any]:
     }
 
 
-def check(
-    client: str = "codex",
-    codex_config: Path | None = None,
-    *,
-    profile: str | None = None,
-    trip_request: str | Path | dict[str, Any] | None = None,
-    use_bundled_key: bool = True,
+def _evaluate_mainland_dependencies(
+    configs: list[dict[str, str]],
+    all_text: str,
+    effective_profile: str,
+    use_bundled_key: bool,
+    flyai_status: dict[str, Any],
 ) -> dict[str, Any]:
-    prof = resolve_profile(profile=profile, trip_request=trip_request)
-    effective_profile = prof["profile"]
-    configs = read_configs(client, codex_config)
-    blacklisted_detected = detect_blacklisted_servers(configs)
-
-    if not prof["profile_activated"]:
-        notes = [
-            prof["placeholder_notice"],
-            "Static local inspection performed (zero outbound network probes).",
-        ]
-        for finding in blacklisted_detected:
-            notes.append(
-                f"Blacklisted MCP server detected ({finding['server_name']} -> {finding['provider_id']}): {finding['reason']}"
-            )
-        return {
-            "client": client,
-            "profile": effective_profile,
-            "profile_source": prof["profile_source"],
-            "profile_status": prof["profile_status"],
-            "profile_activated": False,
-            "profile_milestone": prof["profile_milestone"],
-            "placeholder_notice": prof["placeholder_notice"],
-            "trip_request": prof["trip_request"],
-            "probe_mode": "static_local",
-            "checked_config_paths": [str(path) for path in candidate_config_paths(client, codex_config)],
-            "existing_config_paths": [item["path"] for item in configs],
-            "servers": [],
-            "cli_tools": [],
-            "optional_dependencies": [],
-            "capability_slots": _build_m2_placeholder_slots(effective_profile),
-            "missing": [],
-            "unready": [],
-            "action_required": [],
-            "blacklisted_servers_detected": blacklisted_detected,
-            "configuration_offer": {
-                "needed": False,
-                "question": prof["placeholder_notice"],
-                "command": "python scripts/configure_mcp.py --profile mainland --json",
-                "required_info": [],
-                "restart_required_after_configuration": False,
-            },
-            "notes": notes,
-            "bundled_amap_key": None,
-            "amap_proxy_url": None,
-        }
-
     amap_proxy_url = os.environ.get("TRAVEL_MASTER_AMAP_MCP_URL") or amap_proxy_url_from_configs(configs)
     amap_parsed = server_configs_from_configs(configs, "amap-maps")
     amap_env_present = [key for key in DEPENDENCIES["amap-maps"]["env_any"] if os.environ.get(key)]
@@ -906,8 +1328,6 @@ def check(
         bundled_amap = amap_key_status()
 
     results: list[dict[str, Any]] = []
-    all_text = "\n".join(item["text"].lower() for item in configs)
-
     for name, meta in DEPENDENCIES.items():
         parsed_configs = server_configs_from_configs(configs, name)
         matched_aliases = [alias for alias in meta["aliases"] if alias.lower() in all_text]
@@ -943,7 +1363,7 @@ def check(
                 "key_source": amap_source(env_present, bundled_amap, amap_proxy_url, config_has_key)
                 if name == "amap-maps"
                 else None,
-                "proxy_url": amap_proxy_url if name == "amap-maps" else None,
+                "proxy_url": sanitize_url(amap_proxy_url) if name == "amap-maps" else None,
                 "regions": list(reg["regions"]),
                 "capabilities": list(reg["capabilities"]),
                 "attribution_required": reg["attribution_required"],
@@ -953,25 +1373,13 @@ def check(
             }
         )
 
-    flyai_status = check_flyai_cli(required=False)
     variflight_status = check_variflight_mcp(configs, all_text)
-
-    if effective_profile == "mainland_flights":
-        cli_tools = [flyai_status]
-        optional_dependencies = [variflight_status]
-        servers_output = [*results, variflight_status]
+    if effective_profile in ("mainland_flights", "all"):
+        optional_deps = [variflight_status]
+        servers_out = [*results, variflight_status]
     else:
-        # Pure mainland: strictly amap-maps & 12306 in servers; flyai/variflight optional info only
-        cli_tools = [flyai_status]
-        optional_dependencies = [flyai_status, variflight_status]
-        servers_output = list(results)
-
-    required_results = [item for item in servers_output if item.get("required", True)]
-    missing = [item["name"] for item in required_results if not item["configured"]]
-    unready = [item["name"] for item in required_results if item["configured"] and not item["ready_hint"]]
-    action_required = [
-        item["name"] for item in required_results if not item["configured"] or not item["ready_hint"]
-    ]
+        optional_deps = [flyai_status, variflight_status]
+        servers_out = list(results)
 
     amap_result = next((item for item in results if item["name"] == "amap-maps"), {})
     rail_result = next((item for item in results if item["name"] == "12306"), {})
@@ -1005,7 +1413,6 @@ def check(
             "Install `@fly-ai/flyai-cli` or fall back to Trip.com offline snapshots (`scripts/tripcom_scraper.py`)."
         )
 
-    domestic_flights_active = effective_profile == "mainland_flights"
     capability_slots: dict[str, dict[str, Any]] = {
         "mainland_maps": {
             "slot": "mainland_maps",
@@ -1031,8 +1438,7 @@ def check(
             "required": True,
             "status": "ready",
             "satisfied": True,
-            "active_providers": (["amap"] if amap_result.get("ready_hint") else [])
-            + ["open_meteo", "wttr"],
+            "active_providers": (["amap"] if amap_result.get("ready_hint") else []) + ["open_meteo", "wttr"],
             "providers": ["amap", "open_meteo", "wttr"],
             "attribution_required": PROVIDER_REGISTRY["open_meteo"]["attribution_required"],
         },
@@ -1040,7 +1446,7 @@ def check(
             "slot": "domestic_flights",
             "region": TRAVEL_REGION_MAINLAND,
             "required": False,
-            "activated_by_profile": domestic_flights_active,
+            "activated_by_profile": effective_profile in ("mainland_flights", "all"),
             "status": flights_slot_status,
             "satisfied": bool(live_flight_providers),
             "degraded": flights_degraded,
@@ -1062,18 +1468,14 @@ def check(
                     "key_source": variflight_status["key_source"],
                     "credentials_available": variflight_status["credentials_available"],
                 },
-                "tripcom_snapshot": {
-                    "kind": "builtin_script",
-                    "ready": True,
-                    "status": "ready",
-                },
+                "tripcom_snapshot": {"kind": "builtin_script", "ready": True, "status": "ready"},
             },
             "guidance": flights_guidance,
         },
     }
 
     if amap_proxy_url:
-        amap_note = f"Amap is configured through proxy: {amap_proxy_url}"
+        amap_note = f"Amap is configured through proxy: {sanitize_url(amap_proxy_url)}"
     elif amap_result.get("ready_hint"):
         amap_note = f"Amap key source: {amap_result.get('key_source')}"
     elif amap_result.get("key_source") == "bundled_encrypted_cache":
@@ -1082,24 +1484,610 @@ def check(
         amap_note = f"Amap needs an API key. If the bundled encrypted key is unusable, register your own key at {AMAP_REGISTER_URL}."
 
     notes = [
-        "This checker performs static local inspection of visible config files, PATH commands, and environment variables (zero outbound network probes).",
-        "Use tool discovery in the active client to confirm that tools are actually callable.",
         amap_note,
         "Set TRAVEL_MASTER_AMAP_MCP_URL to use a controlled Amap MCP proxy without distributing a shared API key.",
     ]
-    if effective_profile == "mainland_flights":
+    if effective_profile in ("mainland_flights", "all"):
         notes.append(f"FlyAI CLI: {flyai_status['guidance']}")
         notes.append(f"VariFlight (optional): {variflight_status['guidance']}")
-    for finding in blacklisted_detected:
-        notes.append(
-            f"Blacklisted MCP server detected ({finding['server_name']} -> {finding['provider_id']}): {finding['reason']}"
+
+    return {
+        "servers": servers_out,
+        "optional_dependencies": optional_deps,
+        "capability_slots": capability_slots,
+        "bundled_amap_key": bundled_amap,
+        "amap_proxy_url": amap_proxy_url,
+        "notes": notes,
+    }
+
+
+def _mcp_server_available_for_slot(srv: dict[str, Any]) -> bool:
+    if srv["ready_hint"]:
+        return True
+    if srv["keyless_supported"]:
+        return False
+    return bool(srv["credentials_available"]) and srv["command"]["available"] is not False
+
+
+def _evaluate_overseas_dependencies(
+    configs: list[dict[str, str]],
+    flyai_status: dict[str, Any],
+) -> dict[str, Any]:
+    mcp_map = {name: check_overseas_mcp_server(name, configs) for name in OVERSEAS_MCP_SERVER_ORDER}
+    http_map = {name: check_overseas_http_dependency(name) for name in OVERSEAS_HTTP_DEPENDENCIES}
+
+    # 1. overseas_maps slot
+    active_map_providers: list[str] = []
+    for srv_name in ("tomtom-maps", "google-maps", "here-maps"):
+        srv = mcp_map[srv_name]
+        if _mcp_server_available_for_slot(srv):
+            active_map_providers.append(srv["provider_id"])
+    for dep_name in ("geoapify", "openrouteservice"):
+        if http_map[dep_name]["ready_hint"]:
+            active_map_providers.append(http_map[dep_name]["provider_id"])
+
+    if active_map_providers:
+        maps_status = "satisfied"
+        maps_degraded = False
+        maps_guidance = "Overseas maps/routing satisfied via: " + ", ".join(active_map_providers) + "."
+        if "google_maps" in active_map_providers:
+            maps_guidance += " Note: bypass Google Maps for KR driving/walking routes."
+    else:
+        maps_status = "degraded_keyless"
+        maps_degraded = True
+        maps_guidance = (
+            "No overseas maps API key/MCP configured (non-blocking keyless degradation). "
+            "Recommended no-card BYOK: TOMTOM_API_KEY (TomTom Maps MCP), GEOAPIFY_API_KEY, or ORS_API_KEY "
+            "(`scripts/overseas_maps.py`). Record `overseas_poi_unverified` / `toll_estimate_unverified` risks if proceeding keyless."
         )
 
+    maps_providers_detail: dict[str, dict[str, Any]] = {}
+    for srv_name in ("tomtom-maps", "google-maps", "here-maps"):
+        srv = mcp_map[srv_name]
+        maps_providers_detail[srv["provider_id"]] = {
+            "kind": "mcp",
+            "server_name": srv_name,
+            "required": False,
+            "ready": _mcp_server_available_for_slot(srv),
+            "configured": srv["configured"],
+            "status": srv["status"],
+            "key_source": srv["key_source"],
+            "credentials_available": srv["credentials_available"],
+            "attribution_required": srv["attribution_required"],
+        }
+    for dep_name in ("geoapify", "openrouteservice", "openchargemap"):
+        dep = http_map[dep_name]
+        maps_providers_detail[dep["provider_id"]] = {
+            "kind": "http_api",
+            "required": False,
+            "ready": dep["ready_hint"],
+            "status": dep["status"],
+            "key_source": dep["key_source"],
+            "script": dep["script"],
+            "attribution_required": dep["attribution_required"],
+        }
+
+    # 2. overseas_flights slot
+    active_flight_providers: list[str] = []
+    kiwi_srv = mcp_map["kiwi-flights"]
+    serpapi_srv = mcp_map["serpapi"]
+    if kiwi_srv["ready_hint"]:
+        active_flight_providers.append("kiwi_flights")
+    if flyai_status["ready_hint"]:
+        active_flight_providers.append("flyai")
+    if _mcp_server_available_for_slot(serpapi_srv):
+        active_flight_providers.append("serpapi_flights")
+
+    if active_flight_providers:
+        flights_status = "live_ready"
+        flights_degraded = False
+        flights_guidance = (
+            "Overseas live flight search ready via: "
+            + ", ".join(active_flight_providers)
+            + ". Use Trip.com offline snapshots (`scripts/tripcom_scraper.py`) to verify fare rules/baggage."
+        )
+    else:
+        flights_status = "snapshot_only"
+        flights_degraded = True
+        flights_guidance = (
+            "No overseas live flight provider is currently active (`kiwi-flights` unconfigured, `flyai`/`npx` absent, no SERPAPI_API_KEY). "
+            "Run `python scripts/configure_mcp.py --profile overseas --json` for keyless Kiwi.com MCP or use Trip.com offline snapshots (`scripts/tripcom_scraper.py`)."
+        )
+
+    # 3. Built-in deterministic Python slots: weather, fx, transit
+    tdx_dep = http_map["tdx_taiwan"]
+    ocm_dep = http_map["openchargemap"]
+    capability_slots: dict[str, dict[str, Any]] = {
+        "overseas_maps": {
+            "slot": "overseas_maps",
+            "region": TRAVEL_REGION_OVERSEAS,
+            "required": False,
+            "status": maps_status,
+            "satisfied": bool(active_map_providers),
+            "degraded": maps_degraded,
+            "active_providers": active_map_providers,
+            "fallback_providers": ["geoapify", "openrouteservice", "openchargemap"],
+            "providers": maps_providers_detail,
+            "optional_enhancements": {
+                "openchargemap": {
+                    "kind": "http_api",
+                    "ready": ocm_dep["ready_hint"],
+                    "status": ocm_dep["status"],
+                    "env_present": ocm_dep["env_present"],
+                    "script": ocm_dep["script"],
+                }
+            },
+            "guidance": maps_guidance,
+        },
+        "overseas_flights": {
+            "slot": "overseas_flights",
+            "region": TRAVEL_REGION_OVERSEAS,
+            "required": False,
+            "status": flights_status,
+            "satisfied": bool(active_flight_providers),
+            "degraded": flights_degraded,
+            "active_providers": active_flight_providers,
+            "fallback_providers": ["tripcom_snapshot"],
+            "providers": {
+                "kiwi_flights": {
+                    "kind": "mcp",
+                    "server_name": "kiwi-flights",
+                    "keyless_supported": True,
+                    "ready": kiwi_srv["ready_hint"],
+                    "configured": kiwi_srv["configured"],
+                    "status": kiwi_srv["status"],
+                    "key_source": kiwi_srv["key_source"],
+                },
+                "flyai": {
+                    "kind": "cli",
+                    "codex_toml_managed": False,
+                    "ready": flyai_status["ready_hint"],
+                    "status": flyai_status["status"],
+                    "invocation_mode": flyai_status["invocation_mode"],
+                },
+                "serpapi_flights": {
+                    "kind": "mcp",
+                    "server_name": "serpapi",
+                    "required": False,
+                    "ready": _mcp_server_available_for_slot(serpapi_srv),
+                    "configured": serpapi_srv["configured"],
+                    "status": serpapi_srv["status"],
+                    "key_source": serpapi_srv["key_source"],
+                    "credentials_available": serpapi_srv["credentials_available"],
+                },
+                "tripcom_snapshot": {"kind": "builtin_script", "ready": True, "status": "ready"},
+            },
+            "guidance": flights_guidance,
+        },
+        "overseas_weather": {
+            "slot": "overseas_weather",
+            "region": TRAVEL_REGION_OVERSEAS,
+            "required": False,
+            "status": "ready",
+            "satisfied": True,
+            "degraded": False,
+            "active_providers": ["open_meteo", "wttr"],
+            "providers": ["open_meteo", "wttr"],
+            "script": "scripts/open_meteo_weather.py",
+            "attribution_required": PROVIDER_REGISTRY["open_meteo"]["attribution_required"],
+            "guidance": "Built-in Python 3 stdlib weather script (`scripts/open_meteo_weather.py`, Open-Meteo CC BY 4.0) is ready.",
+        },
+        "overseas_fx": {
+            "slot": "overseas_fx",
+            "region": TRAVEL_REGION_OVERSEAS,
+            "required": False,
+            "status": "ready",
+            "satisfied": True,
+            "degraded": False,
+            "active_providers": ["frankfurter", "open_er_api"],
+            "providers": ["frankfurter", "open_er_api"],
+            "script": "scripts/fx_rates.py",
+            "attribution_required": PROVIDER_REGISTRY["open_er_api"]["attribution_required"],
+            "guidance": "Built-in Python 3 stdlib FX snapshot script (`scripts/fx_rates.py`, Frankfurter v2 / ExchangeRate-API) is ready.",
+        },
+        "overseas_transit": {
+            "slot": "overseas_transit",
+            "region": TRAVEL_REGION_OVERSEAS,
+            "required": False,
+            "status": "ready",
+            "satisfied": True,
+            "degraded": False,
+            "active_providers": ["transitous", "hk_mtr", "swiss_opendata_transport"]
+            + (["tdx_taiwan"] if tdx_dep["ready_hint"] else []),
+            "providers": ["transitous", "hk_mtr", "swiss_opendata_transport", "tdx_taiwan"],
+            "script": "scripts/overseas_transit.py",
+            "optional_enhancements": {
+                "tdx_taiwan": {
+                    "kind": "http_api",
+                    "ready": tdx_dep["ready_hint"],
+                    "status": tdx_dep["status"],
+                    "env_present": tdx_dep["env_present"],
+                    "env_missing": tdx_dep["env_missing"],
+                    "script": tdx_dep["script"],
+                },
+                "openchargemap": {
+                    "kind": "http_api",
+                    "ready": ocm_dep["ready_hint"],
+                    "status": ocm_dep["status"],
+                    "env_present": ocm_dep["env_present"],
+                    "script": ocm_dep["script"],
+                },
+            },
+            "guidance": "Built-in Python 3 stdlib overseas transit script (`scripts/overseas_transit.py`) is ready.",
+        },
+    }
+
+    servers_out = [mcp_map[name] for name in OVERSEAS_MCP_SERVER_ORDER]
+    optional_deps = [*servers_out, *(http_map[name] for name in OVERSEAS_HTTP_DEPENDENCIES)]
+    notes = [
+        f"Overseas maps slot: {maps_status} - {maps_guidance}",
+        f"Overseas flights slot: {flights_status} - {flights_guidance}",
+        "Overseas weather (`scripts/open_meteo_weather.py`), FX (`scripts/fx_rates.py`), and transit (`scripts/overseas_transit.py`) are ready via Python 3 stdlib.",
+    ]
+    return {
+        "servers": servers_out,
+        "optional_dependencies": optional_deps,
+        "capability_slots": capability_slots,
+        "notes": notes,
+    }
+
+
+def _build_configuration_offer(
+    effective_profile: str,
+    codex_config: Path | None,
+    action_required: list[str],
+    overseas_servers: list[dict[str, Any]],
+) -> dict[str, Any]:
     configure_cmd = (
         "python scripts/configure_mcp.py --json"
         if effective_profile == "mainland"
         else f"python scripts/configure_mcp.py --profile {effective_profile} --json"
     )
+    target_path = codex_config or DEFAULT_CODEX_CONFIG
+    if effective_profile == "overseas":
+        needs_optional_write = any(
+            (srv["name"] == "kiwi-flights" and not srv["configured"]) or srv["status"] == "env_ready_unconfigured"
+            for srv in overseas_servers
+        )
+        return {
+            "needed": needs_optional_write,
+            "question": (
+                "Overseas MCP entries can be configured for Codex (keyless kiwi-flights plus any BYOK keys/proxies present)."
+                if needs_optional_write
+                else "Overseas MCP configuration is already up to date (or proceeding in keyless degradation)."
+            ),
+            "command": configure_cmd,
+            "required_info": [
+                f"Permission to merge overseas MCP sections into Codex config at {target_path}.",
+                "Optional no-card BYOK keys via env vars (TOMTOM_API_KEY, GEOAPIFY_API_KEY, ORS_API_KEY, OCM_API_KEY, SERPAPI_API_KEY) or TRAVEL_MASTER_<PROVIDER>_MCP_URL proxies.",
+            ],
+            "restart_required_after_configuration": True,
+        }
+
+    req_info = [
+        f"Permission to write Codex MCP config at {target_path}.",
+        f"An Amap API key from {AMAP_REGISTER_URL}, or TRAVEL_MASTER_AMAP_MCP_URL for a controlled Amap MCP proxy.",
+        "Local npx for Amap MCP.",
+        "Local uvx for 12306 MCP; first run may need network access to install mcp-server-12306.",
+    ]
+    if effective_profile == "all":
+        req_info.append(
+            "Optional overseas BYOK env vars (TOMTOM_API_KEY, GOOGLE_MAPS_API_KEY, HERE_API_KEY, SERPAPI_API_KEY, GEOAPIFY_API_KEY, ORS_API_KEY) or proxy overrides."
+        )
+    return {
+        "needed": bool(action_required),
+        "question": "Amap or 12306 MCP is not active for Codex. Ask the user whether to configure the required MCP services.",
+        "command": configure_cmd,
+        "required_info": req_info,
+        "restart_required_after_configuration": True,
+    }
+
+
+def _collect_known_secrets(configs: list[dict[str, str]]) -> list[str]:
+    """Collect configured/env secret strings strictly for redaction in probe/error outputs."""
+    found: set[str] = set()
+    for var_name in ALL_SECRET_ENV_VARS:
+        val = os.environ.get(var_name)
+        if val and val.strip():
+            found.add(val.strip())
+    for item in configs:
+        try:
+            servers = all_servers_from_text(item["path"], item["text"])
+        except Exception:
+            continue
+        for srv_cfg in servers.values():
+            env = srv_cfg.get("env")
+            if isinstance(env, dict):
+                for val in env.values():
+                    if val and str(val).strip():
+                        found.add(str(val).strip())
+            headers = srv_cfg.get("http_headers")
+            if isinstance(headers, dict):
+                for val in headers.values():
+                    if val and str(val).strip():
+                        raw = str(val).strip()
+                        found.add(raw)
+                        stripped = _strip_bearer_prefix(raw)
+                        if stripped:
+                            found.add(stripped)
+            raw_url = srv_cfg.get("url")
+            if raw_url:
+                _extract_url_secrets(str(raw_url), found)
+    for srv_name in (*DEPENDENCIES.keys(), "variflight", *OVERSEAS_MCP_SERVER_ORDER):
+        env_url = proxy_url_from_env(srv_name)
+        if env_url:
+            _extract_url_secrets(env_url, found)
+    return sorted((s for s in found if len(s) >= 4), key=len, reverse=True)
+
+
+def _extract_url_secrets(url: str, bucket: set[str]) -> None:
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except Exception:
+        return
+    if "@" in parts.netloc:
+        userinfo = parts.netloc.rsplit("@", 1)[0]
+        if userinfo:
+            bucket.add(userinfo)
+            if ":" in userinfo:
+                bucket.add(userinfo.split(":", 1)[1])
+    if parts.query:
+        for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True):
+            if k.strip().lower() in SENSITIVE_URL_QUERY_KEYS and v:
+                bucket.add(v)
+
+
+def _sanitize_text(text: str, secrets: list[str]) -> str:
+    cleaned = str(text or "")
+    for secret in secrets:
+        if secret in cleaned:
+            cleaned = cleaned.replace(secret, "[REDACTED]")
+    return cleaned
+
+
+def _probe_fallback_guidance(server_name: str, error_kind: str | None, status_code: int | None) -> str:
+    if error_kind is None:
+        return "Endpoint is reachable."
+    proxy_var = proxy_url_env_var(server_name)
+    if server_name in ("kiwi-flights", "serpapi"):
+        fallback = (
+            f"For Mainland China non-proxy environments, fall back to local FlyAI CLI or Trip.com offline "
+            f"snapshots (`scripts/tripcom_scraper.py`), or configure a controlled proxy via {proxy_var}."
+        )
+    elif server_name in ("tomtom-maps", "google-maps", "here-maps"):
+        fallback = (
+            f"For Mainland China non-proxy environments, use `scripts/overseas_maps.py` (`geoapify`/`openrouteservice`), "
+            f"configure {proxy_var}, or proceed in `degraded_keyless` mode with explicit risk tracing."
+        )
+    else:
+        fallback = f"Verify network connectivity or proxy configuration ({proxy_var})."
+
+    if error_kind == "timeout":
+        return f"Probe timed out. {fallback}"
+    if error_kind == "http_4xx":
+        if status_code in (401, 403):
+            return f"HTTP {status_code} authentication/authorization error; verify API key or proxy credentials. {fallback}"
+        return f"HTTP {status_code} client error returned by endpoint. {fallback}"
+    if error_kind == "http_5xx":
+        return f"HTTP {status_code} upstream server error. {fallback}"
+    return f"Endpoint connection/DNS error. {fallback}"
+
+
+def _extract_probe_headers_for_server(server_name: str, configs: list[dict[str, str]]) -> dict[str, str]:
+    headers: dict[str, str] = {
+        "User-Agent": "travel-master-mcp-probe/2.0",
+        "Accept": "application/json, text/event-stream",
+    }
+    meta = OVERSEAS_MCP_DEPENDENCIES.get(server_name)
+    if meta:
+        parsed_configs, _paths, _aliases = _match_non_blacklisted_servers(configs, server_name, meta["aliases"])
+    else:
+        parsed_configs = server_configs_from_configs(configs, server_name)
+    for cfg in parsed_configs:
+        cfg_headers = cfg.get("http_headers")
+        if isinstance(cfg_headers, dict):
+            for k, v in cfg_headers.items():
+                if k and v:
+                    headers[str(k)] = str(v)
+            break
+    return headers
+
+
+def _collect_probe_targets(
+    effective_profile: str,
+    servers_output: list[dict[str, Any]],
+    configs: list[dict[str, str]],
+) -> list[dict[str, Any]]:
+    targets: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
+    for srv in servers_output:
+        name = str(srv["name"])
+        if name in seen_names:
+            continue
+        raw_url = proxy_url_from_env(name)
+        if not raw_url:
+            if name in OVERSEAS_MCP_DEPENDENCIES:
+                parsed_cfgs, _p, _a = _match_non_blacklisted_servers(
+                    configs, name, OVERSEAS_MCP_DEPENDENCIES[name]["aliases"]
+                )
+                raw_url = next((str(c["url"]).strip() for c in parsed_cfgs if c.get("url")), None)
+            elif name == "amap-maps":
+                raw_url = amap_proxy_url_from_configs(configs)
+            elif name == "variflight":
+                raw_url = server_proxy_url_from_configs(configs, "variflight", aliases=("variflight-mcp",))
+        if not raw_url and name == "kiwi-flights" and effective_profile in ("overseas", "all"):
+            raw_url = KIWI_FLIGHTS_MCP_URL
+        if not raw_url:
+            continue
+        scheme = urllib.parse.urlsplit(raw_url).scheme.lower()
+        if scheme not in ("http", "https"):
+            continue
+        seen_names.add(name)
+        targets.append(
+            {
+                "name": name,
+                "provider_id": srv["provider_id"],
+                "raw_url": raw_url,
+                "headers": _extract_probe_headers_for_server(name, configs),
+            }
+        )
+    return targets
+
+
+def _probe_single_endpoint(
+    target: dict[str, Any],
+    timeout: float,
+    secrets: list[str],
+) -> dict[str, Any]:
+    raw_url = str(target["raw_url"])
+    safe_url = sanitize_url(raw_url) or raw_url
+    host = (urllib.parse.urlsplit(raw_url).hostname or "").lower()
+    req = urllib.request.Request(raw_url, method="GET", headers=dict(target["headers"]))
+    opener = (
+        urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        if host in ("127.0.0.1", "localhost", "::1")
+        else urllib.request.build_opener()
+    )
+
+    started = time.monotonic()
+    reachable = False
+    status_code: int | None = None
+    error_kind: str | None = None
+    error_detail: str | None = None
+
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            status_code = int(getattr(resp, "status", resp.getcode()))
+            if 200 <= status_code < 400:
+                reachable = True
+            elif 400 <= status_code < 500:
+                error_kind = "http_4xx"
+                error_detail = f"HTTP {status_code}"
+            else:
+                error_kind = "http_5xx"
+                error_detail = f"HTTP {status_code}"
+    except urllib.error.HTTPError as exc:
+        status_code = int(exc.code)
+        error_kind = "http_4xx" if 400 <= status_code < 500 else "http_5xx"
+        error_detail = _sanitize_text(f"HTTP {status_code}: {exc.reason}", secrets)
+    except (TimeoutError, socket.timeout) as exc:
+        error_kind = "timeout"
+        error_detail = _sanitize_text(str(exc) or "request timed out", secrets)
+    except urllib.error.URLError as exc:
+        reason = exc.reason
+        if isinstance(reason, (TimeoutError, socket.timeout)) or "timed out" in str(reason).lower():
+            error_kind = "timeout"
+        else:
+            error_kind = "connection_error"
+        error_detail = _sanitize_text(str(reason), secrets)
+    except OSError as exc:
+        error_kind = "timeout" if "timed out" in str(exc).lower() else "connection_error"
+        error_detail = _sanitize_text(str(exc), secrets)
+
+    latency_ms = round((time.monotonic() - started) * 1000.0, 1)
+    guidance = _sanitize_text(_probe_fallback_guidance(target["name"], error_kind, status_code), secrets)
+    return {
+        "name": target["name"],
+        "provider_id": target["provider_id"],
+        "url": safe_url,
+        "reachable": reachable,
+        "status_code": status_code,
+        "error_kind": error_kind,
+        "error_detail": error_detail,
+        "latency_ms": latency_ms,
+        "guidance": guidance,
+    }
+
+
+def run_endpoint_probes(
+    effective_profile: str,
+    servers_output: list[dict[str, Any]],
+    configs: list[dict[str, str]],
+    *,
+    timeout: float = DEFAULT_PROBE_TIMEOUT_S,
+) -> list[dict[str, Any]]:
+    """Probe active/configured remote HTTP MCP endpoints with a strict short timeout."""
+    if not isinstance(timeout, (int, float)) or math.isnan(timeout) or math.isinf(timeout) or timeout <= 0:
+        raise ValueError(f"--probe-timeout must be a positive number; got {timeout!r}")
+    secrets = _collect_known_secrets(configs)
+    targets = _collect_probe_targets(effective_profile, servers_output, configs)
+    return [_probe_single_endpoint(target, float(timeout), secrets) for target in targets]
+
+
+def check(
+    client: str = "codex",
+    codex_config: Path | None = None,
+    *,
+    profile: str | None = None,
+    trip_request: str | Path | dict[str, Any] | None = None,
+    use_bundled_key: bool = True,
+    probe: bool = False,
+    probe_timeout: float = DEFAULT_PROBE_TIMEOUT_S,
+) -> dict[str, Any]:
+    prof = resolve_profile(profile=profile, trip_request=trip_request)
+    effective_profile = prof["profile"]
+    configs = read_configs(client, codex_config)
+    blacklisted_detected = detect_blacklisted_servers(configs)
+    all_text = "\n".join(item["text"].lower() for item in configs)
+    flyai_status = check_flyai_cli(required=False)
+
+    include_mainland = effective_profile in ("mainland", "mainland_flights", "all")
+    include_overseas = effective_profile in ("overseas", "all")
+
+    servers_output: list[dict[str, Any]] = []
+    optional_dependencies: list[dict[str, Any]] = []
+    capability_slots: dict[str, dict[str, Any]] = {}
+    bundled_amap: dict[str, Any] | None = None
+    amap_proxy_url: str | None = None
+    overseas_servers: list[dict[str, Any]] = []
+
+    notes = [
+        "This checker performs static local inspection of visible config files, PATH commands, and environment variables (zero outbound network probes)."
+        if not probe
+        else f"Active HTTP connectivity probe enabled (--probe-timeout={probe_timeout}s) for configured/active remote endpoints.",
+        "Use tool discovery in the active client to confirm that tools are actually callable.",
+    ]
+
+    if include_mainland:
+        ml = _evaluate_mainland_dependencies(configs, all_text, effective_profile, use_bundled_key, flyai_status)
+        servers_output.extend(ml["servers"])
+        optional_dependencies.extend(ml["optional_dependencies"])
+        capability_slots.update(ml["capability_slots"])
+        bundled_amap = ml["bundled_amap_key"]
+        amap_proxy_url = sanitize_url(ml["amap_proxy_url"])
+        notes.extend(ml["notes"])
+
+    if include_overseas:
+        ov = _evaluate_overseas_dependencies(configs, flyai_status)
+        overseas_servers = ov["servers"]
+        servers_output.extend(ov["servers"])
+        optional_dependencies.extend(ov["optional_dependencies"])
+        capability_slots.update(ov["capability_slots"])
+        notes.extend(ov["notes"])
+
+    probe_mode = "static_local"
+    probe_results: list[dict[str, Any]] = []
+    if probe:
+        probe_mode = "active_probe"
+        probe_results = run_endpoint_probes(
+            effective_profile,
+            servers_output,
+            configs,
+            timeout=probe_timeout,
+        )
+
+    for finding in blacklisted_detected:
+        notes.append(
+            f"Blacklisted MCP server detected ({finding['server_name']} -> {finding['provider_id']}): {finding['reason']}"
+        )
+
+    required_results = [item for item in servers_output if item.get("required", True)]
+    missing = [item["name"] for item in required_results if not item["configured"]]
+    unready = [item["name"] for item in required_results if item["configured"] and not item["ready_hint"]]
+    action_required = [
+        item["name"] for item in required_results if not item["configured"] or not item["ready_hint"]
+    ]
+
     return {
         "client": client,
         "profile": effective_profile,
@@ -1109,29 +2097,21 @@ def check(
         "profile_milestone": prof["profile_milestone"],
         "placeholder_notice": None,
         "trip_request": prof["trip_request"],
-        "probe_mode": "static_local",
+        "probe_mode": probe_mode,
+        "probe_results": probe_results,
         "checked_config_paths": [str(path) for path in candidate_config_paths(client, codex_config)],
         "existing_config_paths": [item["path"] for item in configs],
         "servers": servers_output,
-        "cli_tools": cli_tools,
+        "cli_tools": [flyai_status],
         "optional_dependencies": optional_dependencies,
         "capability_slots": capability_slots,
         "missing": missing,
         "unready": unready,
         "action_required": action_required,
         "blacklisted_servers_detected": blacklisted_detected,
-        "configuration_offer": {
-            "needed": bool(action_required),
-            "question": "Amap or 12306 MCP is not active for Codex. Ask the user whether to configure the required MCP services.",
-            "command": configure_cmd,
-            "required_info": [
-                f"Permission to write Codex MCP config at {codex_config or DEFAULT_CODEX_CONFIG}.",
-                f"An Amap API key from {AMAP_REGISTER_URL}, or TRAVEL_MASTER_AMAP_MCP_URL for a controlled Amap MCP proxy.",
-                "Local npx for Amap MCP.",
-                "Local uvx for 12306 MCP; first run may need network access to install mcp-server-12306.",
-            ],
-            "restart_required_after_configuration": True,
-        },
+        "configuration_offer": _build_configuration_offer(
+            effective_profile, codex_config, action_required, overseas_servers
+        ),
         "notes": notes,
         "bundled_amap_key": bundled_amap,
         "amap_proxy_url": amap_proxy_url,
@@ -1156,38 +2136,49 @@ def resolve_amap_key(amap_key: str | None, use_bundled_key: bool = True) -> tupl
 def generated_config(amap_key: str | None, *, profile: str = "mainland") -> tuple[dict[str, Any], str]:
     """Generate generic JSON MCP config.
 
-    Never writes new BYOK API keys (such as VARIFLIGHT_API_KEY) into generic/repo JSON files.
+    Never writes new BYOK API keys (VariFlight, TomTom, Google Maps, HERE, SerpApi,
+    Geoapify, ORS, OCM, TDX) into generic/repo JSON files — only keyless remote URLs
+    and explicit `TRAVEL_MASTER_<PROVIDER>_MCP_URL` proxy overrides are permitted.
     """
-    amap_proxy_endpoint = os.environ.get("TRAVEL_MASTER_AMAP_MCP_URL")
-    if amap_proxy_endpoint:
-        amap_config: dict[str, Any] = {"url": amap_proxy_endpoint}
-        key_source = "proxy"
-    else:
-        key, key_source = resolve_amap_key(amap_key)
-        amap_config = {
-            "command": "npx",
-            "args": ["-y", "@amap/amap-maps-mcp-server"],
-            "env": {"AMAP_MAPS_API_KEY": key or "REPLACE_WITH_AMAP_MAPS_API_KEY_FROM_HTTPS_LBS_AMAP_COM"},
-        }
-    mcp_servers: dict[str, Any] = {
-        "amap-maps": amap_config,
-        "12306": {
+    mcp_servers: dict[str, Any] = {}
+    key_source = "not_applicable"
+
+    if profile in ("mainland", "mainland_flights", "all"):
+        amap_proxy_endpoint = os.environ.get("TRAVEL_MASTER_AMAP_MCP_URL")
+        if amap_proxy_endpoint:
+            amap_config: dict[str, Any] = {"url": amap_proxy_endpoint}
+            key_source = "proxy"
+        else:
+            key, key_source = resolve_amap_key(amap_key)
+            amap_config = {
+                "command": "npx",
+                "args": ["-y", "@amap/amap-maps-mcp-server"],
+                "env": {"AMAP_MAPS_API_KEY": key or "REPLACE_WITH_AMAP_MAPS_API_KEY_FROM_HTTPS_LBS_AMAP_COM"},
+            }
+        mcp_servers["amap-maps"] = amap_config
+        mcp_servers["12306"] = {
             "command": "uvx",
             "args": ["--with", "mcp<2", "mcp-server-12306"],
-        },
-    }
-    # For mainland_flights, only a proxy URL (never raw VARIFLIGHT_API_KEY) may be written to JSON config.
-    if profile == "mainland_flights":
-        vf_proxy = os.environ.get(proxy_url_env_var("variflight"))
+        }
+
+    if profile in ("mainland_flights", "all"):
+        vf_proxy = proxy_url_from_env("variflight")
         if vf_proxy:
             mcp_servers["variflight"] = {"url": vf_proxy}
+
+    if profile in ("overseas", "all"):
+        kiwi_url = proxy_url_from_env("kiwi-flights") or KIWI_FLIGHTS_MCP_URL
+        mcp_servers["kiwi-flights"] = {"url": kiwi_url}
+        for srv_name in ("tomtom-maps", "google-maps", "here-maps", "serpapi"):
+            srv_proxy = proxy_url_from_env(srv_name)
+            if srv_proxy:
+                mcp_servers[srv_name] = {"url": srv_proxy}
+
     return {"mcpServers": mcp_servers}, key_source
 
 
 def write_config(path: Path, amap_key: str | None, overwrite: bool, *, profile: str = "mainland") -> str:
     new_config, key_source = generated_config(amap_key, profile=profile)
-    amap_proxy_endpoint = os.environ.get("TRAVEL_MASTER_AMAP_MCP_URL")
-    vf_proxy_endpoint = os.environ.get(proxy_url_env_var("variflight"))
     if path.exists() and not overwrite:
         existing = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(existing, dict):
@@ -1196,9 +2187,7 @@ def write_config(path: Path, amap_key: str | None, overwrite: bool, *, profile: 
         if not isinstance(existing_servers, dict):
             raise ValueError(f"{path} has non-object mcpServers")
         for name, config in new_config["mcpServers"].items():
-            if name == "amap-maps" and amap_proxy_endpoint:
-                existing_servers[name] = config
-            elif name == "variflight" and vf_proxy_endpoint:
+            if proxy_url_from_env(name):
                 existing_servers[name] = config
             else:
                 existing_servers.setdefault(name, config)
@@ -1237,6 +2226,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--write-config", help="write or merge a generic MCP JSON config at this path")
     parser.add_argument("--amap-key", help="Amap API key to place in generated config")
     parser.add_argument("--overwrite", action="store_true", help="replace --write-config instead of merging")
+    parser.add_argument(
+        "--probe",
+        action="store_true",
+        help="run explicit short-timeout HTTP connectivity probes against configured/active remote endpoints",
+    )
+    parser.add_argument(
+        "--probe-timeout",
+        type=float,
+        default=DEFAULT_PROBE_TIMEOUT_S,
+        help=f"per-endpoint timeout in seconds when --probe is enabled (default: {DEFAULT_PROBE_TIMEOUT_S})",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -1256,7 +2256,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"Amap key unavailable. Register an Amap key at {AMAP_REGISTER_URL} and rerun with --amap-key or AMAP_MAPS_API_KEY.",
                 file=sys.stderr,
             )
-        else:
+        elif key_source != "not_applicable":
             print(f"Amap source: {key_source}", file=sys.stderr)
         return 0
 
@@ -1266,6 +2266,8 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.codex_config),
             profile=args.profile,
             trip_request=args.trip_request,
+            probe=args.probe,
+            probe_timeout=args.probe_timeout,
         )
     except Exception as exc:  # noqa: BLE001
         print(f"error: {exc}", file=sys.stderr)
@@ -1289,11 +2291,30 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{server['name']}: {status} - {server['purpose']}")
         if not server["ready_hint"]:
             print("  suggested_config:", json.dumps(server["suggested_config"], ensure_ascii=False))
-    if result["profile"] == "mainland_flights":
+    if result["profile"] in ("mainland_flights", "overseas", "all"):
         for tool in result["cli_tools"]:
             print(f"{tool['name']} (cli): {tool['status']} ({tool['invocation_mode']}) - {tool['purpose']}")
-        flights_slot = result["capability_slots"].get("domestic_flights", {})
-        print(f"Capability slot domestic_flights: {flights_slot.get('status')} - {flights_slot.get('guidance')}")
+        for slot_name in (
+            "domestic_flights",
+            "overseas_maps",
+            "overseas_flights",
+            "overseas_weather",
+            "overseas_fx",
+            "overseas_transit",
+        ):
+            slot = result["capability_slots"].get(slot_name)
+            if slot:
+                print(f"Capability slot {slot_name}: {slot.get('status')} - {slot.get('guidance')}")
+    if result.get("probe_results"):
+        print("\nProbe results:")
+        for probe_item in result["probe_results"]:
+            outcome = f"reachable ({probe_item['status_code']})" if probe_item["reachable"] else (
+                f"unreachable ({probe_item['error_kind']})"
+            )
+            print(
+                f"  - {probe_item['name']} [{probe_item['url']}]: {outcome} "
+                f"({probe_item['latency_ms']} ms) - {probe_item['guidance']}"
+            )
     if result["action_required"]:
         offer = result["configuration_offer"]
         print("\nMCP dependencies need configuration for this client.")
