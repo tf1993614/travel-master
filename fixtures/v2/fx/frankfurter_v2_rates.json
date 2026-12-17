@@ -1,0 +1,92 @@
+[
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "HKD",
+    "rate": 1.1637
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "MOP",
+    "rate": 1.2079
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "TWD",
+    "rate": 4.9496
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "VND",
+    "rate": 3896.918
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "JPY",
+    "rate": 22.9204
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "KRW",
+    "rate": 214.7666
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "THB",
+    "rate": 5.1047
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "SGD",
+    "rate": 0.2012
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "MYR",
+    "rate": 0.6646
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "USD",
+    "rate": 0.149611
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "EUR",
+    "rate": 0.14231
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "GBP",
+    "rate": 0.11797
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "AUD",
+    "rate": 0.23459
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "CAD",
+    "rate": 0.2126
+  },
+  {
+    "date": "2026-12-15",
+    "base": "CNY",
+    "quote": "CHF",
+    "rate": 0.13353
+  }
+]

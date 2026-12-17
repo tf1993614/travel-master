@@ -1,0 +1,61 @@
+{
+  "routes": [
+    {
+      "distanceMeters": 491000,
+      "duration": "8220s",
+      "legs": [
+        {
+          "distanceMeters": 491000,
+          "duration": "8220s",
+          "steps": [
+            {
+              "travelMode": "TRANSIT",
+              "staticDuration": "8220s",
+              "transitDetails": {
+                "stopDetails": {
+                  "departureStop": {
+                    "name": "Paris Gare du Nord",
+                    "location": {
+                      "latLng": {
+                        "latitude": 48.880948,
+                        "longitude": 2.355314
+                      }
+                    }
+                  },
+                  "arrivalStop": {
+                    "name": "London St Pancras International",
+                    "location": {
+                      "latLng": {
+                        "latitude": 51.531921,
+                        "longitude": -0.126361
+                      }
+                    }
+                  },
+                  "departureTime": "2026-10-01T07:13:00Z",
+                  "arrivalTime": "2026-10-01T09:30:00Z"
+                },
+                "headsign": "London St Pancras International",
+                "transitLine": {
+                  "name": "Eurostar",
+                  "nameShort": "ES 9015",
+                  "agencies": [
+                    {
+                      "name": "Eurostar",
+                      "uri": "https://www.eurostar.com/"
+                    }
+                  ],
+                  "vehicle": {
+                    "type": "HIGH_SPEED_TRAIN",
+                    "name": {
+                      "text": "High Speed Train"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
