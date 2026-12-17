@@ -36,7 +36,7 @@ body {
 body {
   background: #fff;
   color: var(--ink);
-  font-family: "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK JP", "Noto Sans CJK KR", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans CJK JP", "Noto Sans CJK KR", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   font-size: 9.5pt;
   font-weight: 400;
   line-height: 1.38;
@@ -301,6 +301,18 @@ tbody tr:nth-child(even) td {
   font-weight: 700;
 }
 
+.badge-idl {
+  background: var(--warn-bg);
+  border: 0.4pt solid var(--warn);
+  border-radius: 2pt;
+  color: var(--warn);
+  display: inline-block;
+  font-size: 6.7pt;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 0.35mm 1.2mm;
+}
+
 .row-total td {
   background: var(--panel-strong) !important;
   border-top: 1pt solid var(--accent);
@@ -472,6 +484,11 @@ tbody tr:nth-child(even) td {
   padding: 2.4mm 3mm;
 }
 
+.c-reco-banner.is-conditional {
+  background: var(--warn-bg);
+  border-left-color: var(--warn);
+}
+
 .c-reco-banner.is-blocked {
   background: var(--danger-bg);
   border-left-color: var(--danger);
@@ -503,7 +520,9 @@ tbody tr:nth-child(even) td {
 
 .c-reco-amt span {
   color: var(--muted);
-  font-size: 7.2pt;
+  display: block;
+  font-size: 7.1pt;
+  line-height: 1.24;
 }
 
 /* ---- SECTION 2: 2x2 TRANSPORT OPTION CARDS (VARIANT B DASHBOARD) ---- */
@@ -585,8 +604,11 @@ tbody tr:nth-child(even) td {
 .b-card-price span {
   color: var(--muted);
   display: block;
-  font-size: 7.3pt;
+  font-size: 7.2pt;
   font-weight: 400;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .b-card-metrics {
@@ -689,6 +711,17 @@ tbody tr:nth-child(even) td {
   color: var(--muted);
   font-size: 7.5pt;
   padding-bottom: 1.8mm;
+}
+
+.c-day-idl {
+  background: var(--warn-bg);
+  border-left: 2pt solid var(--warn);
+  border-radius: 1mm;
+  color: #6e3b0d;
+  font-size: 7pt;
+  font-weight: 600;
+  line-height: 1.25;
+  padding: 1mm 1.5mm;
 }
 
 .c-rail-card {
@@ -805,8 +838,9 @@ tbody tr:nth-child(even) td {
   font-size: 6.5pt;
 }
 
+.f-bp-idl,
 .f-bp-alert {
-  margin-top: 0.6mm;
+  margin-top: 0.5mm;
 }
 
 .c-tl-list {
@@ -909,28 +943,75 @@ tbody tr:nth-child(even) td {
 .c-check-card {
   border: 0.4pt solid var(--line);
   border-radius: 1.5mm;
-  font-size: 7.7pt;
-  padding: 2mm 2.5mm;
+  font-size: 7.4pt;
+  line-height: 1.3;
+  padding: 1.8mm 2.2mm;
 }
 
 .c-check-title {
   color: var(--accent-dark);
-  font-size: 8.6pt;
+  font-size: 8.4pt;
   font-weight: 700;
 }
 
 .c-check-card ul {
   list-style: none;
-  margin: 1.4mm 0;
+  margin: 1mm 0;
   padding: 0;
 }
 
 .c-check-card li {
-  margin-bottom: 0.5mm;
+  margin-bottom: 0.4mm;
 }
 
 .c-check-card p {
-  margin: 1.1mm 0;
+  margin: 0.8mm 0;
+}
+
+.travel-prep-compact .page-title {
+  font-size: 14pt;
+  margin-bottom: 2mm;
+}
+
+.travel-prep-compact .section-title {
+  font-size: 9.8pt;
+  margin: 2.2mm 0 1.2mm;
+}
+
+.travel-prep-compact .b-two-col {
+  gap: 2mm;
+  margin-bottom: 1.8mm;
+}
+
+.travel-prep-compact .c-checklist li {
+  font-size: 7.4pt;
+  padding: 0.8mm 0;
+}
+
+.travel-prep-compact .c-check-card {
+  font-size: 6.9pt;
+  line-height: 1.22;
+  padding: 1.3mm 1.8mm;
+}
+
+.travel-prep-compact .c-check-title {
+  font-size: 7.8pt;
+}
+
+.travel-prep-compact .c-check-card p {
+  margin: 0.5mm 0;
+}
+
+.travel-prep-compact .compact-table th,
+.travel-prep-compact .compact-table td {
+  font-size: 7.3pt;
+  padding: 1mm 1.4mm;
+}
+
+.travel-prep-compact .alert-warn {
+  font-size: 7.4pt;
+  margin-bottom: 1.5mm;
+  padding: 1.3mm 2mm;
 }
 
 .b-risk-row {
