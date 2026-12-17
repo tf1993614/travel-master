@@ -41,11 +41,11 @@ from trip_bundle_v2 import (  # noqa: E402
     adapt_bundle_v1_to_v2,
     convert_money,
     currency_decimals,
-    derive_border_crossing,
     derive_travel_regions,
     format_money_amount,
     parse_decimal,
     parse_money,
+    resolve_leg_border_crossing_type,
     validate_currency,
 )
 from validate_trip_bundle import validate_bundle  # noqa: E402
@@ -680,15 +680,7 @@ def _build_render_context(bundle: dict[str, Any]) -> dict[str, Any]:
         for leg in opt.get("legs") or []:
             if not isinstance(leg, dict):
                 continue
-            lbc = leg.get("border_crossing")
-            lbc_type = str(lbc.get("type") or "none").strip() if isinstance(lbc, dict) else "none"
-            if lbc_type == "none" and (
-                isinstance(leg.get("origin"), dict)
-                and isinstance(leg.get("destination"), dict)
-                and leg["origin"].get("jurisdiction")
-                and leg["destination"].get("jurisdiction")
-            ):
-                lbc_type = derive_border_crossing(leg["origin"], leg["destination"])["type"]
+            lbc_type = resolve_leg_border_crossing_type(leg)
             if lbc_type and lbc_type != "none" and lbc_type not in border_crossing_types:
                 border_crossing_types.append(lbc_type)
     has_border_crossing = bool(border_crossing_types)
@@ -2549,7 +2541,7 @@ def _travel_prep_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
 
     entry_advisories = [e for e in (tp.get("entry_advisories") or []) if isinstance(e, dict)]
     driving_advisories = [d for d in (tp.get("driving_advisories") or []) if isinstance(d, dict)]
-    pe = tp.get("practical_essentials") or tp.get("practicalities") or {}
+    pe = tp.get("practical_essentials") or {}
     disclaimer = display(
         tp.get("disclaimer"),
         "以上入境与自驾信息仅供参考，出发前请务必通过目的地使领馆、官方出入境网站及承运航司复核最新要求。",

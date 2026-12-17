@@ -498,6 +498,18 @@ class TestOverseasMapsCLI(unittest.TestCase):
         self.assertEqual(res_amap.returncode, 1)
         self.assertIn("unsupported", res_amap.stderr.lower())
 
+        # J1: _sanitize_url strips both userinfo credentials and sensitive query parameters
+        import overseas_maps as om
+
+        cleaned_url = om._sanitize_url(
+            "https://alice:supersecret99@api.geoapify.com/v1/routing?apiKey=MY_GEO_KEY&mode=drive"
+        )
+        self.assertNotIn("supersecret99", cleaned_url)
+        self.assertNotIn("alice", cleaned_url)
+        self.assertNotIn("MY_GEO_KEY", cleaned_url)
+        self.assertIn("mode=drive", cleaned_url)
+        self.assertIn("api.geoapify.com", cleaned_url)
+
         for provider, bad_mode in (("ors", "geocode"), ("ocm", "route"), ("geoapify", "ev")):
             res_bad = run_cli(
                 [

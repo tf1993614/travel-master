@@ -864,7 +864,7 @@ class TestPdfV2SimpleEngineAndValidationIntegration(unittest.TestCase):
                     "source_ids": ["src-flyai-out"],
                 },
             ],
-            "practicalities": {},
+            "practical_essentials": {},
         }
         b["risks"].extend(
             [

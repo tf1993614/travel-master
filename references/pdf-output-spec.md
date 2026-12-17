@@ -16,7 +16,7 @@ PDF v2 combines an asymmetric dual-column editorial backbone (Overview, **Daily 
 
 1. **Page 1 — Overview (`id="overview"`)**:
    - Left metadata rail: dates, travelers/rooms, region & **Settlement Currency**, **Preference Profile** weights, **FX Snapshot** block (showing exact rate pairs + `rate_date` + provider name when foreign currencies exist), cross-border **Entry Advisory** summary tags (deriving Chinese labels from `scope` + `jurisdictions[]` when `title` is omitted), and conditional **Blocked Contender** (`c-rail-warn`) warning box.
-   - Right editorial column: executive summary, schedule skeleton table (splits onto `overview-cont-*` only if `> 10` days), and dynamic TOC note.
+   - Right editorial column: executive summary, schedule skeleton table (splits onto `overview-cont-*` if `> 10` days, or `> 9` days when `blocked_contenders` is non-empty and renders the conditional alert banner), and dynamic TOC note.
 2. **Page 2 — Cost Dashboard (`id="costs-1"`)**:
    - 2×2 **Transport Option** comparison cards (status badge, **Settlement Currency** total / `estimated` range, **Door-to-Door Duration**, transfers, driving fatigue, scores, missing fields, `not_applicable` rationale strip).
 3. **Page 2b (Conditional) — Multi-Currency Audit Ledger (`id="costs-ledger"`)**:
@@ -47,7 +47,7 @@ Every physical page is emitted as a fixed A4 frame `<section class="page page-sh
 
 | Section | Deterministic Pagination Rule (`scripts/render_pdf.py`) |
 | :--- | :--- |
-| Overview schedule | `<= 10` days on Page 1; overflow splits onto `overview-cont-*` (16 rows/page) |
+| Overview schedule | `<= 10` days on Page 1 (`<= 9` days when `blocked_contenders` alert banner is shown); overflow splits onto `overview-cont-*` (16 rows/page) |
 | Cost Dashboard | `MAX_APPLICABLE_CARDS_PER_PAGE = 4` (`> 4` applicable options split across pages) |
 | Audit Ledger (Page 2b) | Triggered when primary option has `> 6` non-zero components OR foreign currency/FX present |
 | Daily Plans | Target 1 page/day (`DAILY_NORMAL_MAX_MM = 246.0`); applies compact scale (`0.78`, max `242.0 mm`); splits to `D{n} (续)` only on extreme overflow |
@@ -58,7 +58,7 @@ Every physical page is emitted as a fixed A4 frame `<section class="page page-sh
 ## Multi-Script CJK Fonts & Dual-Engine 1:1 Parity
 
 - **CSS font stack** (`templates/travel_plan.css`):
-  `"Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK JP", "Noto Sans CJK KR", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif` — covers Simplified Chinese, Traditional Chinese (HK/MO/TW), Japanese Kana/Kanji, Korean Hangul, and European Latin accents (`é`, `ü`, `à`, `CHF`, `EUR`).
+  `"Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans CJK JP", "Noto Sans CJK KR", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif` — covers Simplified Chinese, Traditional Chinese (HK/MO/TW), Japanese Kana/Kanji, Korean Hangul, and European Latin accents (`é`, `ü`, `à`, `CHF`, `EUR`).
 - **Render engines (`--pdf-engine`)**:
   - `chrome`: headless Chrome/Chromium `--print-to-pdf` for exact HTML/CSS layout.
   - `auto` (default): uses Chrome when available and **fails hard** if Chrome errors (never silently degrades); falls back to `simple` only when Chrome is not installed.

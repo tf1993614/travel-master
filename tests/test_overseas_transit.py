@@ -633,7 +633,7 @@ class TestOverseasTransitGoogleRoutes(unittest.TestCase):
         data_fare = json.loads(res_fare.stdout)
         self.assertEqual(data_fare["provider_id"], "google_maps")
         tkt = data_fare["tickets"][0]
-        self.assertEqual(tkt["transport_type"], "public_transit")
+        self.assertEqual(tkt["transport_type"], "rail")
         self.assertEqual(tkt["provider_id"], "google_maps")
         self.assertEqual(tkt["carrier"], "JR Central")
         self.assertEqual(tkt["service_no"], "Nozomi 21")
@@ -653,6 +653,7 @@ class TestOverseasTransitGoogleRoutes(unittest.TestCase):
         self.assertEqual(src["attribution"], "Map data © Google")
         self.assertTrue(provider_attribution_matches("google_maps", src["attribution"]))
         self.assertTrue(check_provider(src["provider_id"], region="overseas", capability="transit")["allowed"])
+        self.assertTrue(check_provider(src["provider_id"], region="overseas", capability="rail")["allowed"])
 
         # Without transitFare (Eurostar Paris -> London across timezones)
         res_nofare = run_cli(
@@ -678,6 +679,7 @@ class TestOverseasTransitGoogleRoutes(unittest.TestCase):
         )
         data_nofare = json.loads(res_nofare.stdout)
         es_tkt = data_nofare["tickets"][0]
+        self.assertEqual(es_tkt["transport_type"], "rail")
         self.assertEqual(es_tkt["depart_at"], "2026-10-01T09:13:00+02:00")
         self.assertEqual(es_tkt["arrive_at"], "2026-10-01T10:30:00+01:00")
         self.assertEqual(es_tkt["duration_min"], 137)
@@ -763,6 +765,135 @@ class TestOverseasTransitGoogleRoutes(unittest.TestCase):
         self.assertNotIn(key_canary, res_live.stderr)
         live_data = json.loads(res_live.stdout)
         self.assertEqual(live_data["tickets"][0]["fare"], {"amount": "14720", "currency": "JPY"})
+
+    def test_google_transit_vehicle_classification_distinguishes_rail_metro_bus_ferry(self) -> None:
+        import overseas_transit as ot
+
+        def _steps(*vtypes: str) -> list[dict[str, object]]:
+            return [{"transitDetails": {"transitLine": {"vehicle": {"type": vt}}}} for vt in vtypes]
+
+        for vt in ("HIGH_SPEED_TRAIN", "HEAVY_RAIL", "RAIL", "LONG_DISTANCE_TRAIN", "COMMUTER_TRAIN"):
+            with self.subTest(vehicle_type=vt):
+                self.assertEqual(ot._classify_google_transit_type(_steps(vt)), "rail")
+        for vt in ("SUBWAY", "METRO_RAIL", "TRAM"):
+            with self.subTest(vehicle_type=vt):
+                self.assertEqual(ot._classify_google_transit_type(_steps(vt)), "public_transit")
+        self.assertEqual(ot._classify_google_transit_type(_steps("BUS", "INTERCITY_BUS")), "coach")
+        self.assertEqual(ot._classify_google_transit_type(_steps("FERRY")), "ferry")
+        # Mixed rail + subway classifies as rail
+        self.assertEqual(ot._classify_google_transit_type(_steps("SUBWAY", "HIGH_SPEED_TRAIN")), "rail")
+
+    def test_transitous_and_google_transit_synthesize_departure_time_from_date_and_time(self) -> None:
+        transitous_bytes = (TRANSIT_FIXTURES / "transitous_zurich_bern.json").read_bytes()
+        google_bytes = (TRANSIT_FIXTURES / "google_transit_tokyo_kyoto_with_fare.json").read_bytes()
+        captured: dict[str, object] = {}
+
+        class _TimeCaptureHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+            def do_GET(self) -> None:
+                captured["transitous_path"] = self.path
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(transitous_bytes)
+
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length", "0"))
+                captured["google_body"] = json.loads(self.rfile.read(length).decode("utf-8"))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(google_bytes)
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _TimeCaptureHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            # 1. Transitous with --date and --time (no --departure-time)
+            run_cli(
+                [
+                    PY,
+                    "scripts/overseas_transit.py",
+                    "--provider",
+                    "transitous",
+                    "--origin",
+                    "47.3779,8.5402",
+                    "--destination",
+                    "46.9488,7.4391",
+                    "--date",
+                    "2026-10-02",
+                    "--time",
+                    "08:00",
+                    "--origin-jurisdiction",
+                    "CH",
+                    "--base-url",
+                    f"http://127.0.0.1:{port}/api/v1/plan",
+                    "--retrieved-at",
+                    "2026-10-01T08:00:00+02:00",
+                ]
+            )
+            self.assertIn("time=2026-10-02T08%3A00%3A00%2B02%3A00", str(captured.get("transitous_path", "")))
+
+            # 2. Transitous with --date/--time without jurisdiction -> UTC Z
+            run_cli(
+                [
+                    PY,
+                    "scripts/overseas_transit.py",
+                    "--provider",
+                    "transitous",
+                    "--origin",
+                    "47.3779,8.5402",
+                    "--destination",
+                    "46.9488,7.4391",
+                    "--date",
+                    "2026-10-02",
+                    "--time",
+                    "08:00",
+                    "--base-url",
+                    f"http://127.0.0.1:{port}/api/v1/plan",
+                    "--retrieved-at",
+                    "2026-10-01T08:00:00Z",
+                ]
+            )
+            self.assertIn("time=2026-10-02T08%3A00%3A00Z", str(captured.get("transitous_path", "")))
+
+            # 3. Google Routes TRANSIT with --date and --time (no --departure-time)
+            live_env = dict(os.environ)
+            live_env["GOOGLE_MAPS_API_KEY"] = "test-google-key-synth-123"
+            run_cli(
+                [
+                    PY,
+                    "scripts/overseas_transit.py",
+                    "--provider",
+                    "google_maps",
+                    "--origin",
+                    "Tokyo Station",
+                    "--destination",
+                    "Kyoto Station",
+                    "--origin-jurisdiction",
+                    "JP",
+                    "--destination-jurisdiction",
+                    "JP",
+                    "--date",
+                    "2026-10-02",
+                    "--time",
+                    "09:15",
+                    "--base-url",
+                    f"http://127.0.0.1:{port}/directions/v2:computeRoutes",
+                    "--retrieved-at",
+                    "2026-10-01T08:00:00+09:00",
+                ],
+                env=live_env,
+            )
+            gbody = captured.get("google_body")
+            self.assertIsInstance(gbody, dict)
+            self.assertEqual(gbody["departureTime"], "2026-10-02T09:15:00+09:00")
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 class TestOverseasTransitCostCompareIntegrationAndErrors(unittest.TestCase):

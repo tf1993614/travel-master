@@ -94,13 +94,16 @@ _SECRET_QUERY_RE = re.compile(r"(?i)(api_?key|key|token|access_token)=([^&\s\"']
 
 def _sanitize_url(url: str) -> str:
     parsed = urllib.parse.urlsplit(url)
+    netloc = parsed.netloc
+    if "@" in netloc:
+        netloc = "[REDACTED]@" + netloc.rsplit("@", 1)[1]
     kept = [
         (k, v)
         for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
         if k.strip().lower() not in SENSITIVE_QUERY_KEYS
     ]
     clean_query = urllib.parse.urlencode(kept, safe=",:|")
-    return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, clean_query, ""))
+    return urllib.parse.urlunsplit((parsed.scheme, netloc, parsed.path, clean_query, ""))
 
 
 def _redact_secrets(text: str, secrets: tuple[str, ...] = ()) -> str:
@@ -501,6 +504,97 @@ def _finalize_non_pricing_route_tolls(
     return toll_status, toll_details, warnings, detail_phrase
 
 
+def _finalize_route_result(
+    *,
+    provider_id: str,
+    provider_short: str,
+    provider_display: str,
+    route_id: str | None,
+    route_mode: str,
+    origin_meta: dict[str, Any] | None,
+    dest_meta: dict[str, Any] | None,
+    start_coords: dict[str, float] | None,
+    end_coords: dict[str, float] | None,
+    dist_m: float,
+    dur_s: float,
+    has_tolls: bool | None,
+    toll_dist_km: float | None,
+    toll_share: float | None,
+    clean_url: str,
+    retrieved_at: str | None,
+) -> dict[str, Any]:
+    o_meta = origin_meta or {}
+    d_meta = dest_meta or {}
+    origin = _build_place(
+        name_zh=o_meta.get("name_zh"),
+        local_name=o_meta.get("local_name"),
+        jurisdiction=o_meta.get("jurisdiction"),
+        timezone=o_meta.get("timezone"),
+        coords=o_meta.get("coords") or start_coords,
+        fallback_label="Origin",
+    )
+    destination = _build_place(
+        name_zh=d_meta.get("name_zh"),
+        local_name=d_meta.get("local_name"),
+        jurisdiction=d_meta.get("jurisdiction"),
+        timezone=d_meta.get("timezone"),
+        coords=d_meta.get("coords") or end_coords,
+        fallback_label="Destination",
+    )
+
+    distance_km = round(dist_m / 1000.0, 1)
+    duration_min = max(1, int(round(dur_s / 60.0))) if dur_s > 0 else 0
+    resolved_id = route_id or (
+        f"route-{provider_short}-{_slug(origin.get('local_name') or origin['name_zh'])}"
+        f"-{_slug(destination.get('local_name') or destination['name_zh'])}"
+    )
+
+    toll_status, toll_details, warnings, detail_phrase = _finalize_non_pricing_route_tolls(
+        provider_display=provider_display,
+        route_id=resolved_id,
+        has_tolls=has_tolls,
+        toll_distance_km=toll_dist_km,
+        toll_share_percent=toll_share,
+    )
+
+    ts = _now_iso(retrieved_at)
+    source_id = f"src-{provider_id}-route-{_slug(resolved_id)}"
+    source = _build_verified_source(
+        provider_id=provider_id,
+        capability="maps_routing",
+        source_id=source_id,
+        label=f"{provider_display} 路线：{origin['name_zh']} → {destination['name_zh']}",
+        retrieved_at=ts,
+        url=clean_url,
+        details_body=f"{distance_km} km，约 {duration_min} 分钟，{detail_phrase}",
+    )
+
+    route_obj: dict[str, Any] = {
+        "id": resolved_id,
+        "mode": route_mode,
+        "origin": origin,
+        "destination": destination,
+        "travel_regions": _derive_route_regions(origin, destination),
+        "distance_km": distance_km,
+        "duration_min": duration_min,
+        "has_tolls": has_tolls,
+        "toll_status": toll_status,
+        "toll": None,
+        "toll_details": toll_details,
+        "source_id": source_id,
+    }
+    return {
+        "provider": PROVIDER_REGISTRY[provider_id]["display_name"],
+        "provider_id": provider_id,
+        "mode": "route",
+        "route": route_obj,
+        "routes": [route_obj],
+        "source": source,
+        "sources": [source],
+        "warnings": warnings,
+    }
+
+
 def normalize_ors_route(
     data: Any,
     *,
@@ -545,78 +639,30 @@ def normalize_ors_route(
     start_pair = query_coords[0] if len(query_coords) >= 1 else (geom_coords[0] if geom_coords else None)
     end_pair = query_coords[-1] if len(query_coords) >= 2 else (geom_coords[-1] if geom_coords else None)
 
-    o_meta = origin_meta or {}
-    d_meta = dest_meta or {}
-    origin = _build_place(
-        name_zh=o_meta.get("name_zh"),
-        local_name=o_meta.get("local_name"),
-        jurisdiction=o_meta.get("jurisdiction"),
-        timezone=o_meta.get("timezone"),
-        coords=o_meta.get("coords") or _coords_from_lon_lat(start_pair),
-        fallback_label="Origin",
-    )
-    destination = _build_place(
-        name_zh=d_meta.get("name_zh"),
-        local_name=d_meta.get("local_name"),
-        jurisdiction=d_meta.get("jurisdiction"),
-        timezone=d_meta.get("timezone"),
-        coords=d_meta.get("coords") or _coords_from_lon_lat(end_pair),
-        fallback_label="Destination",
-    )
-
-    distance_km = round(dist_m / 1000.0, 1)
-    duration_min = max(1, int(round(dur_s / 60.0))) if dur_s > 0 else 0
-    resolved_id = route_id or f"route-ors-{_slug(origin.get('local_name') or origin['name_zh'])}-{_slug(destination.get('local_name') or destination['name_zh'])}"
     extras = props.get("extras") if isinstance(props.get("extras"), dict) else {}
     has_tolls, toll_dist_km, toll_share = _extract_ors_tollways(extras)
-
-    toll_status, toll_details, warnings, detail_phrase = _finalize_non_pricing_route_tolls(
-        provider_display="OpenRouteService",
-        route_id=resolved_id,
-        has_tolls=has_tolls,
-        toll_distance_km=toll_dist_km,
-        toll_share_percent=toll_share,
-    )
 
     profile = ORS_PROFILE_MAP.get(route_mode, "driving-car")
     base_url = os.environ.get("TRAVEL_MASTER_ORS_BASE_URL", ORS_DEFAULT_BASE_URL).rstrip("/")
     clean_url = source_url or f"{base_url}/v2/directions/{profile}/geojson"
-    ts = _now_iso(retrieved_at)
-    source_id = f"src-openrouteservice-route-{_slug(resolved_id)}"
-    source = _build_verified_source(
+    return _finalize_route_result(
         provider_id="openrouteservice",
-        capability="maps_routing",
-        source_id=source_id,
-        label=f"OpenRouteService 路线：{origin['name_zh']} → {destination['name_zh']}",
-        retrieved_at=ts,
-        url=clean_url,
-        details_body=f"{distance_km} km，约 {duration_min} 分钟，{detail_phrase}",
+        provider_short="ors",
+        provider_display="OpenRouteService",
+        route_id=route_id,
+        route_mode=route_mode,
+        origin_meta=origin_meta,
+        dest_meta=dest_meta,
+        start_coords=_coords_from_lon_lat(start_pair),
+        end_coords=_coords_from_lon_lat(end_pair),
+        dist_m=dist_m,
+        dur_s=dur_s,
+        has_tolls=has_tolls,
+        toll_dist_km=toll_dist_km,
+        toll_share=toll_share,
+        clean_url=clean_url,
+        retrieved_at=retrieved_at,
     )
-
-    route_obj: dict[str, Any] = {
-        "id": resolved_id,
-        "mode": route_mode,
-        "origin": origin,
-        "destination": destination,
-        "travel_regions": _derive_route_regions(origin, destination),
-        "distance_km": distance_km,
-        "duration_min": duration_min,
-        "has_tolls": has_tolls,
-        "toll_status": toll_status,
-        "toll": None,
-        "toll_details": toll_details,
-        "source_id": source_id,
-    }
-    return {
-        "provider": PROVIDER_REGISTRY["openrouteservice"]["display_name"],
-        "provider_id": "openrouteservice",
-        "mode": "route",
-        "route": route_obj,
-        "routes": [route_obj],
-        "source": source,
-        "sources": [source],
-        "warnings": warnings,
-    }
 
 
 def _extract_geoapify_tolls(
@@ -700,76 +746,27 @@ def normalize_geoapify_route(
     start_coords = _coords_from_lon_lat(waypoints[0].get("location")) if waypoints and isinstance(waypoints[0], dict) else None
     end_coords = _coords_from_lon_lat(waypoints[-1].get("location")) if len(waypoints) >= 2 and isinstance(waypoints[-1], dict) else None
 
-    o_meta = origin_meta or {}
-    d_meta = dest_meta or {}
-    origin = _build_place(
-        name_zh=o_meta.get("name_zh"),
-        local_name=o_meta.get("local_name"),
-        jurisdiction=o_meta.get("jurisdiction"),
-        timezone=o_meta.get("timezone"),
-        coords=o_meta.get("coords") or start_coords,
-        fallback_label="Origin",
-    )
-    destination = _build_place(
-        name_zh=d_meta.get("name_zh"),
-        local_name=d_meta.get("local_name"),
-        jurisdiction=d_meta.get("jurisdiction"),
-        timezone=d_meta.get("timezone"),
-        coords=d_meta.get("coords") or end_coords,
-        fallback_label="Destination",
-    )
-
-    distance_km = round(dist_m / 1000.0, 1)
-    duration_min = max(1, int(round(dur_s / 60.0))) if dur_s > 0 else 0
-    resolved_id = route_id or f"route-geoapify-{_slug(origin.get('local_name') or origin['name_zh'])}-{_slug(destination.get('local_name') or destination['name_zh'])}"
     has_tolls, toll_dist_km, toll_share = _extract_geoapify_tolls(props, dist_m)
-
-    toll_status, toll_details, warnings, detail_phrase = _finalize_non_pricing_route_tolls(
-        provider_display="Geoapify",
-        route_id=resolved_id,
-        has_tolls=has_tolls,
-        toll_distance_km=toll_dist_km,
-        toll_share_percent=toll_share,
-    )
-
     base_url = os.environ.get("TRAVEL_MASTER_GEOAPIFY_BASE_URL", GEOAPIFY_DEFAULT_BASE_URL).rstrip("/")
     clean_url = source_url or f"{base_url}/v1/routing?mode={GEOAPIFY_MODE_MAP.get(route_mode, 'drive')}&details=route_details"
-    ts = _now_iso(retrieved_at)
-    source_id = f"src-geoapify-route-{_slug(resolved_id)}"
-    source = _build_verified_source(
+    return _finalize_route_result(
         provider_id="geoapify",
-        capability="maps_routing",
-        source_id=source_id,
-        label=f"Geoapify 路线：{origin['name_zh']} → {destination['name_zh']}",
-        retrieved_at=ts,
-        url=clean_url,
-        details_body=f"{distance_km} km，约 {duration_min} 分钟，{detail_phrase}",
+        provider_short="geoapify",
+        provider_display="Geoapify",
+        route_id=route_id,
+        route_mode=route_mode,
+        origin_meta=origin_meta,
+        dest_meta=dest_meta,
+        start_coords=start_coords,
+        end_coords=end_coords,
+        dist_m=dist_m,
+        dur_s=dur_s,
+        has_tolls=has_tolls,
+        toll_dist_km=toll_dist_km,
+        toll_share=toll_share,
+        clean_url=clean_url,
+        retrieved_at=retrieved_at,
     )
-
-    route_obj: dict[str, Any] = {
-        "id": resolved_id,
-        "mode": route_mode,
-        "origin": origin,
-        "destination": destination,
-        "travel_regions": _derive_route_regions(origin, destination),
-        "distance_km": distance_km,
-        "duration_min": duration_min,
-        "has_tolls": has_tolls,
-        "toll_status": toll_status,
-        "toll": None,
-        "toll_details": toll_details,
-        "source_id": source_id,
-    }
-    return {
-        "provider": PROVIDER_REGISTRY["geoapify"]["display_name"],
-        "provider_id": "geoapify",
-        "mode": "route",
-        "route": route_obj,
-        "routes": [route_obj],
-        "source": source,
-        "sources": [source],
-        "warnings": warnings,
-    }
 
 
 def _geoapify_feature_list(data: Any, *, label: str) -> list[dict[str, Any]]:

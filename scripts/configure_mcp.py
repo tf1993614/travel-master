@@ -23,15 +23,12 @@ if str(SCRIPT_DIR) not in sys.path:
 from check_mcp_servers import (  # noqa: E402
     AMAP_REGISTER_URL,
     DEFAULT_CODEX_CONFIG,
-    GOOGLE_MAPS_MCP_URL,
-    HERE_MAPS_MCP_URL,
-    KIWI_FLIGHTS_MCP_URL,
     OVERSEAS_MCP_DEPENDENCIES,
     OVERSEAS_MCP_SERVER_ORDER,
     PROFILE_MANAGED_SERVERS,
-    SERPAPI_MCP_URL,
     VALID_PROFILES,
     VARIFLIGHT_PLACEHOLDERS,
+    build_overseas_mcp_config,
     check_flyai_cli,
     check_overseas_mcp_server,
     resolve_amap_key,
@@ -104,47 +101,11 @@ def strip_managed_sections(text: str, managed_servers: Iterable[str] = MANAGED_S
 def _overseas_codex_servers() -> dict[str, dict[str, Any]]:
     """Build conditional overseas Codex MCP server configs strictly from env/keyless defaults."""
     servers: dict[str, dict[str, Any]] = {}
-
-    _k, kiwi_proxy, _src = resolve_overseas_mcp_credentials("kiwi-flights")
-    servers["kiwi-flights"] = {"url": kiwi_proxy or KIWI_FLIGHTS_MCP_URL}
-
-    tt_key, tt_proxy, _src = resolve_overseas_mcp_credentials("tomtom-maps")
-    if tt_proxy:
-        servers["tomtom-maps"] = {"url": tt_proxy}
-    elif tt_key:
-        servers["tomtom-maps"] = {
-            "command": "npx",
-            "args": ["-y", "@tomtom-org/tomtom-mcp"],
-            "env": {"TOMTOM_API_KEY": tt_key},
-        }
-
-    gm_key, gm_proxy, _src = resolve_overseas_mcp_credentials("google-maps")
-    if gm_proxy:
-        servers["google-maps"] = {"url": gm_proxy}
-    elif gm_key:
-        servers["google-maps"] = {
-            "url": GOOGLE_MAPS_MCP_URL,
-            "http_headers": {"X-Goog-Api-Key": gm_key},
-        }
-
-    here_key, here_proxy, _src = resolve_overseas_mcp_credentials("here-maps")
-    if here_proxy:
-        servers["here-maps"] = {"url": here_proxy}
-    elif here_key:
-        servers["here-maps"] = {
-            "url": HERE_MAPS_MCP_URL,
-            "http_headers": {"Authorization": f"Bearer {here_key}"},
-        }
-
-    sp_key, sp_proxy, _src = resolve_overseas_mcp_credentials("serpapi")
-    if sp_proxy:
-        servers["serpapi"] = {"url": sp_proxy}
-    elif sp_key:
-        servers["serpapi"] = {
-            "url": SERPAPI_MCP_URL,
-            "http_headers": {"Authorization": f"Bearer {sp_key}"},
-        }
-
+    for srv_name in OVERSEAS_MCP_SERVER_ORDER:
+        api_key, proxy_url, _src = resolve_overseas_mcp_credentials(srv_name)
+        cfg = build_overseas_mcp_config(srv_name, api_key=api_key, proxy_url=proxy_url)
+        if cfg:
+            servers[srv_name] = cfg
     return servers
 
 

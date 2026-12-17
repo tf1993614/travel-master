@@ -15,6 +15,8 @@ from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 from driving_rules_registry import (
+    SPEED_UNITS,
+    TRAFFIC_SIDES,
     evaluate_route_driving,
     is_mandatory_vignette_jurisdiction,
     traffic_side_for_jurisdiction,
@@ -36,21 +38,21 @@ from trip_bundle_v2 import (
     RISK_UNVERIFIED_FARE_RULES,
     RISK_VIGNETTE_REQUIRED,
     SCHENGEN_JURISDICTIONS,
+    TOLL_STATUSES_V2,
     TRAVEL_REGIONS,
     TRAVEL_REGION_MAINLAND,
     TRAVEL_REGION_OVERSEAS,
-    derive_border_crossing,
     derive_travel_regions,
     parse_decimal,
     parse_iso_to_utc,
     parse_money,
+    resolve_leg_border_crossing_type,
     travel_region_for_jurisdiction,
     validate_currency,
     validate_jurisdiction,
     validate_timezone,
 )
 
-TOLL_STATUSES_V2 = frozenset({"provided", "confirmed_zero", "missing_estimate", "pass_covered"})
 NON_PRICING_TOLL_PROVIDERS = frozenset({"tomtom_maps", "geoapify", "openrouteservice", "mapbox"})
 _TOLL_POSITIVE_MARKERS = (
     "tollway",
@@ -604,11 +606,17 @@ def validate_hotels_poi_governance(
             continue
 
         if poi_sid:
+            target_regions = [h_region] if h_region else trip_regions_clean
             if str(poi_sid) in source_by_id:
-                target_regions = [h_region] if h_region else trip_regions_clean
                 ok, reason = source_allowed_for_regions(source_by_id[str(poi_sid)], target_regions, ("poi",))
                 if not ok:
                     errors.append(f"{hprefix}.poi_source_id ({poi_sid}): {reason}")
+            if h_sid and str(h_sid) in source_by_id:
+                ok_src, reason_src = source_allowed_for_regions(
+                    source_by_id[str(h_sid)], target_regions, ("hotels", "reference")
+                )
+                if not ok_src:
+                    errors.append(f"{hprefix}.source_id ({h_sid}): {reason_src}")
             continue
 
         # Keyless Overseas hotel omitting poi_source_id
@@ -690,20 +698,34 @@ def validate_tickets_governance(
 
         t_sid = tkt.get("source_id")
         t_type = str(tkt.get("transport_type") or "").strip().lower()
+        ticket_caps: tuple[str, ...] | None = None
+        if t_type == "flight":
+            ticket_caps = ("flights",)
+        elif t_type == "rail":
+            ticket_caps = ("rail",)
+        elif t_type in ("ferry", "coach", "transit_pass", "public_transit"):
+            ticket_caps = ("transit", "rail", "reference")
+
         if not t_sid:
             errors.append(f"{tprefix}.source_id is required")
-        elif str(t_sid) in source_by_id:
+        elif str(t_sid) in source_by_id and ticket_caps is not None:
             src = source_by_id[str(t_sid)]
-            if t_type == "flight":
-                ok, reason = source_allowed_for_regions(src, t_regions, ("flights",))
-                if not ok:
-                    errors.append(f"{tprefix} (flight).source_id ({t_sid}): {reason}")
+            ok, reason = source_allowed_for_regions(src, t_regions, ticket_caps)
+            if not ok:
+                errors.append(f"{tprefix} ({t_type}).source_id ({t_sid}): {reason}")
             elif t_type == "rail":
-                ok, reason = source_allowed_for_regions(src, t_regions, ("rail",))
-                if not ok:
-                    errors.append(f"{tprefix} (rail).source_id ({t_sid}): {reason}")
-                else:
-                    _check_12306_rail_endpoints(tprefix, str(t_sid), src, ep_jurs, t_regions, errors)
+                _check_12306_rail_endpoints(tprefix, str(t_sid), src, ep_jurs, t_regions, errors)
+
+        f_sid = tkt.get("fare_source_id")
+        if f_sid and str(f_sid) in source_by_id:
+            fare_src = source_by_id[str(f_sid)]
+            fare_caps = ticket_caps or ("transit", "rail", "flights", "reference")
+            ok_fare, reason_fare = source_allowed_for_regions(fare_src, t_regions, fare_caps)
+            if not ok_fare:
+                errors.append(f"{tprefix} ({t_type or 'ticket'}).fare_source_id ({f_sid}): {reason_fare}")
+            elif t_type == "rail":
+                _check_12306_rail_endpoints(tprefix, str(f_sid), fare_src, ep_jurs, t_regions, errors)
+
         if t_type == "rail" and tkt.get("provider"):
             prov_res = resolve_provider(str(tkt["provider"]))
             if prov_res["status"] == "allowed" and prov_res["provider_id"] == "12306":
@@ -711,10 +733,6 @@ def validate_tickets_governance(
                     errors.append(
                         f"{tprefix}.provider ('12306') cannot endorse pure-overseas rail without a Mainland China (CN) endpoint"
                     )
-            elif t_type in ("ferry", "coach", "transit_pass"):
-                ok, reason = source_allowed_for_regions(src, t_regions, ("transit", "rail", "reference"))
-                if not ok:
-                    errors.append(f"{tprefix} ({t_type}).source_id ({t_sid}): {reason}")
 
         if t_type == "flight":
             fd = tkt.get("flight_details") if isinstance(tkt.get("flight_details"), dict) else {}
@@ -1042,20 +1060,6 @@ def is_official_portal_url(raw_url: Any) -> bool:
     return any(host == dom or host.endswith("." + dom) for dom in _OFFICIAL_EXACT_OR_SUFFIX_DOMAINS)
 
 
-def _resolve_leg_bc_type_local(leg: dict[str, Any]) -> str:
-    bc = leg.get("border_crossing")
-    if isinstance(bc, dict) and bc.get("type"):
-        return str(bc["type"]).strip().lower()
-    origin = leg.get("origin")
-    dest = leg.get("destination")
-    if isinstance(origin, dict) and isinstance(dest, dict) and origin.get("jurisdiction") and dest.get("jurisdiction"):
-        try:
-            return derive_border_crossing(origin, dest)["type"]
-        except ValueError:
-            pass
-    return "none"
-
-
 def _requires_travel_prep(
     trip: dict[str, Any],
     trip_regions_clean: list[str],
@@ -1071,7 +1075,7 @@ def _requires_travel_prep(
         if isinstance(opt_bc, dict) and str(opt_bc.get("type") or "none").strip().lower() != "none":
             return True
         for leg in opt.get("legs") or []:
-            if isinstance(leg, dict) and _resolve_leg_bc_type_local(leg) != "none":
+            if isinstance(leg, dict) and resolve_leg_border_crossing_type(leg) != "none":
                 return True
     return False
 
@@ -1448,7 +1452,7 @@ def _validate_entry_coverage(
     )
     for opt in applicable_options:
         for leg in opt.get("legs") or []:
-            if isinstance(leg, dict) and _resolve_leg_bc_type_local(leg) == "mainland_hmt":
+            if isinstance(leg, dict) and resolve_leg_border_crossing_type(leg) == "mainland_hmt":
                 has_mainland_hmt = True
 
     hmt_dests = [j for j in dest_jurs if j in HMT_JURISDICTIONS]
@@ -1633,13 +1637,17 @@ def _collect_overseas_driving_context(
             if isinstance(p, dict) and p.get("id") and str(p.get("kind") or "").strip().lower() == "toll_pass"
         }
         covered_vignette_jurs: set[str] = set()
-        for tp_obj in toll_passes_by_id.values():
+        pass_declared_jurs: dict[str, set[str]] = {}
+        for tp_id, tp_obj in toll_passes_by_id.items():
             raw_tp_jurs = tp_obj.get("jurisdictions") or ([tp_obj["jurisdiction"]] if tp_obj.get("jurisdiction") else [])
+            declared_jurs: set[str] = set()
             for raw_j in raw_tp_jurs:
                 try:
-                    covered_vignette_jurs.add(validate_jurisdiction(raw_j))
+                    declared_jurs.add(validate_jurisdiction(raw_j))
                 except ValueError:
                     pass
+            pass_declared_jurs[tp_id] = declared_jurs
+            covered_vignette_jurs.update(declared_jurs)
         rental_jurs_by_veh: dict[str, set[str]] = {}
         opt_motorway_legs: list[tuple[str, list[str]]] = []
 
@@ -1664,19 +1672,27 @@ def _collect_overseas_driving_context(
             if veh and str(veh.get("energy_type") or "").strip().lower() in {"ev", "bev", "electric"}:
                 ev_overseas_jurs.update(overseas_jurs)
 
+            bound_pass_id = str(route.get("pass_id") or "")
             has_bound_toll_pass = (
                 str(route.get("toll_status") or "") == "pass_covered"
-                and str(route.get("pass_id") or "") in toll_passes_by_id
+                and bound_pass_id in toll_passes_by_id
             )
             if has_bound_toll_pass:
-                covered_vignette_jurs.update(overseas_jurs)
+                declared = pass_declared_jurs.get(bound_pass_id) or set()
+                if declared:
+                    covered_vignette_jurs.update(declared)
+                    remaining = [j for j in overseas_jurs if j not in declared]
+                    if remaining and route.get("uses_motorway") is not False:
+                        opt_motorway_legs.append((r_id or str(leg.get("id") or "<leg>"), remaining))
+                else:
+                    covered_vignette_jurs.update(overseas_jurs)
             elif overseas_jurs and route.get("uses_motorway") is not False:
                 opt_motorway_legs.append((r_id or str(leg.get("id") or "<leg>"), overseas_jurs))
 
             if str(leg.get("mode") or "") == "rental_car":
                 vk = str(leg.get("vehicle_id") or "__default_rental__")
                 rental_jurs_by_veh.setdefault(vk, set()).update(leg_jurs)
-                bc_type = _resolve_leg_bc_type_local(leg)
+                bc_type = resolve_leg_border_crossing_type(leg)
                 if bc_type != "none" or len(set(leg_jurs)) > 1:
                     cross_border_rentals.append(f"{opt_id}:{leg.get('id') or r_id} ({bc_type})")
 
@@ -1736,12 +1752,12 @@ def _validate_driving_advisory_item(
         errors.append(f"{prefix}.required_documents must be a non-empty list")
 
     t_side = str(item.get("traffic_side") or "").strip().upper()
-    if t_side not in ("LHT", "RHT"):
-        errors.append(f"{prefix}.traffic_side must be 'LHT' or 'RHT'; got {item.get('traffic_side')!r}")
+    if t_side not in TRAFFIC_SIDES:
+        errors.append(f"{prefix}.traffic_side must be one of {', '.join(TRAFFIC_SIDES)}; got {item.get('traffic_side')!r}")
 
     s_unit = str(item.get("speed_unit") or "").strip().lower()
-    if s_unit not in ("kmh", "mph"):
-        errors.append(f"{prefix}.speed_unit must be 'kmh' or 'mph'; got {item.get('speed_unit')!r}")
+    if s_unit not in SPEED_UNITS:
+        errors.append(f"{prefix}.speed_unit must be one of {', '.join(SPEED_UNITS)}; got {item.get('speed_unit')!r}")
 
     toll_sys = item.get("toll_system")
     if not isinstance(toll_sys, dict):
@@ -1794,6 +1810,29 @@ def _primary_has_parking_budget_or_free_assumption(
     daily_plan_option_id: str,
 ) -> tuple[bool, bool]:
     has_budget = False
+    has_free_assumption = False
+    cc = bundle.get("cost_comparison") if isinstance(bundle.get("cost_comparison"), dict) else {}
+    if any(tok in _flatten_text(cc.get("assumptions")).lower() for tok in _FREE_PARKING_TOKENS):
+        has_free_assumption = True
+
+    primary_cc_entry: dict[str, Any] | None = None
+    for opt_cc in cc.get("options") or []:
+        if isinstance(opt_cc, dict) and str(opt_cc.get("option_id") or "") == daily_plan_option_id:
+            primary_cc_entry = opt_cc
+            break
+
+    if primary_cc_entry is not None:
+        comps = primary_cc_entry.get("components") if isinstance(primary_cc_entry.get("components"), dict) else {}
+        if comps.get("parking") not in (None, ""):
+            try:
+                if parse_decimal(comps["parking"]) > 0:
+                    has_budget = True
+            except ValueError:
+                pass
+        if any(tok in _flatten_text(primary_cc_entry.get("assumptions")).lower() for tok in _FREE_PARKING_TOKENS):
+            has_free_assumption = True
+        return has_budget, has_free_assumption
+
     cost_inputs = bundle.get("cost_inputs") if isinstance(bundle.get("cost_inputs"), dict) else {}
     by_opt = cost_inputs.get("by_option") if isinstance(cost_inputs.get("by_option"), dict) else {}
     opt_ci = by_opt.get(daily_plan_option_id) if isinstance(by_opt.get(daily_plan_option_id), dict) else {}
@@ -1806,23 +1845,6 @@ def _primary_has_parking_budget_or_free_assumption(
                 has_budget = True
         except ValueError:
             pass
-
-    has_free_assumption = False
-    cc = bundle.get("cost_comparison") if isinstance(bundle.get("cost_comparison"), dict) else {}
-    if any(tok in _flatten_text(cc.get("assumptions")).lower() for tok in _FREE_PARKING_TOKENS):
-        has_free_assumption = True
-    for opt_cc in cc.get("options") or []:
-        if not isinstance(opt_cc, dict) or str(opt_cc.get("option_id") or "") != daily_plan_option_id:
-            continue
-        comps = opt_cc.get("components") if isinstance(opt_cc.get("components"), dict) else {}
-        if comps.get("parking") not in (None, ""):
-            try:
-                if parse_decimal(comps["parking"]) > 0:
-                    has_budget = True
-            except ValueError:
-                pass
-        if any(tok in _flatten_text(opt_cc.get("assumptions")).lower() for tok in _FREE_PARKING_TOKENS):
-            has_free_assumption = True
 
     return has_budget, has_free_assumption
 

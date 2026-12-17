@@ -136,7 +136,7 @@ All monetary quotes store original quoted currency as string-decimal `Money` obj
   - `in_transit`: overnight flight/train; requires `leg_id` or `ticket_id` + `source_id`.
   - `return_home`: final return day arriving home; requires `leg_id`, `ticket_id`, or `route_id`.
   - `self_arranged`: friend's house / self-booked stay; requires non-empty `reason`.
-- **`timeline[].kind`**: `transport`, `buffer`, `sightseeing`, `meal`, `lodging`, `practical`, `free_time`. Optional `timezone` and `day_offset` support cross-timezone legs.
+- **`timeline[].kind`**: `transport`, `buffer`, `sightseeing`, `meal`, `lodging`, `practical`, `free_time`. Optional `timezone`, `end_timezone`, `day_offset`, and `end_day_offset` support cross-timezone and overnight legs.
 - **Bidirectional International Date Line (`date_line_crossing`)**: optional `date_gap_reason: "date_line_crossing"` (when `delta == +2` days on westbound IDL flight) OR `date_repeat_reason: "date_line_crossing"` (when `delta == 0` days on eastbound IDL flight). Both are forbidden on Day 1 or normal `+1` progressions and must match a primary-option IDL ticket and adjacent day timezones.
 
 ## Conditional `travel_prep` Shape (Overseas & Cross-Border)

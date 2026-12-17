@@ -16,7 +16,6 @@ import json
 import math
 import os
 from pathlib import Path
-import re
 import shutil
 import socket
 import subprocess
@@ -37,12 +36,15 @@ from check_mcp_servers import (  # noqa: E402
     GOOGLE_MAPS_PLACEHOLDERS,
     HERE_PLACEHOLDERS,
     KIWI_FLIGHTS_MCP_URL,
+    MCP_INIT_BODY,
     OCM_PLACEHOLDERS,
     ORS_PLACEHOLDERS,
     SERPAPI_PLACEHOLDERS,
     TDX_PLACEHOLDERS,
     TOMTOM_PLACEHOLDERS,
     VARIFLIGHT_PLACEHOLDERS,
+    build_http_opener,
+    redact_secrets,
     sanitize_url,
 )
 
@@ -59,24 +61,6 @@ PROXY_ENV_NAMES: tuple[str, ...] = (
     "https_proxy",
     "all_proxy",
 )
-
-_SECRET_QUERY_RE = re.compile(
-    r"(?i)(api_?key|apikey|key|token|access_token|client_secret|secret|password)=([^&\s\"']+)"
-)
-
-MCP_INIT_BODY = json.dumps(
-    {
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": "2025-03-26",
-            "capabilities": {},
-            "clientInfo": {"name": "travel-master-live-smoke", "version": "2.0"},
-        },
-    },
-    separators=(",", ":"),
-).encode("utf-8")
 
 
 KEYLESS_HTTP_SPECS: tuple[dict[str, Any], ...] = (
@@ -323,20 +307,6 @@ def _collect_secrets(env: dict[str, str]) -> list[str]:
     return sorted(found, key=len, reverse=True)
 
 
-def redact_secrets(text: str, secrets: list[str]) -> str:
-    """Remove any known secret values (raw or URL-encoded) and sensitive query params."""
-    cleaned = str(text or "")
-    for secret in secrets:
-        if not secret:
-            continue
-        cleaned = cleaned.replace(secret, "[REDACTED]")
-        quoted = urllib.parse.quote(secret, safe="")
-        if quoted and quoted != secret:
-            cleaned = cleaned.replace(quoted, "[REDACTED]")
-    cleaned = _SECRET_QUERY_RE.sub(r"\1=[REDACTED]", cleaned)
-    return cleaned
-
-
 def _append_query_param(url: str, key: str, value: str) -> str:
     parts = urllib.parse.urlsplit(url)
     pairs = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
@@ -355,13 +325,6 @@ def _byok_credentials_ready(spec: dict[str, Any], env: dict[str, str]) -> tuple[
             return False, {}
         values[var] = val
     return True, values
-
-
-def _build_opener_for_url(url: str) -> urllib.request.OpenerDirector:
-    host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    if host in ("127.0.0.1", "localhost", "::1"):
-        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    return urllib.request.build_opener()
 
 
 def _probe_http_target(
@@ -417,7 +380,7 @@ def _probe_http_target(
         ).encode("utf-8")
 
     req = urllib.request.Request(request_url, data=body, method=str(spec.get("method") or "GET"), headers=headers)
-    opener = _build_opener_for_url(request_url)
+    opener = build_http_opener(request_url)
 
     started = time.monotonic()
     status_code: int | None = None

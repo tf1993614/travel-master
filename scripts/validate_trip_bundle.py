@@ -18,7 +18,6 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from provider_registry import (  # noqa: E402
-    check_provider,
     provider_aliases,
     provider_attribution_matches,
     resolve_provider,
@@ -26,7 +25,12 @@ from provider_registry import (  # noqa: E402
 from refuel_charge_planner import plan_v2 as plan_energy_v2  # noqa: E402
 from validate_overseas import (  # noqa: E402
     effective_route_travel_regions,
+    has_scoped_risk,
     has_verified_date_line_ticket,
+    make_warning,
+    resolved_provider_id,
+    source_allowed_for_regions,
+    source_provider_raw,
     validate_date_chain,
     validate_energy_pois_pool,
     validate_fx_rates,
@@ -57,7 +61,6 @@ from trip_bundle_v2 import (  # noqa: E402
     TRAVEL_REGION_MAINLAND,
     adapt_bundle_v1_to_v2,
     default_leg_buffer_spec,
-    derive_border_crossing,
     derive_travel_regions,
     find_legacy_fields_in_v2,
     is_v1_bundle,
@@ -66,6 +69,7 @@ from trip_bundle_v2 import (  # noqa: E402
     parse_iso_to_utc,
     parse_money,
     parse_timeline_window_utc,
+    resolve_leg_border_crossing_type,
     resolve_vehicle_specs,
     travel_region_for_jurisdiction,
     utc_minutes_between,
@@ -80,7 +84,6 @@ FINAL_WEATHER_COVERAGE_STATUSES = {"exact", "fallback_unavailable"}
 WEATHER_COVERAGE_STATUSES_V2 = {"exact", "historical_climate", "fallback_unavailable", "stale_reference"}
 FINAL_WEATHER_COVERAGE_STATUSES_V2 = {"exact", "historical_climate", "fallback_unavailable"}
 TOLL_STATUSES = {"provided", "confirmed_zero", "missing_estimate"}
-TOLL_STATUSES_V2 = {"provided", "confirmed_zero", "missing_estimate", "pass_covered"}
 
 
 def parse_date(value: str) -> date:
@@ -111,6 +114,7 @@ def collect_v2_source_refs(value: Any) -> set[str]:
                 "source_id",
                 "poi_source_id",
                 "toll_source_id",
+                "fare_source_id",
                 "fuel_price_source_id",
                 "charge_price_source_id",
             ) and child:
@@ -123,21 +127,6 @@ def collect_v2_source_refs(value: Any) -> set[str]:
         for item in value:
             refs.update(collect_v2_source_refs(item))
     return refs
-
-
-def _resolved_provider_id(source_by_id: dict[str, dict[str, Any]], source_id: str | None) -> str | None:
-    if not source_id:
-        return None
-    src = source_by_id.get(str(source_id))
-    if not isinstance(src, dict):
-        return None
-    raw = str(src.get("provider_id") or src.get("provider") or "").strip()
-    if not raw:
-        return None
-    res = resolve_provider(raw)
-    if res["status"] == "allowed":
-        return str(res["provider_id"])
-    return None
 
 
 def source_covers_date(source_by_id: dict[str, dict[str, Any]], source_id: str | None, forecast_date: str | None) -> bool:
@@ -187,21 +176,6 @@ def _v2_vehicle_has_cost_fallback(vehicle: dict[str, Any]) -> bool:
         and vehicle.get("charge_price_per_kwh") is not None
     )
     return bool(has_range and has_energy_type and (has_fuel or has_charge))
-
-
-def _make_warning(
-    code: str,
-    details: str,
-    *,
-    day_index: int | None = None,
-    severity: str = "medium",
-) -> dict[str, Any]:
-    return {
-        "code": code,
-        "day_index": day_index,
-        "severity": severity,
-        "details": details,
-    }
 
 
 def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[str, Any]]]:
@@ -266,7 +240,7 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             errors.append(f"{prefix}.weather.coverage_status cannot be used as final daily weather")
 
         w_sid = weather.get("source_id")
-        w_pid = _resolved_provider_id(source_by_id, w_sid)
+        w_pid = resolved_provider_id(source_by_id, w_sid)
         day_date_str = str(day.get("date") or "")
         if not w_sid:
             errors.append(f"{prefix}.weather.source_id is required")
@@ -325,7 +299,7 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                     if poi_sid:
                         if poi_sid not in source_by_id:
                             errors.append(f"{item_prefix}.amap_source_id is missing from sources")
-                        elif _resolved_provider_id(source_by_id, poi_sid) != "amap":
+                        elif resolved_provider_id(source_by_id, poi_sid) != "amap":
                             errors.append(f"{item_prefix}.amap_source_id must point to an Amap source")
 
     adapted_routes = [r for r in (adapted.get("routes") or []) if isinstance(r, dict)]
@@ -360,7 +334,7 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 if not energy.get("source_ids"):
                     errors.append(f"{prefix}.energy.source_ids is required on driving or rental-car days")
             for sid in energy.get("source_ids") or []:
-                if _resolved_provider_id(source_by_id, sid) != "amap":
+                if resolved_provider_id(source_by_id, sid) != "amap":
                     errors.append(f"{prefix}.energy.source_ids must point to Amap sources")
         missing_route_refs = sorted(str(rid) for rid in driving_route_ids - referenced_route_ids)
         if missing_route_refs:
@@ -412,7 +386,7 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         if r_mode in ("driving", "rental_car", "transit") and not route.get("source_id"):
             errors.append(f"{prefix}.source_id is required")
         if r_mode in DRIVING_MODES and route.get("source_id"):
-            if _resolved_provider_id(source_by_id, route.get("source_id")) != "amap":
+            if resolved_provider_id(source_by_id, route.get("source_id")) != "amap":
                 errors.append(f"{prefix}.source_id must point to an Amap source")
         if r_mode in DRIVING_MODES:
             toll_status = route.get("toll_status")
@@ -440,7 +414,7 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         prefix = f"tickets[{ticket.get('id', '<unknown>')}]"
         if not ticket.get("source_id"):
             errors.append(f"{prefix}.source_id is required")
-        elif _resolved_provider_id(source_by_id, ticket.get("source_id")) != "12306":
+        elif resolved_provider_id(source_by_id, ticket.get("source_id")) != "12306":
             errors.append(f"{prefix}.source_id must point to a 12306 source")
 
     for hotel in adapted_hotels:
@@ -450,7 +424,7 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         poi_sid = hotel.get("poi_source_id")
         if not poi_sid:
             errors.append(f"{prefix}.amap_source_id is required for Amap lodging confirmation")
-        elif _resolved_provider_id(source_by_id, poi_sid) != "amap":
+        elif resolved_provider_id(source_by_id, poi_sid) != "amap":
             errors.append(f"{prefix}.amap_source_id must point to an Amap source")
 
     energy_plan_by_route = {
@@ -473,7 +447,7 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 adapted, RISK_ENERGY_POI_UNAVAILABLE, route_id
             ):
                 errors.append(f"energy_plan[{route_id}].stops[{stop_index}] needs Amap POI or unavailable-data risk")
-            if poi and poi.get("source_id") and _resolved_provider_id(source_by_id, poi.get("source_id")) != "amap":
+            if poi and poi.get("source_id") and resolved_provider_id(source_by_id, poi.get("source_id")) != "amap":
                 errors.append(f"energy_plan[{route_id}].stops[{stop_index}].poi.source_id must point to an Amap source")
 
     for index, note in enumerate(adapted.get("inspiration_notes") or [], start=1):
@@ -493,25 +467,6 @@ def _validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
 TIMELINE_KINDS = frozenset(
     {"transport", "buffer", "sightseeing", "meal", "lodging", "practical", "free_time"}
 )
-
-
-def _resolve_leg_bc_type(leg: dict[str, Any]) -> str:
-    bc = leg.get("border_crossing")
-    if isinstance(bc, dict) and bc.get("type"):
-        return str(bc["type"]).strip().lower()
-    origin = leg.get("origin")
-    dest = leg.get("destination")
-    if (
-        isinstance(origin, dict)
-        and isinstance(dest, dict)
-        and origin.get("jurisdiction")
-        and dest.get("jurisdiction")
-    ):
-        try:
-            return derive_border_crossing(origin, dest)["type"]
-        except ValueError:
-            pass
-    return "none"
 
 
 def _parse_timeline_item_utc(
@@ -743,70 +698,6 @@ def _extract_day_driving_info(
     return route_ids, leg_ids, total_min
 
 
-def _source_provider_raw(src: dict[str, Any] | None) -> str:
-    if not isinstance(src, dict):
-        return ""
-    return str(src.get("provider_id") or src.get("provider") or "").strip()
-
-
-def _source_allowed_for_regions(
-    src: dict[str, Any] | None,
-    regions: list[str],
-    capabilities: tuple[str, ...],
-    *,
-    jurisdictions: list[str] | None = None,
-) -> tuple[bool, str | None]:
-    raw_prov = _source_provider_raw(src)
-    if not raw_prov:
-        return False, "source has empty provider"
-    eff_regions = regions or [TRAVEL_REGION_MAINLAND]
-    eff_jurs = jurisdictions or [None]
-    last_reason: str | None = None
-    for cap in capabilities:
-        cap_ok = True
-        for reg in eff_regions:
-            for jur in eff_jurs:
-                res = check_provider(raw_prov, region=reg, capability=cap, jurisdiction=jur)
-                if not res["allowed"]:
-                    cap_ok = False
-                    last_reason = res.get("reason")
-                    break
-            if not cap_ok:
-                break
-        if cap_ok:
-            return True, None
-    return False, last_reason or f"provider {raw_prov!r} not allowed for {eff_regions} / {capabilities}"
-
-
-def _has_scoped_risk(
-    risks: list[dict[str, Any]],
-    code: str,
-    *,
-    option_id: str | None = None,
-    vehicle_id: str | None = None,
-    leg_id: str | None = None,
-    route_id: str | None = None,
-    ticket_id: str | None = None,
-) -> bool:
-    for risk in risks:
-        if not isinstance(risk, dict):
-            continue
-        if risk.get("code") != code:
-            continue
-        if option_id and risk.get("option_id") and str(risk["option_id"]) != option_id:
-            continue
-        if vehicle_id and risk.get("vehicle_id") and str(risk["vehicle_id"]) != vehicle_id:
-            continue
-        if leg_id and risk.get("leg_id") and str(risk["leg_id"]) != leg_id:
-            continue
-        if route_id and risk.get("route_id") and str(risk["route_id"]) != route_id:
-            continue
-        if ticket_id and risk.get("ticket_id") and str(risk["ticket_id"]) != ticket_id:
-            continue
-        return True
-    return False
-
-
 def _source_has_valid_attribution(src: dict[str, Any], provider_id: str) -> bool:
     if "attribution" in src:
         raw_attr = str(src.get("attribution") or "").strip()
@@ -868,10 +759,6 @@ def _extract_reference_date(src: dict[str, Any] | None, bundle: dict[str, Any]) 
             except ValueError:
                 pass
     return None
-
-
-def _route_travel_regions(route: dict[str, Any], default_regions: list[str]) -> list[str]:
-    return effective_route_travel_regions(route, default_regions)
 
 
 def _validate_place_obj(place: Any, label: str, errors: list[str]) -> dict[str, Any] | None:
@@ -1474,7 +1361,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             if mode not in ("flight", "rail", "ferry", "coach", "rental_car"):
                 continue
             leg_id = str(leg.get("id") or f"leg-{idx + 1}")
-            spec = default_leg_buffer_spec(mode, _resolve_leg_bc_type(leg))
+            spec = default_leg_buffer_spec(mode, resolve_leg_border_crossing_type(leg))
             if mode == "rental_car":
                 is_first = leg_id in opt_first_rental
                 is_last = leg_id in opt_last_rental
@@ -1505,7 +1392,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             elif val < rec_min:
                 d_idx_val = int(leg["day_index"]) if leg.get("day_index") not in (None, "") else None
                 warnings.append(
-                    _make_warning(
+                    make_warning(
                         "buffer_below_recommended",
                         f"方案 {opt_id} 路段 {leg_id}（{spec['key']}）显式 buffer_min={val} 分钟低于推荐值 {rec_min} 分钟。",
                         day_index=d_idx_val,
@@ -1845,7 +1732,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             if not leg_obj:
                 continue
             l_mode = str(leg_obj.get("mode") or "")
-            l_bc = _resolve_leg_bc_type(leg_obj)
+            l_bc = resolve_leg_border_crossing_type(leg_obj)
             if l_mode == "flight" or (l_mode == "rail" and l_bc in ("mainland_hmt", "international")):
                 day_needs_explicit_buffer = True
 
@@ -1869,7 +1756,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 continue
             leg = primary_legs_by_id[lid]
             mode = str(leg.get("mode") or "")
-            bc_type = _resolve_leg_bc_type(leg)
+            bc_type = resolve_leg_border_crossing_type(leg)
             spec = default_leg_buffer_spec(mode, bc_type)
             opt_leg_pos = primary_leg_index.get(lid, -1)
             connected_from_prev = opt_leg_pos in primary_conn_map
@@ -1891,7 +1778,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                             )
                         elif pre_min < spec["pre_recommended_min"]:
                             warnings.append(
-                                _make_warning(
+                                make_warning(
                                     "buffer_below_recommended",
                                     f"第 {d_idx} 天 {spec['key']} 航段/车次 {lid} 出发前缓冲为 {pre_min} 分钟"
                                     f"（推荐 ≥ {spec['pre_recommended_min']} 分钟，硬底线 {spec['pre_floor_min']} 分钟）。",
@@ -1912,7 +1799,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                             )
                         elif post_min < spec["post_recommended_min"]:
                             warnings.append(
-                                _make_warning(
+                                make_warning(
                                     "buffer_below_recommended",
                                     f"第 {d_idx} 天 {spec['key']} 航段/车次 {lid} 抵达后缓冲为 {post_min} 分钟"
                                     f"（推荐 ≥ {spec['post_recommended_min']} 分钟，硬底线 {spec['post_floor_min']} 分钟）。",
@@ -1935,7 +1822,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                             )
                         elif pick_min < spec["pre_recommended_min"]:
                             warnings.append(
-                                _make_warning(
+                                make_warning(
                                     "buffer_below_recommended",
                                     f"第 {d_idx} 天租车取车缓冲为 {pick_min} 分钟"
                                     f"（推荐 ≥ {spec['pre_recommended_min']} 分钟，硬底线 {spec['pre_floor_min']} 分钟）。",
@@ -1955,7 +1842,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                             )
                         elif ret_min < spec["post_recommended_min"]:
                             warnings.append(
-                                _make_warning(
+                                make_warning(
                                     "buffer_below_recommended",
                                     f"第 {d_idx} 天租车还车缓冲为 {ret_min} 分钟"
                                     f"（推荐 ≥ {spec['post_recommended_min']} 分钟，硬底线 {spec['post_floor_min']} 分钟）。",
@@ -1966,7 +1853,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
 
         if day_needs_explicit_buffer and not day_has_buffer_item:
             warnings.append(
-                _make_warning(
+                make_warning(
                     "missing_buffer_item",
                     f"第 {d_idx} 天包含航班或跨境铁路行程，但时间轴缺少显式 kind='buffer' 缓冲条目。",
                     day_index=d_idx,
@@ -2170,7 +2057,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
 
                         if early_direct_checkin:
                             warnings.append(
-                                _make_warning(
+                                make_warning(
                                     "redeye_early_arrival_logistics",
                                     f"第 {d_idx} 天为红眼航班早间抵达（{arr_local.strftime('%H:%M')}），"
                                     "未预订提前入住夜（includes_early_checkin_night: true）却直接安排早间办理入住。",
@@ -2180,7 +2067,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                             )
                         elif saw_sightseeing and not has_luggage_or_rest_before_sight:
                             warnings.append(
-                                _make_warning(
+                                make_warning(
                                     "redeye_early_arrival_logistics",
                                     f"第 {d_idx} 天为红眼航班早间抵达（{arr_local.strftime('%H:%M')}），"
                                     "进入景点前缺少行李寄存/洗漱休整安排（或未预订提前入住夜）。",
@@ -2260,7 +2147,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 d_ac = _haversine_km(pt_a, pt_c)
                 if d_ab > 5.0 and d_bc > 5.0 and d_ac < 0.4 * (d_ab + d_bc):
                     warnings.append(
-                        _make_warning(
+                        make_warning(
                             "route_backtrack",
                             f"第 {d_idx} 天景点路线存在明显折返：{name_a} -> {name_b}（{d_ab:.1f} km）-> "
                             f"{name_c}（{d_bc:.1f} km），起终点直线仅 {d_ac:.1f} km。",
@@ -2280,7 +2167,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             for area in areas:
                 if area in seen_areas:
                     warnings.append(
-                        _make_warning(
+                        make_warning(
                             "route_backtrack",
                             f"第 {d_idx} 天景点片区出现非连续重复折返（片区：{area}，序列：{' -> '.join(areas)}）。",
                             day_index=d_idx,
@@ -2324,7 +2211,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                     dist_km = _haversine_km(hotel_pt, last_act_pt)
                     if dist_km > threshold_km:
                         warnings.append(
-                            _make_warning(
+                            make_warning(
                                 "lodging_zone_mismatch",
                                 f"第 {d_idx} 天末项景点/晚餐「{last_act_name}」距住宿酒店直线约 {dist_km:.1f} km"
                                 f"（超出 {'乡村环线 40' if is_rural_loop else '25'} km 阈值）。",
@@ -2350,7 +2237,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             cap_label = "完整日"
         if sight_count > sight_cap:
             warnings.append(
-                _make_warning(
+                make_warning(
                     "high_sightseeing_density",
                     f"第 {d_idx} 天（{cap_label}）安排 {sight_count} 个景点，超出建议上限 {sight_cap} 个。",
                     day_index=d_idx,
@@ -2361,7 +2248,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         # 9d. high_driving_fatigue (> 360 min) & extreme_driving_fatigue (> 480 min; error if missing risk)
         if daily_driving_min > 480:
             warnings.append(
-                _make_warning(
+                make_warning(
                     "extreme_driving_fatigue",
                     f"第 {d_idx} 天累计自驾 {daily_driving_min} 分钟（> 480 分钟 / 8 小时），存在极高驾驶疲劳风险。",
                     day_index=d_idx,
@@ -2375,7 +2262,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 )
         elif daily_driving_min > 360:
             warnings.append(
-                _make_warning(
+                make_warning(
                     "high_driving_fatigue",
                     f"第 {d_idx} 天累计自驾 {daily_driving_min} 分钟（> 360 分钟 / 6 小时），驾驶疲劳度偏高。",
                     day_index=d_idx,
@@ -2409,7 +2296,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                             pass
                     if (0 <= rest_min < 540) or late_and_early:
                         warnings.append(
-                            _make_warning(
+                            make_warning(
                                 "short_overnight_rest",
                                 f"第 {d_idx - 1} 天结束至第 {d_idx} 天开工间隔仅 {rest_min / 60.0:.1f} 小时"
                                 "（不足 9 小时或超过 23:00 结束且次日早于 08:00 出发）。",
@@ -2450,7 +2337,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
 
         if food_count < food_min or food_count > food_max:
             warnings.append(
-                _make_warning(
+                make_warning(
                     "food_count_out_of_range",
                     f"第 {d_idx} 天（{food_label}）推荐餐饮 {food_count} 家，超出建议区间 {food_min}-{food_max} 家。",
                     day_index=d_idx,
@@ -2494,7 +2381,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                     "conservative_default",
                     "partial_default",
                 )
-                if uses_default and not _has_scoped_risk(
+                if uses_default and not has_scoped_risk(
                     risks,
                     RISK_RENTAL_VEHICLE_ASSUMED,
                     option_id=opt_id,
@@ -2572,12 +2459,12 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 day_route_regions: set[str] = set()
                 for rid in day_driving_rids:
                     if rid in routes_by_id:
-                        day_route_regions.update(_route_travel_regions(routes_by_id[rid], trip_regions_clean))
+                        day_route_regions.update(effective_route_travel_regions(routes_by_id[rid], trip_regions_clean))
                 eff_regions = [r for r in TRAVEL_REGIONS if r in day_route_regions] or trip_regions_clean
                 for sid in energy_sids:
                     src = source_by_id.get(str(sid))
                     if src is not None:
-                        ok, reason = _source_allowed_for_regions(
+                        ok, reason = source_allowed_for_regions(
                             src, eff_regions, ("maps_routing", "poi", "ev_charging")
                         )
                         if not ok:
@@ -2609,7 +2496,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                         lid = str(leg_entry.get("leg_id") or "")
                         d_idx = leg_entry.get("day_index")
                         route_obj = routes_by_id.get(rid) or {}
-                        r_regions = _route_travel_regions(route_obj, trip_regions_clean)
+                        r_regions = effective_route_travel_regions(route_obj, trip_regions_clean)
                         degraded_emitted_for_leg = False
 
                         for stop in leg_entry.get("stops") or []:
@@ -2623,7 +2510,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                                     )
                                 elif str(poi_sid) in source_by_id:
                                     req_caps = ("ev_charging",) if energy_bucket == "ev" else ("poi", "maps_routing")
-                                    ok, reason = _source_allowed_for_regions(
+                                    ok, reason = source_allowed_for_regions(
                                         source_by_id[str(poi_sid)], r_regions, req_caps
                                     )
                                     if not ok:
@@ -2633,7 +2520,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                             else:
                                 # Mandatory stop without matched POI -> tiered ICE vs EV degradation
                                 if energy_bucket == "ev":
-                                    if not _has_scoped_risk(
+                                    if not has_scoped_risk(
                                         risks,
                                         RISK_EV_CHARGING_POI_UNAVAILABLE,
                                         option_id=daily_plan_option_id,
@@ -2648,7 +2535,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                                         )
                                     elif not degraded_emitted_for_leg:
                                         warnings.append(
-                                            _make_warning(
+                                            make_warning(
                                                 "ev_charging_poi_degraded",
                                                 f"主推方案纯电路段 {rid}（leg {lid}）必停充电桩 POI 缺失，"
                                                 f"已按高危风险 {RISK_EV_CHARGING_POI_UNAVAILABLE} 降级留痕，出发前须核对快充接口与支付 App。",
@@ -2658,7 +2545,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                                         )
                                         degraded_emitted_for_leg = True
                                 else:
-                                    if not _has_scoped_risk(
+                                    if not has_scoped_risk(
                                         risks,
                                         RISK_ENERGY_POI_UNAVAILABLE,
                                         option_id=daily_plan_option_id,
@@ -2673,7 +2560,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                                         )
                                     elif not degraded_emitted_for_leg:
                                         warnings.append(
-                                            _make_warning(
+                                            make_warning(
                                                 "energy_poi_degraded",
                                                 f"主推方案自驾路段 {rid}（leg {lid}）必停加油站 POI 缺失，"
                                                 f"已按 {RISK_ENERGY_POI_UNAVAILABLE} 风险降级留痕。",
@@ -2708,12 +2595,12 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         if blacklisted_hit:
             continue
 
-        resolved = resolve_provider(_source_provider_raw(src))
+        resolved = resolve_provider(source_provider_raw(src))
         if resolved["status"] == "allowed" and resolved.get("attribution_required"):
             req_attr = str(resolved["attribution_required"])
             if not _source_has_valid_attribution(src, str(resolved["provider_id"])):
                 warnings.append(
-                    _make_warning(
+                    make_warning(
                         "missing_attribution",
                         f"来源 {sid}（{resolved['provider_id']}）缺少法定署名：{req_attr}",
                         day_index=None,
@@ -2796,10 +2683,12 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
     for d_idx, (day, d_date) in enumerate(zip(daily_plans, parsed_day_dates), start=1):
         prefix = f"daily_plans[{d_idx}]"
         day_region = trip_regions_clean[0]
+        day_region_explicit = False
         bp = day.get("base_place")
         if isinstance(bp, dict) and bp.get("jurisdiction"):
             try:
                 day_region = travel_region_for_jurisdiction(str(bp["jurisdiction"]))
+                day_region_explicit = True
             except ValueError:
                 pass
 
@@ -2807,22 +2696,22 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         for f_idx, f_item in enumerate(day.get("food_recommendations") or [], start=1):
             if not isinstance(f_item, dict):
                 continue
-            f_region = day_region
+            f_regions = [day_region] if day_region_explicit else trip_regions_clean
             if f_item.get("jurisdiction"):
                 try:
-                    f_region = travel_region_for_jurisdiction(str(f_item["jurisdiction"]))
+                    f_regions = [travel_region_for_jurisdiction(str(f_item["jurisdiction"]))]
                 except ValueError:
                     pass
             f_poi = f_item.get("poi_source_id")
             if f_poi and str(f_poi) in source_by_id:
-                ok, reason = _source_allowed_for_regions(source_by_id[str(f_poi)], [f_region], ("poi",))
+                ok, reason = source_allowed_for_regions(source_by_id[str(f_poi)], f_regions, ("poi",))
                 if not ok:
                     errors.append(f"{prefix}.food_recommendations[{f_idx}].poi_source_id ({f_poi}): {reason}")
             f_sid = f_item.get("source_id")
-            if f_sid and str(f_sid) in source_by_id and _resolved_provider_id(source_by_id, str(f_sid)) == "amap" and f_region != TRAVEL_REGION_MAINLAND:
-                errors.append(
-                    f"{prefix}.food_recommendations[{f_idx}].source_id ({f_sid}): provider 'amap' is not allowed for travel region {f_region!r}"
-                )
+            if f_sid and str(f_sid) in source_by_id:
+                ok, reason = source_allowed_for_regions(source_by_id[str(f_sid)], f_regions, ("poi", "reference"))
+                if not ok:
+                    errors.append(f"{prefix}.food_recommendations[{f_idx}].source_id ({f_sid}): {reason}")
 
         weather = day.get("weather")
         if not isinstance(weather, dict):
@@ -2853,14 +2742,14 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             continue
 
         if coverage_status == "exact":
-            ok, reason = _source_allowed_for_regions(w_src, [day_region], ("weather_forecast",))
+            ok, reason = source_allowed_for_regions(w_src, [day_region], ("weather_forecast",))
             if not ok:
                 errors.append(f"{prefix}.weather.source_id ({w_sid}): {reason}")
             elif forecast_date and not source_covers_date(source_by_id, str(w_sid), str(forecast_date)):
                 errors.append(f"{prefix}.weather.source_id does not cover {forecast_date}")
 
         elif coverage_status == "historical_climate":
-            ok, reason = _source_allowed_for_regions(w_src, [day_region], ("weather_climate",))
+            ok, reason = source_allowed_for_regions(w_src, [day_region], ("weather_climate",))
             if not ok:
                 errors.append(f"{prefix}.weather.source_id ({w_sid}) for historical_climate: {reason}")
             elif forecast_date and not source_covers_date(source_by_id, str(w_sid), str(forecast_date)):
@@ -2880,7 +2769,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 )
 
         elif coverage_status == "fallback_unavailable":
-            ok, reason = _source_allowed_for_regions(w_src, [day_region], ("weather_fallback",))
+            ok, reason = source_allowed_for_regions(w_src, [day_region], ("weather_fallback",))
             if not ok:
                 errors.append(f"{prefix}.weather.source_id ({w_sid}) for fallback_unavailable: {reason}")
             else:

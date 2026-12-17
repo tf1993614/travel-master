@@ -89,9 +89,10 @@ python3 scripts/driving_rules_registry.py \
 2. **Overseas Rail & Regional Public Transit (`scripts/overseas_transit.py`)**:
    ```bash
    # Keyless Transitous / MOTIS (schedule-only -> unavailable_schedule_only + official booking URL)
+   # Accepts --date + --time (synthesizes ISO-8601 departure time) or explicit --departure-time
    python3 scripts/overseas_transit.py --provider transitous \
      --origin "47.3779,8.5402" --destination "46.9488,7.4391" \
-     --date 2026-10-02 --time 08:00 --pretty
+     --date 2026-10-02 --time 08:00 --origin-jurisdiction CH --pretty
 
    # Keyless Hong Kong MTR schedule + official HKD fare CSV (fare_status: "exact")
    python3 scripts/overseas_transit.py --provider hk_mtr \
@@ -108,8 +109,9 @@ python3 scripts/driving_rules_registry.py \
      --reference-fare-min 13870 --reference-fare-max 14920 --reference-currency JPY \
      --booking-url "https://smart-ex.jp/" --pretty
 
-   # Optional BYOK: Taiwan TDX (TDX_CLIENT_ID + TDX_CLIENT_SECRET) or Google Routes TRANSIT (GOOGLE_MAPS_API_KEY)
-   python3 scripts/overseas_transit.py --provider tdx_taiwan --tdx-system thsr --origin Taipei --destination Zuoying --date 2026-10-02 --pretty
+   # Optional BYOK: Taiwan TDX (TDX_CLIENT_ID + TDX_CLIENT_SECRET; numeric StationIDs, e.g. 1000=Taipei -> 1070=Zuoying)
+   # or Google Routes TRANSIT (GOOGLE_MAPS_API_KEY)
+   python3 scripts/overseas_transit.py --provider tdx_taiwan --tdx-system thsr --origin 1000 --destination 1070 --date 2026-10-02 --pretty
    ```
    - Honestly preserve `fare_status`: `exact` (MTR CSV / TDX / Google `transitFare`), `reference_range` (`estimated` comparable option with `fare_range`), or `unavailable_schedule_only` (`fare: null` + official booking URL — NEVER `0`, triggers `incomplete` / **Blocked Contender**).
    - Preserve mandatory attributions (`transitous`: `"Routing by Transitous / MOTIS (public GTFS feeds)"`; `google_maps`: `"Map data © Google"`).
@@ -155,7 +157,7 @@ python3 scripts/driving_rules_registry.py \
 ### Cross-Timezone & Buffer Alignment
 
 - Populate valid IANA `timezone` on every `Place` and every `daily_plans[]` item (e.g. `Asia/Tokyo`, `Europe/Paris`, `Europe/Zurich`, `America/Los_Angeles`).
-- On cross-timezone flight/rail days, keep `timeline[]` in monotonic UTC order using item-level `timezone` and `day_offset` overrides where local clock crosses midnight or switches zones.
+- On cross-timezone flight/rail days, keep `timeline[]` in monotonic UTC order using item-level `timezone`, `end_timezone`, `day_offset`, and `end_day_offset` overrides where local clock crosses midnight or switches zones.
 - Apply ADR-0002/0003 cross-border buffer defaults (and respect hard floors):
   - **International / HMT flight**: `210` min total — pre `150` (hard floor `90`) / post `60` (hard floor `30`).
   - **Schengen-internal flight**: `150` min total — pre `120` (hard floor `75`) / post `30` (hard floor `15`).

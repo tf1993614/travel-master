@@ -290,6 +290,30 @@ class TestDrivingRulesEligibility(unittest.TestCase):
         self.assertTrue(route["allowed"])
         self.assertEqual(route["vignette_required_jurisdictions"], ["CZ", "AT"])
 
+    def test_local_license_in_unlisted_jurisdiction_is_eligible_not_unverified(self) -> None:
+        import driving_rules_registry as dr
+
+        for jur in ("IS", "CN", "ZA"):
+            with self.subTest(jurisdiction=jur):
+                res = dr.evaluate_driving_eligibility([jur], jur)
+                self.assertTrue(res["allowed"])
+                self.assertFalse(res["is_redline_blocked"])
+                self.assertFalse(res["is_registered"])
+                self.assertEqual(res["license_basis"], jur)
+                self.assertEqual(res["eligibility_status"], "unilateral_conditional")
+                self.assertIn("本地有效驾照", res["eligibility_summary"])
+                self.assertFalse(res["traffic_side_switch_from_license"])
+
+        # Multi-license where one matches the unlisted destination picks the local license
+        res_multi = dr.evaluate_driving_eligibility(["US", "IS"], "IS")
+        self.assertTrue(res_multi["allowed"])
+        self.assertEqual(res_multi["license_basis"], "IS")
+        self.assertEqual(res_multi["eligibility_status"], "unilateral_conditional")
+        self.assertEqual(
+            {item["license_jurisdiction"]: item["eligibility_status"] for item in res_multi["evaluated_licenses"]},
+            {"US": "unverified_requires_check", "IS": "unilateral_conditional"},
+        )
+
 
 class TestDrivingRulesRegistryCLI(unittest.TestCase):
     def test_cli_list_json_and_text_modes_and_filters(self) -> None:
