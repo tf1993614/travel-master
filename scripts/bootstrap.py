@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """First-run workspace bootstrap for the travel-master skill.
 
-Supports tiered regional profiles (`mainland`, `mainland_flights`, and M2-reserved
-`overseas`, `all`) and `--trip-request` profile derivation with static local checks.
+Supports tiered regional profiles (`mainland`, `mainland_flights`, `overseas`,
+`all`) and `--trip-request` profile derivation with static local checks by
+default (or explicit `--probe` connectivity probing).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from check_mcp_servers import (  # noqa: E402
     DEFAULT_CODEX_CONFIG,
+    DEFAULT_PROBE_TIMEOUT_S,
     PROFILE_MANAGED_SERVERS,
     VALID_PROFILES,
     check as check_mcp,
@@ -51,6 +53,17 @@ def main(argv: list[str] | None = None) -> int:
         help="do not use assets/amap_key.enc.json as an Amap key source",
     )
     parser.add_argument("--skip-config", action="store_true", help="only report status; do not write MCP config")
+    parser.add_argument(
+        "--probe",
+        action="store_true",
+        help="run explicit short-timeout HTTP connectivity probes against configured/active remote endpoints",
+    )
+    parser.add_argument(
+        "--probe-timeout",
+        type=float,
+        default=DEFAULT_PROBE_TIMEOUT_S,
+        help=f"per-endpoint timeout in seconds when --probe is enabled (default: {DEFAULT_PROBE_TIMEOUT_S})",
+    )
     parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     args = parser.parse_args(argv)
 
@@ -96,13 +109,19 @@ def main(argv: list[str] | None = None) -> int:
         )
         wrote_config = True
 
-    static_check = check_mcp(
-        client="codex",
-        codex_config=config_path,
-        profile=args.profile,
-        trip_request=args.trip_request,
-        use_bundled_key=not args.no_bundled_amap_key,
-    )
+    try:
+        static_check = check_mcp(
+            client="codex",
+            codex_config=config_path,
+            profile=args.profile,
+            trip_request=args.trip_request,
+            use_bundled_key=not args.no_bundled_amap_key,
+            probe=args.probe,
+            probe_timeout=args.probe_timeout,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
 
     result = {
         "profile": effective_profile,
@@ -113,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
         "placeholder_notice": prof["placeholder_notice"],
         "trip_request": prof["trip_request"],
         "probe_mode": static_check["probe_mode"],
+        "probe_results": static_check["probe_results"],
         "config_path": str(config_path),
         "wrote_config": wrote_config,
         "mcp_config": config_result,
@@ -138,7 +158,8 @@ def main(argv: list[str] | None = None) -> int:
         elif config_result["configured"]:
             status = "Updated" if config_result["changed"] else "Already configured"
             print(f"{status} Codex MCP config: {config_path}")
-            print(f"Amap source: {config_result['key_source']}")
+            if config_result["key_source"] not in (None, "not_applicable"):
+                print(f"Amap source: {config_result['key_source']}")
             for note in config_result.get("notes", []):
                 print(f"Note: {note}")
         else:
@@ -146,6 +167,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Amap source: {config_result['key_source']}")
         if config_result["restart_required"]:
             print(f"Next action: {config_result['restart_instruction']}")
+        for probe_item in result.get("probe_results", []):
+            outcome = (
+                f"reachable ({probe_item['status_code']})"
+                if probe_item["reachable"]
+                else f"unreachable ({probe_item['error_kind']})"
+            )
+            print(f"Probe {probe_item['name']} [{probe_item['url']}]: {outcome} ({probe_item['latency_ms']} ms)")
         for action in result["next_actions"]:
             print(f"Next action: {action}")
     return 0
