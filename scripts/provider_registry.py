@@ -262,6 +262,20 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "attribution_tokens": [["exchangerate-api", "exchange rate api"]],
         "blocked_jurisdictions": {},
     },
+    "fawazahmed0": {
+        "provider_id": "fawazahmed0",
+        "display_name": "fawazahmed0 Currency API",
+        "aliases": [
+            "fawazahmed0",
+            "fawazahmed0 currency api",
+            "fawazahmed0/exchange-api",
+            "@fawazahmed0/currency-api",
+        ],
+        "regions": ["mainland_china", "overseas"],
+        "capabilities": ["fx"],
+        "attribution_required": None,
+        "blocked_jurisdictions": {},
+    },
     "transitous": {
         "provider_id": "transitous",
         "display_name": "Transitous / MOTIS",
