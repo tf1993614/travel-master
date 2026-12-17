@@ -24,6 +24,18 @@ from provider_registry import (  # noqa: E402
     resolve_provider,
 )
 from refuel_charge_planner import plan_v2 as plan_energy_v2  # noqa: E402
+from validate_overseas import (  # noqa: E402
+    effective_route_travel_regions,
+    has_verified_date_line_ticket,
+    validate_date_chain,
+    validate_energy_pois_pool,
+    validate_fx_rates,
+    validate_hotels_poi_governance,
+    validate_overseas_driving,
+    validate_routes_governance,
+    validate_tickets_governance,
+    validate_travel_prep,
+)
 from trip_bundle_v2 import (  # noqa: E402
     BORDER_CROSSING_TYPES,
     DRIVING_MODES,
@@ -36,7 +48,6 @@ from trip_bundle_v2 import (  # noqa: E402
     RISK_EV_CHARGING_POI_UNAVAILABLE,
     RISK_EXTREME_DRIVING_FATIGUE,
     RISK_RENTAL_VEHICLE_ASSUMED,
-    RISK_UNVERIFIED_FARE_RULES,
     RISK_WEATHER_WEB_FALLBACK,
     SELF_TRANSFER_HARD_FLOOR_MIN,
     SELF_TRANSFER_HIGH_RISK_THRESHOLD_MIN,
@@ -99,6 +110,7 @@ def collect_v2_source_refs(value: Any) -> set[str]:
             if key in (
                 "source_id",
                 "poi_source_id",
+                "toll_source_id",
                 "fuel_price_source_id",
                 "charge_price_source_id",
             ) and child:
@@ -859,18 +871,7 @@ def _extract_reference_date(src: dict[str, Any] | None, bundle: dict[str, Any]) 
 
 
 def _route_travel_regions(route: dict[str, Any], default_regions: list[str]) -> list[str]:
-    raw = route.get("travel_regions")
-    if isinstance(raw, list) and raw:
-        valid = [str(r) for r in raw if r in TRAVEL_REGIONS]
-        if valid:
-            return valid
-    places = [p for p in (route.get("origin"), route.get("destination")) if isinstance(p, dict) and p.get("jurisdiction")]
-    if places:
-        try:
-            return derive_travel_regions(places)
-        except ValueError:
-            pass
-    return default_regions or [TRAVEL_REGION_MAINLAND]
+    return effective_route_travel_regions(route, default_regions)
 
 
 def _validate_place_obj(place: Any, label: str, errors: list[str]) -> dict[str, Any] | None:
@@ -966,41 +967,20 @@ def _has_verified_date_line_ticket(
     d_curr: date,
     d_next: date,
     expected_delta: int,
+    *,
+    curr_tz: str | None = None,
+    next_tz: str | None = None,
 ) -> bool:
     """Verify date_line_crossing skip (+2) or repeat (0) against an actual primary-option IDL-crossing ticket."""
-    for leg in primary_legs:
-        t_id = str(leg.get("ticket_id") or "")
-        if not t_id:
-            continue
-        tkt = tickets_by_id.get(t_id)
-        if not isinstance(tkt, dict):
-            continue
-        raw_dep = str(tkt.get("depart_at") or "").strip()
-        raw_arr = str(tkt.get("arrive_at") or "").strip()
-        if not raw_dep or not raw_arr:
-            continue
-        try:
-            dep_dt = datetime.fromisoformat(raw_dep.replace("Z", "+00:00"))
-            arr_dt = datetime.fromisoformat(raw_arr.replace("Z", "+00:00"))
-        except ValueError:
-            continue
-        dep_off = dep_dt.utcoffset()
-        arr_off = arr_dt.utcoffset()
-        if dep_off is None or arr_off is None:
-            continue
-        if dep_dt.date() != d_curr or arr_dt.date() != d_next:
-            continue
-        if (arr_dt.date() - dep_dt.date()).days != expected_delta:
-            continue
-        elapsed_hours = (arr_dt.astimezone(ZoneInfo("UTC")) - dep_dt.astimezone(ZoneInfo("UTC"))).total_seconds() / 3600.0
-        if not (0.0 < elapsed_hours < 36.0):
-            continue
-        offset_delta_hours = (arr_off - dep_off).total_seconds() / 3600.0
-        if expected_delta == 2 and offset_delta_hours >= 12.0:
-            return True
-        if expected_delta == 0 and offset_delta_hours <= -12.0:
-            return True
-    return False
+    return has_verified_date_line_ticket(
+        primary_legs,
+        tickets_by_id,
+        d_curr,
+        d_next,
+        expected_delta,
+        curr_tz=curr_tz,
+        next_tz=next_tz,
+    )
 
 
 def _infer_hotel_region(
@@ -1710,32 +1690,16 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                 prev_day_last_end_utc = prev_item_end_utc
         parsed_day_timelines.append(day_parsed_items)
 
-    # Date chain checks across daily_plans
-    if start_date is not None and parsed_day_dates and parsed_day_dates[0] is not None:
-        if parsed_day_dates[0] != start_date:
-            errors.append(f"daily_plans[1].date ({parsed_day_dates[0]}) must match trip.start_date ({start_date})")
-    if end_date is not None and parsed_day_dates and parsed_day_dates[-1] is not None:
-        if parsed_day_dates[-1] != end_date:
-            errors.append(f"daily_plans[{len(daily_plans)}].date ({parsed_day_dates[-1]}) must match trip.end_date ({end_date})")
-    for idx in range(len(daily_plans) - 1):
-        d_curr = parsed_day_dates[idx]
-        d_next = parsed_day_dates[idx + 1]
-        if d_curr is None or d_next is None:
-            continue
-        delta_days = (d_next - d_curr).days
-        next_day = daily_plans[idx + 1]
-        if delta_days == 1:
-            continue
-        if delta_days == 2 and next_day.get("date_gap_reason") == "date_line_crossing":
-            if _has_verified_date_line_ticket(primary_legs, tickets_by_id, d_curr, d_next, expected_delta=2):
-                continue
-        if delta_days == 0 and next_day.get("date_repeat_reason") == "date_line_crossing":
-            if _has_verified_date_line_ticket(primary_legs, tickets_by_id, d_curr, d_next, expected_delta=0):
-                continue
-        errors.append(
-            f"daily_plans[{idx + 2}].date ({d_next}) has invalid date progression from "
-            f"daily_plans[{idx + 1}].date ({d_curr}) (delta={delta_days} day(s))"
-        )
+    # Date chain checks across daily_plans (incl. bidirectional IDL ticket & adjacent TZ alignment)
+    validate_date_chain(
+        daily_plans,
+        parsed_day_dates,
+        start_date,
+        end_date,
+        primary_legs,
+        tickets_by_id,
+        errors,
+    )
 
     # Check primary option trunk & driving leg_ids[] coverage
     if primary_option is not None:
@@ -2757,154 +2721,74 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                     )
                 )
 
-    # 11b. Routes provider & toll_status governance
-    for route in bundle.get("routes") or []:
-        if not isinstance(route, dict):
-            continue
-        r_id = str(route.get("id") or "<unknown>")
-        rprefix = f"routes[{r_id}]"
-        r_mode = str(route.get("mode") or "")
-        if not route.get("id"):
-            errors.append(f"{rprefix}.id is required")
-        r_sid = route.get("source_id")
-        if not r_sid:
-            errors.append(f"{rprefix}.source_id is required")
-        r_regions = _route_travel_regions(route, trip_regions_clean)
-        r_jurs: list[str] = []
-        for p in (route.get("origin"), route.get("destination")):
-            if isinstance(p, dict) and p.get("jurisdiction"):
-                try:
-                    j = validate_jurisdiction(p["jurisdiction"])
-                    if j not in r_jurs:
-                        r_jurs.append(j)
-                except ValueError:
-                    pass
-        for j_extra in route.get("transit_jurisdictions") or []:
-            try:
-                j = validate_jurisdiction(j_extra)
-                if j not in r_jurs:
-                    r_jurs.append(j)
-            except ValueError:
-                pass
+    # 11b-11c. Routes, tickets, FX snapshots & top-level energy_pois[] regional governance
+    legs_by_route: dict[str, list[dict[str, Any]]] = {}
+    legs_by_ticket: dict[str, list[dict[str, Any]]] = {}
+    for opt in applicable_options:
+        for leg in opt.get("legs") or []:
+            if not isinstance(leg, dict):
+                continue
+            if leg.get("route_id"):
+                legs_by_route.setdefault(str(leg["route_id"]), []).append(leg)
+            if leg.get("ticket_id"):
+                legs_by_ticket.setdefault(str(leg["ticket_id"]), []).append(leg)
 
-        if r_mode in ("driving", "rental_car"):
-            if r_sid and str(r_sid) in source_by_id:
-                ok, reason = _source_allowed_for_regions(
-                    source_by_id[str(r_sid)],
-                    r_regions,
-                    ("maps_routing",),
-                    jurisdictions=r_jurs or None,
-                )
-                if not ok:
-                    errors.append(f"{rprefix}.source_id ({r_sid}): {reason}")
+    validate_routes_governance(
+        bundle, source_by_id, trip_regions_clean, risks, errors, warnings, legs_by_route=legs_by_route
+    )
+    validate_tickets_governance(
+        tickets_by_id,
+        source_by_id,
+        trip_regions_clean,
+        primary_legs,
+        risks,
+        errors,
+        warnings,
+        legs_by_ticket=legs_by_ticket,
+    )
+    validate_fx_rates(bundle, source_by_id, errors)
+    validate_energy_pois_pool(bundle, routes_by_id, source_by_id, trip_regions_clean, errors)
+    validate_travel_prep(
+        bundle,
+        trip,
+        trip_regions_clean,
+        applicable_options,
+        tickets_by_id,
+        option_connected_legs,
+        risks,
+        source_by_id,
+        errors,
+        warnings,
+    )
+    validate_overseas_driving(
+        bundle,
+        trip,
+        trip_regions_clean,
+        applicable_options,
+        routes_by_id,
+        vehicles_by_id,
+        hotels_by_id,
+        daily_plans,
+        primary_legs_by_id,
+        daily_plan_option_id,
+        risks,
+        source_by_id,
+        errors,
+        warnings,
+    )
 
-            toll_status = str(route.get("toll_status") or "")
-            if toll_status not in TOLL_STATUSES_V2:
-                errors.append(
-                    f"{rprefix}.toll_status must be one of: confirmed_zero, missing_estimate, pass_covered, provided"
-                )
-            elif toll_status == "provided":
-                if route.get("toll") is None:
-                    errors.append(f"{rprefix}.toll is required when toll_status is provided")
-                else:
-                    try:
-                        t_amt, _t_cur = parse_money(route["toll"])
-                        if t_amt == 0:
-                            s_details = str(source_by_id.get(str(r_sid), {}).get("details") or "").lower()
-                            if any(
-                                m in s_details
-                                for m in ("did not include toll", "missing toll", "未返回", "未包含", "未提供")
-                            ):
-                                errors.append(
-                                    f"{rprefix}.toll=0 conflicts with missing-toll source details; "
-                                    "use toll_status='missing_estimate' or 'confirmed_zero'"
-                                )
-                    except ValueError as exc:
-                        errors.append(f"{rprefix}.toll: {exc}")
-            elif toll_status == "confirmed_zero" and route.get("toll") is not None:
-                try:
-                    t_amt, _t_cur = parse_money(route["toll"])
-                    if t_amt != 0:
-                        errors.append(f"{rprefix}.toll must be 0 when toll_status is confirmed_zero")
-                except ValueError as exc:
-                    errors.append(f"{rprefix}.toll: {exc}")
-            elif toll_status == "pass_covered" and not route.get("pass_id"):
-                errors.append(f"{rprefix}.pass_id is required when toll_status is pass_covered")
-
-    # 11c. Tickets provider governance & flight unverified refund_change_policy warning
-    primary_ticket_to_day: dict[str, int] = {}
-    for leg in primary_legs:
-        if leg.get("ticket_id") and leg.get("day_index") not in (None, ""):
-            primary_ticket_to_day.setdefault(str(leg["ticket_id"]), int(leg["day_index"]))
-
-    for t_id, tkt in tickets_by_id.items():
-        tprefix = f"tickets[{t_id}]"
-        if tkt.get("provider"):
-            p_res = resolve_provider(str(tkt["provider"]))
-            if p_res["status"] == "blacklisted":
-                errors.append(
-                    f"{tprefix}.provider uses blacklisted provider {p_res['provider_id']!r}: {p_res['reason']}"
-                )
-        t_sid = tkt.get("source_id")
-        if not t_sid:
-            errors.append(f"{tprefix}.source_id is required")
-        else:
-            t_places = [
-                p for p in (tkt.get("origin_hub"), tkt.get("destination_hub"))
-                if isinstance(p, dict) and p.get("jurisdiction")
-            ]
-            try:
-                t_regions = derive_travel_regions(t_places) if t_places else trip_regions_clean
-            except ValueError:
-                t_regions = trip_regions_clean
-            t_type = str(tkt.get("transport_type") or "").strip().lower()
-            if str(t_sid) in source_by_id:
-                src = source_by_id[str(t_sid)]
-                if t_type == "flight":
-                    ok, reason = _source_allowed_for_regions(src, t_regions, ("flights",))
-                    if not ok:
-                        errors.append(f"{tprefix} (flight).source_id ({t_sid}): {reason}")
-                elif t_type == "rail":
-                    ok, reason = _source_allowed_for_regions(src, t_regions, ("rail",))
-                    if not ok:
-                        errors.append(f"{tprefix} (rail).source_id ({t_sid}): {reason}")
-                elif t_type in ("ferry", "coach", "transit_pass"):
-                    ok, reason = _source_allowed_for_regions(src, t_regions, ("transit", "rail", "reference"))
-                    if not ok:
-                        errors.append(f"{tprefix} ({t_type}).source_id ({t_sid}): {reason}")
-
-        if str(tkt.get("transport_type") or "").strip().lower() == "flight":
-            fd = tkt.get("flight_details") if isinstance(tkt.get("flight_details"), dict) else {}
-            rcp = fd.get("refund_change_policy") if isinstance(fd.get("refund_change_policy"), dict) else {}
-            if str(rcp.get("status") or "").strip().lower() == "unverified":
-                if not _has_scoped_risk(risks, RISK_UNVERIFIED_FARE_RULES, ticket_id=t_id):
-                    warnings.append(
-                        _make_warning(
-                            RISK_UNVERIFIED_FARE_RULES,
-                            f"航班 {t_id} 退改签规则状态为 unverified，且 risks[] 缺少 {RISK_UNVERIFIED_FARE_RULES} 风险提示。",
-                            day_index=primary_ticket_to_day.get(t_id),
-                            severity="medium",
-                        )
-                    )
-
-    # 11d. Hotels & food POI source governance
-    for hotel in hotels_list:
-        h_id = str(hotel.get("id") or "<unknown>")
-        hprefix = f"hotels[{h_id}]"
-        h_region = _infer_hotel_region(hotel, daily_plans, trip, trip_regions_clean)
-        poi_sid = hotel.get("poi_source_id")
-        if h_region == TRAVEL_REGION_MAINLAND:
-            if not poi_sid:
-                errors.append(f"{hprefix}.poi_source_id is required for Mainland China lodging POI confirmation")
-            elif str(poi_sid) in source_by_id:
-                ok, reason = _source_allowed_for_regions(source_by_id[str(poi_sid)], [TRAVEL_REGION_MAINLAND], ("poi",))
-                if not ok:
-                    errors.append(f"{hprefix}.poi_source_id ({poi_sid}): {reason}")
-        elif poi_sid and str(poi_sid) in source_by_id:
-            target_regions = [h_region] if h_region else trip_regions_clean
-            ok, reason = _source_allowed_for_regions(source_by_id[str(poi_sid)], target_regions, ("poi",))
-            if not ok:
-                errors.append(f"{hprefix}.poi_source_id ({poi_sid}): {reason}")
+    # 11d. Hotels & food POI source governance (incl. keyless Overseas hotel POI downgrade)
+    validate_hotels_poi_governance(
+        hotels_list,
+        daily_plans,
+        trip,
+        trip_regions_clean,
+        source_by_id,
+        risks,
+        _infer_hotel_region,
+        errors,
+        warnings,
+    )
 
     # 11e. Daily weather provider, forecast_date, historical_climate & generalized Mainland 1-4d / 5-16d degradation trail
     weather_attempts = [item for item in (bundle.get("weather_attempts") or []) if isinstance(item, dict)]
@@ -2919,15 +2803,26 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
             except ValueError:
                 pass
 
-        # Validate food_recommendations[].poi_source_id
+        # Validate food_recommendations[].poi_source_id & source_id region compliance
         for f_idx, f_item in enumerate(day.get("food_recommendations") or [], start=1):
             if not isinstance(f_item, dict):
                 continue
+            f_region = day_region
+            if f_item.get("jurisdiction"):
+                try:
+                    f_region = travel_region_for_jurisdiction(str(f_item["jurisdiction"]))
+                except ValueError:
+                    pass
             f_poi = f_item.get("poi_source_id")
             if f_poi and str(f_poi) in source_by_id:
-                ok, reason = _source_allowed_for_regions(source_by_id[str(f_poi)], [day_region], ("poi",))
+                ok, reason = _source_allowed_for_regions(source_by_id[str(f_poi)], [f_region], ("poi",))
                 if not ok:
                     errors.append(f"{prefix}.food_recommendations[{f_idx}].poi_source_id ({f_poi}): {reason}")
+            f_sid = f_item.get("source_id")
+            if f_sid and str(f_sid) in source_by_id and _resolved_provider_id(source_by_id, str(f_sid)) == "amap" and f_region != TRAVEL_REGION_MAINLAND:
+                errors.append(
+                    f"{prefix}.food_recommendations[{f_idx}].source_id ({f_sid}): provider 'amap' is not allowed for travel region {f_region!r}"
+                )
 
         weather = day.get("weather")
         if not isinstance(weather, dict):
