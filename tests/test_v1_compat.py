@@ -15,9 +15,8 @@ from tests.helpers import (
     FIXTURES_DIR,
     PY,
     count_pdf_pages,
-    find_chrome,
+    ensure_chrome_or_skip,
     isolated_bin_env,
-    require_chrome_enabled,
     run_cli,
 )
 
@@ -514,11 +513,7 @@ class TestV1PipelineCompatibility(unittest.TestCase):
             self.assertGreater(count_pdf_pages(simple_bytes), 0)
 
     def test_v1_pdf_chrome_parity(self) -> None:
-        chrome_bin = find_chrome()
-        if not chrome_bin:
-            if require_chrome_enabled():
-                self.fail("--require-chrome was requested but no Chrome/Chromium binary was found")
-            self.skipTest("Chrome/Chromium not installed; skipped Chrome PDF parity check")
+        ensure_chrome_or_skip(self)
 
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)

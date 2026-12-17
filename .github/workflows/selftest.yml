@@ -21,6 +21,14 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Run Ruff static lint (F, E9)
+        run: |
+          python3 -m pip install --quiet ruff
+          ruff check --select F,E9 scripts/ tests/
+
+      - name: Run pure-stdlib repository hygiene guardrails
+        run: python3 scripts/check_repo_hygiene.py
+
       - name: Verify preinstalled Chrome
         run: google-chrome --version || chromium --version || chromium-browser --version
 

@@ -7,16 +7,16 @@ import json
 import re
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from tests.helpers import (
     FIXTURES_DIR,
     PY,
     count_pdf_pages,
+    ensure_chrome_or_skip,
     extract_footers as _extract_footers,
     extract_sections as _extract_sections,
-    find_chrome,
-    require_chrome_enabled,
     run_cli,
 )
 
@@ -129,27 +129,6 @@ class TestM1GoldenSanyaFlightRental(unittest.TestCase):
             )
             day6_html = next(body for pid, _, body in sections if pid == "day-6")
             self.assertTrue("还车" in day6_html and ("满油" in day6_html or "补能" in day6_html))
-
-            # 5. Chrome vs simple 1:1 PDF page parity
-            chrome = find_chrome()
-            if chrome is None:
-                if require_chrome_enabled():
-                    self.fail("Chrome binary required (--require-chrome) but not found")
-                self.skipTest("Chrome binary not found; skipping Chrome parity assertion")
-            chrome_pdf = tmpdir / "sanya_chrome.pdf"
-            run_cli(
-                [
-                    PY,
-                    "scripts/render_pdf.py",
-                    str(SANYA_GOLDEN),
-                    str(chrome_pdf),
-                    "--pdf-engine",
-                    "chrome",
-                ]
-            )
-            chrome_bytes = chrome_pdf.read_bytes()
-            self.assertTrue(chrome_bytes.startswith(b"%PDF"))
-            self.assertEqual(count_pdf_pages(chrome_bytes), simple_pages)
 
 
 class TestM1GoldenHangzhouEvMultiday(unittest.TestCase):
@@ -267,26 +246,36 @@ class TestM1GoldenHangzhouEvMultiday(unittest.TestCase):
                 [f"第 {i} / {simple_pages} 页" for i in range(1, simple_pages + 1)],
             )
 
-            # 6. Chrome vs simple 1:1 PDF page parity
-            chrome = find_chrome()
-            if chrome is None:
-                if require_chrome_enabled():
-                    self.fail("Chrome binary required (--require-chrome) but not found")
-                self.skipTest("Chrome binary not found; skipping Chrome parity assertion")
-            chrome_pdf = tmpdir / "hangzhou_chrome.pdf"
-            run_cli(
-                [
-                    PY,
-                    "scripts/render_pdf.py",
-                    str(HANGZHOU_GOLDEN),
-                    str(chrome_pdf),
-                    "--pdf-engine",
-                    "chrome",
-                ]
-            )
+
+class TestM1GoldenChromeParity(unittest.TestCase):
+    """Parallel Chrome vs simple 1:1 PDF page parity for both M1 Golden fixtures."""
+
+    def test_m1_golden_fixtures_chrome_vs_simple_1_to_1_parity(self) -> None:
+        ensure_chrome_or_skip(self)
+
+        def _check_one(fixture: Path, tmpdir: Path, stem: str) -> tuple[int, int]:
+            simple_pdf = tmpdir / f"{stem}_simple.pdf"
+            chrome_pdf = tmpdir / f"{stem}_chrome.pdf"
+            run_cli([PY, "scripts/render_pdf.py", str(fixture), str(simple_pdf), "--pdf-engine", "simple"])
+            run_cli([PY, "scripts/render_pdf.py", str(fixture), str(chrome_pdf), "--pdf-engine", "chrome"])
+            simple_bytes = simple_pdf.read_bytes()
             chrome_bytes = chrome_pdf.read_bytes()
+            self.assertTrue(simple_bytes.startswith(b"%PDF"))
             self.assertTrue(chrome_bytes.startswith(b"%PDF"))
-            self.assertEqual(count_pdf_pages(chrome_bytes), simple_pages)
+            return count_pdf_pages(simple_bytes), count_pdf_pages(chrome_bytes)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f_sanya = pool.submit(_check_one, SANYA_GOLDEN, tmpdir, "sanya")
+                f_hz = pool.submit(_check_one, HANGZHOU_GOLDEN, tmpdir, "hangzhou")
+                sanya_simple, sanya_chrome = f_sanya.result()
+                hz_simple, hz_chrome = f_hz.result()
+
+            self.assertEqual(sanya_chrome, sanya_simple)
+            self.assertEqual(hz_chrome, hz_simple)
+            self.assertGreaterEqual(sanya_chrome, 12)
+            self.assertGreaterEqual(hz_chrome, 8)
 
 
 class TestV1StrictBaselinePreserved(unittest.TestCase):

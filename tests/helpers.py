@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 from typing import Iterator
 
@@ -28,12 +29,27 @@ def require_chrome_enabled() -> bool:
     return os.environ.get("TRAVEL_MASTER_REQUIRE_CHROME", "").strip().lower() in {"1", "true", "yes"}
 
 
+def skip_chrome_enabled() -> bool:
+    return os.environ.get("TRAVEL_MASTER_SKIP_CHROME", "").strip().lower() in {"1", "true", "yes"}
+
+
 def find_chrome() -> str | None:
     return (
         shutil.which("google-chrome")
         or shutil.which("chromium")
         or shutil.which("chromium-browser")
     )
+
+
+def ensure_chrome_or_skip(test_case: unittest.TestCase) -> str:
+    if skip_chrome_enabled():
+        test_case.skipTest("Chrome PDF parity skipped (--no-chrome)")
+    chrome_bin = find_chrome()
+    if not chrome_bin:
+        if require_chrome_enabled():
+            test_case.fail("--require-chrome was requested but no Chrome/Chromium binary was found")
+        test_case.skipTest("Chrome/Chromium not installed; skipped Chrome PDF parity check")
+    return chrome_bin
 
 
 def run_cli(

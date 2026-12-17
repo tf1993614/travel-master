@@ -7,6 +7,7 @@ import json
 import re
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -15,10 +16,9 @@ from tests.helpers import (
     FIXTURES_DIR,
     PY,
     count_pdf_pages,
+    ensure_chrome_or_skip,
     extract_footers as _extract_footers,
     extract_sections as _extract_sections,
-    find_chrome,
-    require_chrome_enabled,
     run_cli,
 )
 from tests.test_validation_core import make_clean_v2_bundle
@@ -902,10 +902,7 @@ class TestPdfV2SimpleEngineAndValidationIntegration(unittest.TestCase):
 
 class TestPdfV2ChromeSimpleParity(unittest.TestCase):
     def _require_or_skip_chrome(self) -> None:
-        if not find_chrome():
-            if require_chrome_enabled():
-                self.fail("--require-chrome was requested but no Chrome/Chromium binary was found")
-            self.skipTest("Chrome/Chromium not installed; skipped Chrome vs simple PDF 1:1 parity check")
+        ensure_chrome_or_skip(self)
 
     def _assert_parity(self, bundle: dict[str, Any], tmpdir: Path, prefix: str) -> int:
         import render_pdf
@@ -943,14 +940,18 @@ class TestPdfV2ChromeSimpleParity(unittest.TestCase):
             b_gt6 = make_clean_v2_bundle()
             b_gt6["cost_comparison"] = cost_compare.compare(b_gt6)
             b_gt6["energy_plan"] = refuel_charge_planner.plan_v2(b_gt6)
-            self.assertGreaterEqual(self._assert_parity(b_gt6, tmpdir, "p_gt6"), 8)
 
             # 2. blocked_incomplete bundle (recommended_option_id: None)
             blocked = make_clean_v2_bundle()
             blocked["tickets"][0]["taxes_included"] = None
             blocked["tickets"][0]["taxes_and_fees"] = None
             blocked["cost_comparison"] = cost_compare.compare(blocked)
-            self.assertGreaterEqual(self._assert_parity(blocked, tmpdir, "p_blk"), 7)
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f_gt6 = pool.submit(self._assert_parity, b_gt6, tmpdir, "p_gt6")
+                f_blk = pool.submit(self._assert_parity, blocked, tmpdir, "p_blk")
+                self.assertGreaterEqual(f_gt6.result(), 8)
+                self.assertGreaterEqual(f_blk.result(), 7)
 
     def test_chrome_vs_simple_1_to_1_parity_on_overflow_mutated_bundle(self) -> None:
         import cost_compare
