@@ -1,0 +1,35 @@
+[
+  {
+    "OriginStationID": "1000",
+    "OriginStationName": {
+      "Zh_tw": "台北",
+      "En": "Taipei"
+    },
+    "DestinationStationID": "1070",
+    "DestinationStationName": {
+      "Zh_tw": "左營",
+      "En": "Zuoying"
+    },
+    "Direction": 0,
+    "Fares": [
+      {
+        "TicketType": 1,
+        "FareClass": 1,
+        "CabinClass": 1,
+        "Price": 1490
+      },
+      {
+        "TicketType": 1,
+        "FareClass": 1,
+        "CabinClass": 2,
+        "Price": 2440
+      },
+      {
+        "TicketType": 1,
+        "FareClass": 9,
+        "CabinClass": 1,
+        "Price": 745
+      }
+    ]
+  }
+]

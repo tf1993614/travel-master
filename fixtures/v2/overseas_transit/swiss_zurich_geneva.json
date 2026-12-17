@@ -1,0 +1,139 @@
+{
+  "connections": [
+    {
+      "from": {
+        "station": {
+          "id": "8503000",
+          "name": "Zürich HB",
+          "coordinate": {
+            "type": "WGS84",
+            "x": 47.377847,
+            "y": 8.540192
+          }
+        },
+        "departure": "2026-10-01T08:02:00+0200",
+        "departureTimestamp": 1790834520,
+        "platform": "31"
+      },
+      "to": {
+        "station": {
+          "id": "8501008",
+          "name": "Genève",
+          "coordinate": {
+            "type": "WGS84",
+            "x": 46.210217,
+            "y": 6.142447
+          }
+        },
+        "arrival": "2026-10-01T10:55:00+0200",
+        "arrivalTimestamp": 1790844900,
+        "platform": "3"
+      },
+      "duration": "00d02:53:00",
+      "transfers": 0,
+      "products": ["IC 1"],
+      "capacity1st": 1,
+      "capacity2nd": 2,
+      "sections": [
+        {
+          "journey": {
+            "name": "IC 1",
+            "category": "IC",
+            "number": "710",
+            "operator": "SBB",
+            "to": "Genève-Aéroport"
+          },
+          "departure": {
+            "station": {
+              "id": "8503000",
+              "name": "Zürich HB"
+            },
+            "departure": "2026-10-01T08:02:00+0200",
+            "platform": "31"
+          },
+          "arrival": {
+            "station": {
+              "id": "8501008",
+              "name": "Genève"
+            },
+            "arrival": "2026-10-01T10:55:00+0200",
+            "platform": "3"
+          }
+        }
+      ]
+    },
+    {
+      "from": {
+        "station": {
+          "id": "8503000",
+          "name": "Zürich HB",
+          "coordinate": {
+            "type": "WGS84",
+            "x": 47.377847,
+            "y": 8.540192
+          }
+        },
+        "departure": "2026-10-01T08:32:00+0200",
+        "departureTimestamp": 1790836320,
+        "platform": "32"
+      },
+      "to": {
+        "station": {
+          "id": "8501008",
+          "name": "Genève",
+          "coordinate": {
+            "type": "WGS84",
+            "x": 46.210217,
+            "y": 6.142447
+          }
+        },
+        "arrival": "2026-10-01T11:25:00+0200",
+        "arrivalTimestamp": 1790846700,
+        "platform": "4"
+      },
+      "duration": "00d02:53:00",
+      "transfers": 1,
+      "products": ["IC 5", "IR 90"],
+      "sections": [
+        {
+          "journey": {
+            "name": "IC 5",
+            "category": "IC",
+            "number": "512",
+            "operator": "SBB",
+            "to": "Lausanne"
+          },
+          "departure": {
+            "station": {"id": "8503000", "name": "Zürich HB"},
+            "departure": "2026-10-01T08:32:00+0200",
+            "platform": "32"
+          },
+          "arrival": {
+            "station": {"id": "8501120", "name": "Lausanne"},
+            "arrival": "2026-10-01T10:40:00+0200",
+            "platform": "5"
+          }
+        },
+        {
+          "journey": {
+            "name": "IR 90",
+            "category": "IR",
+            "number": "1816",
+            "operator": "SBB",
+            "to": "Genève-Aéroport"
+          },
+          "departure": {
+            "station": {"id": "8501120", "name": "Lausanne"},
+            "departure": "2026-10-01T10:48:00+0200",
+            "platform": "3"
+          },
+          "arrival": {
+            "station": {"id": "8501008", "name": "Genève"},
+            "arrival": "2026-10-01T11:25:00+0200",
+            "platform": "4"
+          }
+        }
+      ]
+    }
+  ]
+}
