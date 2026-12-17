@@ -223,7 +223,7 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
             "google transit",
         ],
         "regions": ["overseas"],
-        "capabilities": ["maps_routing", "poi", "transit", "ev_charging"],
+        "capabilities": ["maps_routing", "poi", "transit", "rail", "ev_charging"],
         "attribution_required": "Map data © Google",
         "attribution_tokens": [["google"]],
         "blocked_jurisdictions": {"maps_routing": ["KR"]},

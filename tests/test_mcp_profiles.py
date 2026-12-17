@@ -2102,6 +2102,152 @@ url = "http://127.0.0.1:{closed_port}/mcp"
             server.shutdown()
             server.server_close()
 
+    def test_c4_streamable_http_post_initialize_fallback_and_env_auth_headers_with_redaction(self) -> None:
+        gmaps_env_secret = "CUSTOM_GMAPS_ENV_SECRET_889900"
+        here_bearer_secret = "CUSTOM_HERE_BEARER_SECRET_667788"
+        bad_bearer_secret = "BAD_SERP_BEARER_SECRET_554433"
+        seen_posts: dict[str, dict[str, object]] = {}
+
+        class _StreamableMcpHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+            def do_GET(self) -> None:
+                # Streamable HTTP MCP endpoints reject GET with 405 Method Not Allowed
+                if self.path in ("/mcp-gmaps", "/mcp-here", "/mcp-serp-unauth"):
+                    self.send_response(405)
+                    self.send_header("Allow", "POST")
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw_body = self.rfile.read(length).decode("utf-8")
+                parsed_body = json.loads(raw_body) if raw_body else {}
+                seen_posts[self.path] = {
+                    "body": parsed_body,
+                    "x_goog_api_key": self.headers.get("X-Goog-Api-Key"),
+                    "authorization": self.headers.get("Authorization"),
+                }
+                if self.path == "/mcp-gmaps":
+                    if self.headers.get("X-Goog-Api-Key") == gmaps_env_secret and parsed_body.get("method") == "initialize":
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.end_headers()
+                        self.wfile.write(b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}')
+                        return
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+                if self.path == "/mcp-here":
+                    if (
+                        self.headers.get("Authorization") == f"Bearer {here_bearer_secret}"
+                        and parsed_body.get("method") == "initialize"
+                    ):
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.end_headers()
+                        self.wfile.write(b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}')
+                        return
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+                if self.path == "/mcp-serp-unauth":
+                    # Deliberately echo bearer token in reason phrase to verify secret redaction
+                    self.send_response(401, f"Invalid token {bad_bearer_secret}")
+                    self.end_headers()
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _StreamableMcpHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                codex_cfg = Path(tmp) / "streamable_mcp.toml"
+                codex_cfg.write_text(
+                    f"""
+[mcp_servers.kiwi-flights]
+url = "http://127.0.0.1:{port}/health"
+
+[mcp_servers.google-maps]
+url = "http://127.0.0.1:{port}/mcp-gmaps"
+
+[mcp_servers.google-maps.env_http_headers]
+X-Goog-Api-Key = "CUSTOM_GMAPS_ENV"
+
+[mcp_servers.here-maps]
+url = "http://127.0.0.1:{port}/mcp-here"
+bearer_token_env_var = "CUSTOM_HERE_BEARER"
+
+[mcp_servers.serpapi]
+url = "http://127.0.0.1:{port}/mcp-serp-unauth"
+bearer_token_env_var = "CUSTOM_SERP_BEARER"
+""".lstrip(),
+                    encoding="utf-8",
+                )
+                with isolated_bin_env(
+                    commands=(),
+                    extra_env={
+                        "CUSTOM_GMAPS_ENV": gmaps_env_secret,
+                        "CUSTOM_HERE_BEARER": here_bearer_secret,
+                        "CUSTOM_SERP_BEARER": bad_bearer_secret,
+                    },
+                    strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+                ) as (env_probe, _):
+                    proc = run_cli(
+                        [
+                            PY,
+                            "scripts/check_mcp_servers.py",
+                            "--profile",
+                            "overseas",
+                            "--probe",
+                            "--probe-timeout",
+                            "1.0",
+                            "--codex-config",
+                            str(codex_cfg),
+                            "--json",
+                        ],
+                        env=env_probe,
+                    )
+                    combined = proc.stdout + "\n" + proc.stderr
+                    for secret in (gmaps_env_secret, here_bearer_secret, bad_bearer_secret):
+                        self.assertNotIn(secret, combined)
+
+                    data = json.loads(proc.stdout)
+                    # H9 part 2: openchargemap belongs exclusively to overseas_maps, NOT overseas_transit
+                    self.assertNotIn(
+                        "openchargemap",
+                        data["capability_slots"]["overseas_transit"]["optional_enhancements"],
+                    )
+                    self.assertIn("openchargemap", data["capability_slots"]["overseas_maps"]["providers"])
+
+                    results = {item["name"]: item for item in data["probe_results"]}
+                    self.assertTrue(results["kiwi-flights"]["reachable"])
+                    self.assertEqual(results["kiwi-flights"]["status_code"], 200)
+
+                    self.assertTrue(results["google-maps"]["reachable"], results["google-maps"])
+                    self.assertEqual(results["google-maps"]["status_code"], 200)
+                    self.assertEqual(seen_posts["/mcp-gmaps"]["x_goog_api_key"], gmaps_env_secret)
+                    self.assertEqual(seen_posts["/mcp-gmaps"]["body"]["method"], "initialize")
+
+                    self.assertTrue(results["here-maps"]["reachable"], results["here-maps"])
+                    self.assertEqual(results["here-maps"]["status_code"], 200)
+                    self.assertEqual(seen_posts["/mcp-here"]["authorization"], f"Bearer {here_bearer_secret}")
+
+                    self.assertFalse(results["serpapi"]["reachable"])
+                    self.assertEqual(results["serpapi"]["status_code"], 401)
+                    self.assertEqual(results["serpapi"]["error_kind"], "http_4xx")
+                    self.assertNotIn(bad_bearer_secret, str(results["serpapi"]["error_detail"]))
+        finally:
+            server.shutdown()
+            server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

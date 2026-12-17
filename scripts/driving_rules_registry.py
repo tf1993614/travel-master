@@ -1148,21 +1148,25 @@ def _evaluate_non_cn_pair(license_code: str, dest_code: str, profile: dict[str, 
     }
 
 
+def _evaluate_local_license_pair(license_code: str) -> dict[str, Any]:
+    return {
+        "license_jurisdiction": license_code,
+        "allowed": True,
+        "is_redline_blocked": False,
+        "eligibility_status": "unilateral_conditional",
+        "eligibility_summary": f"持目的地本地有效驾照（{license_code}）可直接合法驾驶。",
+        "block_reason": None,
+        "required_documents": [
+            f"{license_code} 有效驾驶证原件",
+            "有效护照或当地法定身份证件",
+            "主驾驶人名下实体国际信用卡（用于租车押金预授权）",
+        ],
+    }
+
+
 def _evaluate_single_pair(license_code: str, dest_code: str, profile: dict[str, Any]) -> dict[str, Any]:
     if license_code == dest_code:
-        return {
-            "license_jurisdiction": license_code,
-            "allowed": True,
-            "is_redline_blocked": False,
-            "eligibility_status": "unilateral_conditional",
-            "eligibility_summary": f"持目的地本地有效驾照（{license_code}）可直接合法驾驶。",
-            "block_reason": None,
-            "required_documents": [
-                f"{license_code} 有效驾驶证原件",
-                "有效护照或当地法定身份证件",
-                "主驾驶人名下实体国际信用卡（用于租车押金预授权）",
-            ],
-        }
+        return _evaluate_local_license_pair(license_code)
     if license_code == "CN":
         return _evaluate_cn_pair(dest_code, profile)
     return _evaluate_non_cn_pair(license_code, dest_code, profile)
@@ -1238,10 +1242,14 @@ def evaluate_driving_eligibility(
     is_registered = registered_profile is not None
     profile = registered_profile if is_registered else _build_unlisted_profile(dest_code)
 
-    if is_registered:
-        evaluated = [_evaluate_single_pair(lic, dest_code, profile) for lic in licenses]
-    else:
-        evaluated = [_evaluate_unlisted_pair(lic, dest_code) for lic in licenses]
+    evaluated: list[dict[str, Any]] = []
+    for lic in licenses:
+        if lic == dest_code:
+            evaluated.append(_evaluate_local_license_pair(lic))
+        elif is_registered:
+            evaluated.append(_evaluate_single_pair(lic, dest_code, profile))
+        else:
+            evaluated.append(_evaluate_unlisted_pair(lic, dest_code))
 
     chosen = _select_best_license_evaluation(evaluated)
     blocked_licenses = [item["license_jurisdiction"] for item in evaluated if item["is_redline_blocked"]]
@@ -1288,7 +1296,7 @@ def evaluate_route_driving(
     *,
     origin_jurisdiction: str | None = None,
 ) -> dict[str, Any]:
-    """Evaluate driving eligibility and road-rule guardrails across one or more route destinations."""
+    """Evaluate driving eligibility and Driving Advisory guardrails across one or more route destinations."""
     licenses = _normalize_licenses(license_jurisdictions)
     destinations = _normalize_jurisdiction_list(destination_jurisdictions, label="destination")
     origin_code = validate_jurisdiction(origin_jurisdiction) if origin_jurisdiction else None

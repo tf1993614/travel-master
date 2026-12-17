@@ -277,6 +277,60 @@ class TestFxRatesCLI(unittest.TestCase):
         self.assertTrue(result["fallback_used"])
         self.assertEqual(result["source"]["attribution"], OPEN_ER_ATTRIBUTION)
 
+    def test_fetch_json_read_timeout_triggers_auto_failover_to_open_er_api(self) -> None:
+        from unittest import mock
+
+        er_bytes = (FX_FIXTURES / "open_er_api_latest.json").read_bytes()
+        seen_urls: list[str] = []
+
+        class _TimeoutResponse:
+            def __enter__(self) -> "_TimeoutResponse":
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                return None
+
+            def read(self) -> bytes:
+                raise TimeoutError("timed out reading body")
+
+        class _OkResponse:
+            def __enter__(self) -> "_OkResponse":
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                return None
+
+            def read(self) -> bytes:
+                return er_bytes
+
+        def fake_urlopen(req: object, timeout: float = 12.0) -> object:
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            seen_urls.append(url)
+            if "api.frankfurter.dev" in url:
+                return _TimeoutResponse()
+            if "open.er-api.com" in url:
+                return _OkResponse()
+            raise AssertionError(f"unexpected URL requested: {url}")
+
+        with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            with self.assertRaises(fx_rates.FxRatesError):
+                fx_rates.fetch_json("https://api.frankfurter.dev/v2/rates?base=CNY&quotes=JPY", timeout=1.0)
+            seen_urls.clear()
+            result = fx_rates.fetch_fx_snapshot(
+                base="CNY",
+                quotes="HKD,TWD,VND",
+                retrieved_at="2026-12-15T10:25:00+08:00",
+                no_cache=True,
+                fetcher=fx_rates.fetch_json,
+            )
+
+        self.assertEqual(len(seen_urls), 2)
+        self.assertIn("api.frankfurter.dev", seen_urls[0])
+        self.assertEqual(seen_urls[1], "https://open.er-api.com/v6/latest/CNY")
+        self.assertEqual(result["provider_id"], "open_er_api")
+        self.assertTrue(result["fallback_used"])
+        self.assertEqual(result["source"]["attribution"], OPEN_ER_ATTRIBUTION)
+
     def test_daily_cache_same_day_hit_zero_repeat_fetch_and_home_isolation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

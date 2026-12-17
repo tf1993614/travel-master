@@ -182,7 +182,7 @@ When a trip touches a jurisdiction **not** listed in the 15 high-frequency group
 
 ## Overseas Driving Rules — Single-Source-of-Truth Decoupling
 
-> **DO NOT duplicate a static overseas driver-license or road-rules table in Markdown.**
+> **DO NOT duplicate a static overseas driver-license or driving-rules table in Markdown.**
 > All `(driver_license_jurisdiction, destination_jurisdiction)` eligibility rules, redline blocks, mutual-recognition lists, traffic side, speed units, tolling/vignette flags, restricted driving zones, and official transport portal URLs are maintained exclusively in **`scripts/driving_rules_registry.py`**.
 
 Query the registry directly during Step 4 prescreening and when populating `travel_prep.driving_advisories[]`:

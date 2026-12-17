@@ -3542,5 +3542,358 @@ class TestKeylessDegradationAndNonPricingTolls(unittest.TestCase):
         self.assertEqual(rc_free, 0, data_free)
 
 
+class TestM2ReviewRegressionAndBypassPaths(unittest.TestCase):
+    def test_h1_c1_disallowed_amap_blocked_on_ferry_coach_transit_pass_public_transit_and_c6_google_rail_allowed(
+        self,
+    ) -> None:
+        # H1/C1 + H7.1: amap MUST be hard-blocked on overseas ferry/coach/transit_pass/public_transit tickets
+        for t_type in ("ferry", "coach", "transit_pass", "public_transit"):
+            with self.subTest(transport_type=t_type):
+                b = make_clean_hmt_bundle()
+                b["sources"].append(
+                    {
+                        "id": "src-amap-illegal-tkt",
+                        "provider": "Amap MCP",
+                        "provider_id": "amap",
+                        "label": "非法高德境外票务源",
+                        "retrieved_at": "2026-10-01T08:00:00+08:00",
+                        "details": "Should be rejected on overseas tickets",
+                    }
+                )
+                target_tkt = next(t for t in b["tickets"] if t["id"] == "tkt-hk-mo-ferry")
+                target_tkt["transport_type"] = t_type
+                target_tkt["source_id"] = "src-amap-illegal-tkt"
+                rc, data, _o, _e = run_validator(b)
+                self.assertNotEqual(rc, 0, f"amap must be blocked on overseas {t_type} ticket: {data}")
+                self.assertTrue(
+                    any("tkt-hk-mo-ferry" in e and ("amap" in e or "overseas" in e) for e in data["errors"]),
+                    data["errors"],
+                )
+
+        # C6: google_maps rail ticket in Overseas (e.g. Shinkansen / Eurostar) MUST be accepted cleanly
+        b_g = make_clean_hmt_bundle()
+        b_g["sources"].append(
+            {
+                "id": "src-google-rail-jp",
+                "provider": "Google Maps Experience MCP",
+                "provider_id": "google_maps",
+                "label": "Google Routes Shinkansen",
+                "retrieved_at": "2026-10-01T08:00:00+09:00",
+                "attribution": "Map data © Google",
+                "details": "Map data © Google",
+            }
+        )
+        b_g["tickets"].append(
+            {
+                "id": "tkt-jp-shinkansen",
+                "transport_type": "rail",
+                "provider": "google_maps",
+                "service_no": "Nozomi 21",
+                "origin_hub": {"name_zh": "东京站", "local_name": "Tokyo Station", "jurisdiction": "JP", "timezone": "Asia/Tokyo"},
+                "destination_hub": {"name_zh": "京都站", "local_name": "Kyoto Station", "jurisdiction": "JP", "timezone": "Asia/Tokyo"},
+                "depart_at": "2026-10-02T09:00:00+09:00",
+                "arrive_at": "2026-10-02T11:15:00+09:00",
+                "duration_min": 135,
+                "fare_status": "exact",
+                "fare": {"amount": "14720", "currency": "JPY"},
+                "source_id": "src-google-rail-jp",
+            }
+        )
+        rc_g, data_g, _o, _e = run_validator(b_g, strict=True)
+        self.assertEqual(rc_g, 0, data_g)
+
+    def test_h2_a3_ticket_fare_source_id_tracked_and_provider_governed(self) -> None:
+        # 1. Nonexistent fare_source_id -> HARD ERROR (dangling source ref)
+        b_dangling = make_clean_hmt_bundle()
+        b_dangling["tickets"][0]["fare_source_id"] = "src-DOES-NOT-EXIST-999"
+        rc1, data1, _o, _e = run_validator(b_dangling)
+        self.assertNotEqual(rc1, 0, data1)
+        self.assertTrue(any("src-DOES-NOT-EXIST-999" in e for e in data1["errors"]), data1["errors"])
+
+        # 2. Disallowed provider (amap) on overseas ticket fare_source_id -> HARD ERROR
+        b_bad_prov = make_clean_hmt_bundle()
+        b_bad_prov["sources"].append(
+            {
+                "id": "src-amap-fare",
+                "provider": "Amap MCP",
+                "provider_id": "amap",
+                "label": "高德非法票价源",
+                "retrieved_at": "2026-10-01T08:00:00+08:00",
+                "details": "Disallowed on overseas ticket fare_source_id",
+            }
+        )
+        ferry_tkt = next(t for t in b_bad_prov["tickets"] if t["id"] == "tkt-hk-mo-ferry")
+        ferry_tkt["fare_source_id"] = "src-amap-fare"
+        rc2, data2, _o, _e = run_validator(b_bad_prov)
+        self.assertNotEqual(rc2, 0, data2)
+        self.assertTrue(any("fare_source_id" in e for e in data2["errors"]), data2["errors"])
+
+        # 3. Valid overseas rail fare_source_id (hk_mtr) -> PASSES --strict
+        b_ok = make_clean_hmt_bundle()
+        b_ok["sources"].append(
+            {
+                "id": "src-hk-mtr-fare",
+                "provider": "HK MTR Open Data",
+                "provider_id": "hk_mtr",
+                "label": "香港港铁官方票价 CSV",
+                "retrieved_at": "2026-10-01T08:00:00+08:00",
+                "details": "Official MTR CSV fare",
+            }
+        )
+        ferry_ok = next(t for t in b_ok["tickets"] if t["id"] == "tkt-hk-mo-ferry")
+        ferry_ok["fare_source_id"] = "src-hk-mtr-fare"
+        rc3, data3, _o, _e = run_validator(b_ok, strict=True)
+        self.assertEqual(rc3, 0, data3)
+
+    def test_a2_overseas_hotel_source_id_validated_even_when_poi_source_id_present(self) -> None:
+        b = make_clean_hmt_bundle()
+        b["sources"].append(
+            {
+                "id": "src-amap-bad-hotel",
+                "provider": "Amap MCP",
+                "provider_id": "amap",
+                "label": "高德非法境外酒店源",
+                "retrieved_at": "2026-10-01T08:00:00+08:00",
+                "details": "Disallowed on Overseas hotel source_id even with valid poi_source_id",
+            }
+        )
+        # Keep valid tomtom_maps poi_source_id intact, corrupt source_id to amap
+        self.assertEqual(b["hotels"][0]["poi_source_id"], "src-tomtom-hk")
+        b["hotels"][0]["source_id"] = "src-amap-bad-hotel"
+        rc, data, _o, _e = run_validator(b)
+        self.assertNotEqual(rc, 0, data)
+        self.assertTrue(
+            any("hotel-hk-tsimshatsui" in e and "source_id" in e for e in data["errors"]),
+            data["errors"],
+        )
+
+    def test_h3_c2_partial_scope_toll_pass_does_not_waive_uncovered_vignette_jurisdiction(self) -> None:
+        # Multi-country route FR -> AT -> CH bound to a CH-only toll_pass MUST still require AT vignette
+        b = make_clean_overseas_drive_bundle()
+        # Add AT to trip destinations & travel_prep advisories so only vignette coverage is under test
+        vienna = {"name_zh": "因斯布鲁克", "local_name": "Innsbruck", "jurisdiction": "AT", "timezone": "Europe/Vienna"}
+        b["trip"]["destinations"].append(vienna)
+        b["travel_prep"]["entry_advisories"][0]["jurisdictions"].append("AT")
+        b["travel_prep"]["driving_advisories"].append(
+            {
+                "jurisdiction": "AT",
+                "license_basis": "CN",
+                "eligibility_status": "unilateral_conditional",
+                "required_documents": ["CN 有效驾驶证原件", "奥地利官方认可德文翻译件"],
+                "traffic_side": "RHT",
+                "speed_unit": "kmh",
+                "toll_system": {
+                    "schemes": ["vignette"],
+                    "summary": "奥地利高速强制贴纸/电子通票（ASFINAG Vignette）。",
+                    "payment_guidance": "入奥前通过 asfinag.at 购买电子通票。",
+                },
+                "restricted_zones": {"has_zones": False, "summary": "主要高速无常规 ZTL。"},
+                "parking_rules_summary": "城区短停区需购 Kurzparkzone 停车票。",
+                "official_portal_url": "https://www.asfinag.at/en/toll/vignette/",
+                "source_id": "src-official-ch-astra",
+                "recheck_before_departure": True,
+            }
+        )
+        # Route crosses FR -> AT -> CH, bound ONLY to pass-ch-vignette explicitly scoped to ["CH"]
+        b["transport_options"][0]["passes"][0]["jurisdictions"] = ["CH"]
+        b["routes"][1]["transit_jurisdictions"] = ["AT"]
+        rc_fail, data_fail, _o, _e = run_validator(b)
+        self.assertNotEqual(rc_fail, 0, f"CH-only pass must not waive AT vignette: {data_fail}")
+        self.assertTrue(
+            any("AT" in e and "vignette" in e.lower() for e in data_fail["errors"]),
+            data_fail["errors"],
+        )
+
+        # Adding an AT toll_pass covering AT clears the error cleanly
+        b_fixed = copy.deepcopy(b)
+        b_fixed["transport_options"][0]["passes"].append(
+            {
+                "id": "pass-at-vignette",
+                "kind": "toll_pass",
+                "name": "奥地利 10 日高速电子通票（ASFINAG Vignette）",
+                "jurisdictions": ["AT"],
+                "cost": {"amount": "12.40", "currency": "EUR"},
+                "source_id": "src-official-ch-astra",
+            }
+        )
+        rc_ok, data_ok, _o, _e = run_validator(b_fixed, strict=True)
+        self.assertEqual(rc_ok, 0, data_ok)
+
+        # Fallback: when a bound toll_pass declares no jurisdiction scope at all, it covers the leg's overseas_jurs
+        b_unscoped = copy.deepcopy(b)
+        b_unscoped["transport_options"][0]["passes"][0].pop("jurisdictions", None)
+        rc_unscoped, data_unscoped, _o, _e = run_validator(b_unscoped, strict=True)
+        self.assertEqual(rc_unscoped, 0, data_unscoped)
+
+    def test_h8_cost_comparison_parking_is_authoritative_over_raw_cost_inputs(self) -> None:
+        # When cost_comparison contains the primary option with no/zero parking component,
+        # raw cost_inputs.parking_per_day MUST NOT suppress parking_not_verified warning.
+        b = make_clean_overseas_drive_bundle()
+        b["cost_inputs"] = {"parking_per_day": {"amount": "35", "currency": "EUR"}}
+        b["cost_comparison"]["options"][0]["components"].pop("parking", None)
+        b["hotels"][1].pop("parking_note", None)
+        b["daily_plans"][1]["notes"] = ["沿苏黎世湖畔漫步。"]
+        b["daily_plans"][1]["driving"]["summary"] = "巴黎自驾至苏黎世（380 km）"
+        rc_norm, data_norm, _o, _e = run_validator(b, strict=False)
+        self.assertEqual(rc_norm, 0, data_norm)
+        self.assertIn("parking_not_verified", {w["code"] for w in data_norm["warnings"]})
+        rc_strict, _ds, _o, _e = run_validator(b, strict=True)
+        self.assertNotEqual(rc_strict, 0)
+
+        # When cost_comparison is absent, fallback to cost_inputs.parking_per_day still prevents parking_not_verified
+        b_no_cc = copy.deepcopy(b)
+        b_no_cc.pop("cost_comparison", None)
+        _rc_fb, data_fb, _o, _e = run_validator(b_no_cc, strict=False)
+        self.assertNotIn("parking_not_verified", {w["code"] for w in data_fb["warnings"]})
+
+    def test_h7_mixed_region_energy_pois_and_food_without_per_item_jurisdiction(self) -> None:
+        # H7.2 + H9.1: Mixed-region (mainland_china + overseas) energy_pois[] & food_recommendations[]
+        # omitting per-item jurisdiction MUST still block disallowed providers (amap / wrong capability).
+        b_ep = make_clean_hmt_bundle()
+        b_ep["sources"].append(
+            {
+                "id": "src-amap-mixed",
+                "provider": "Amap MCP",
+                "provider_id": "amap",
+                "label": "高德混合区域测试源",
+                "retrieved_at": "2026-10-01T08:00:00+08:00",
+                "details": "Mainland-only source",
+            }
+        )
+        b_ep["energy_pois"] = [
+            {
+                "id": "ep-no-jur",
+                "kind": "charging_station",
+                "name_zh": "未标注法域充电站",
+                "local_name": "Unscoped Supercharger",
+                "source_id": "src-amap-mixed",
+            }
+        ]
+        rc_ep, data_ep, _o, _e = run_validator(b_ep)
+        self.assertNotEqual(rc_ep, 0, data_ep)
+        self.assertTrue(any("ep-no-jur" in e for e in data_ep["errors"]), data_ep["errors"])
+
+        # Food recommendation without per-item jurisdiction on an Overseas day (and even when base_place lacks jurisdiction)
+        # using amap on source_id OR non-POI/reference provider open_meteo -> HARD ERROR
+        b_food_amap = make_clean_hmt_bundle()
+        b_food_amap["sources"].append(
+            {
+                "id": "src-amap-food-ov",
+                "provider": "Amap MCP",
+                "provider_id": "amap",
+                "label": "高德境外餐厅源",
+                "retrieved_at": "2026-10-01T08:00:00+08:00",
+                "details": "Disallowed on overseas food_recommendations.source_id",
+            }
+        )
+        b_food_amap["daily_plans"][0]["food_recommendations"][0].pop("jurisdiction", None)
+        b_food_amap["daily_plans"][0]["food_recommendations"][0]["source_id"] = "src-amap-food-ov"
+        rc_fa, data_fa, _o, _e = run_validator(b_food_amap)
+        self.assertNotEqual(rc_fa, 0, data_fa)
+        self.assertTrue(any("food_recommendations[1].source_id" in e for e in data_fa["errors"]), data_fa["errors"])
+
+        # Non-POI/non-reference provider (open_meteo) on food_recommendations[].source_id -> HARD ERROR (H9 declarative check)
+        b_food_wx = make_clean_hmt_bundle()
+        b_food_wx["daily_plans"][0]["food_recommendations"][0].pop("jurisdiction", None)
+        b_food_wx["daily_plans"][0]["food_recommendations"][0]["source_id"] = "src-openmeteo-hkmo"
+        rc_fw, data_fw, _o, _e = run_validator(b_food_wx)
+        self.assertNotEqual(rc_fw, 0, data_fw)
+        self.assertTrue(any("food_recommendations[1].source_id" in e for e in data_fw["errors"]), data_fw["errors"])
+
+    def test_h7_non_pricing_provider_provided_without_toll_source_id_and_omitted_has_tolls_bypass(self) -> None:
+        # H7.3a: Non-pricing provider claiming toll_status="provided" without separate pricing toll_source_id -> HARD ERROR
+        b_prov = make_clean_overseas_drive_bundle()
+        b_prov["sources"].append(
+            {
+                "id": "src-ors-toll-bypass",
+                "provider": "OpenRouteService",
+                "provider_id": "openrouteservice",
+                "label": "ORS 含收费路段路线",
+                "retrieved_at": "2026-10-01T08:00:00+08:00",
+                "attribution": "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors",
+                "details": "Route includes motorway tollways across FR and IT, © openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors",
+            }
+        )
+        b_prov["routes"][2]["source_id"] = "src-ors-toll-bypass"
+        b_prov["routes"][2]["has_tolls"] = True
+        b_prov["routes"][2]["toll_status"] = "provided"
+        b_prov["routes"][2]["toll"] = {"amount": "28", "currency": "EUR"}
+        b_prov["routes"][2].pop("toll_source_id", None)
+        rc_p, data_p, _o, _e = run_validator(b_prov)
+        self.assertNotEqual(rc_p, 0, data_p)
+        self.assertTrue(any("toll_source_id" in e for e in data_p["errors"]), data_p["errors"])
+
+        # H7.3b: Omitting has_tolls while src.details mentions "tollways" -> confirmed_zero STILL blocked
+        b_omit_details = copy.deepcopy(b_prov)
+        b_omit_details["routes"][2].pop("has_tolls", None)
+        b_omit_details["routes"][2]["toll_status"] = "confirmed_zero"
+        b_omit_details["routes"][2]["toll"] = {"amount": "0", "currency": "EUR"}
+        rc_od, data_od, _o, _e = run_validator(b_omit_details)
+        self.assertNotEqual(rc_od, 0, data_od)
+        self.assertTrue(any("confirmed_zero" in e for e in data_od["errors"]), data_od["errors"])
+
+        # H7.3c: Omitting has_tolls AND clean details on mandatory-vignette jurisdiction (CH, >=30 km) -> confirmed_zero STILL blocked
+        b_omit_vig = make_clean_overseas_drive_bundle()
+        b_omit_vig["sources"].append(
+            {
+                "id": "src-geoapify-ch",
+                "provider": "Geoapify",
+                "provider_id": "geoapify",
+                "label": "Geoapify CH 高速路线",
+                "retrieved_at": "2026-10-01T08:00:00+08:00",
+                "attribution": "Powered by Geoapify | © OpenStreetMap contributors",
+                "details": "Motorway route in Switzerland, Powered by Geoapify | © OpenStreetMap contributors",
+            }
+        )
+        b_omit_vig["routes"][1]["source_id"] = "src-geoapify-ch"
+        b_omit_vig["routes"][1].pop("has_tolls", None)
+        b_omit_vig["routes"][1].pop("pass_id", None)
+        b_omit_vig["routes"][1]["toll_status"] = "confirmed_zero"
+        b_omit_vig["routes"][1]["toll"] = {"amount": "0", "currency": "CHF"}
+        rc_ov, data_ov, _o, _e = run_validator(b_omit_vig)
+        self.assertNotEqual(rc_ov, 0, data_ov)
+        self.assertTrue(any("confirmed_zero" in e for e in data_ov["errors"]), data_ov["errors"])
+
+    def test_h7_single_sided_disclaimer_and_official_source_checked_omission_or_non_official_url(self) -> None:
+        # H7.4a: Single-sided travel_prep.disclaimer (official only without carrier) -> HARD ERROR
+        b_off_only = make_clean_hmt_bundle()
+        b_off_only["travel_prep"]["disclaimer"] = "行前请以使领馆及出入境官方门户最新规定为准，不构成通关担保。"
+        rc1, data1, _o, _e = run_validator(b_off_only)
+        self.assertNotEqual(rc1, 0, data1)
+        self.assertTrue(any("disclaimer" in e for e in data1["errors"]), data1["errors"])
+
+        # H7.4b: Single-sided travel_prep.disclaimer (carrier only without official) -> HARD ERROR
+        b_car_only = make_clean_hmt_bundle()
+        b_car_only["travel_prep"]["disclaimer"] = "出发前请向承运航司核验登机证件要求，本表不构成通关担保。"
+        rc2, data2, _o, _e = run_validator(b_car_only)
+        self.assertNotEqual(rc2, 0, data2)
+        self.assertTrue(any("disclaimer" in e for e in data2["errors"]), data2["errors"])
+
+        # H7.4c: official_source_checked omitting source_id -> HARD ERROR
+        b_no_sid = make_clean_hmt_bundle()
+        b_no_sid["travel_prep"]["entry_advisories"][0].pop("source_id", None)
+        rc3, data3, _o, _e = run_validator(b_no_sid)
+        self.assertNotEqual(rc3, 0, data3)
+        self.assertTrue(any("source_id" in e and "official_source_checked" in e for e in data3["errors"]), data3["errors"])
+
+        # H7.4d: official_source_checked pairing official_portal_url with non-official sources[sid].url -> HARD ERROR
+        b_bad_src_url = make_clean_hmt_bundle()
+        b_bad_src_url["sources"].append(
+            {
+                "id": "src-official-spoof-url",
+                "provider": "Official Government / Carrier Portal",
+                "provider_id": "official_portal",
+                "label": "伪装非官方 URL 的官方源",
+                "url": "https://www.reddit.com/r/travel/wiki/hk-entry",
+                "retrieved_at": "2026-10-01T08:00:00+08:00",
+                "details": "Non-official URL should be rejected",
+            }
+        )
+        b_bad_src_url["travel_prep"]["entry_advisories"][0]["source_id"] = "src-official-spoof-url"
+        rc4, data4, _o, _e = run_validator(b_bad_src_url)
+        self.assertNotEqual(rc4, 0, data4)
+        self.assertTrue(any("official" in e.lower() and "url" in e.lower() for e in data4["errors"]), data4["errors"])
+
+
 if __name__ == "__main__":
     unittest.main()

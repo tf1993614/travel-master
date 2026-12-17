@@ -1401,6 +1401,11 @@ def _parse_google_money(money_obj: Any) -> dict[str, str] | None:
     return {"amount": format_money_amount(total, currency), "currency": currency}
 
 
+_GOOGLE_RAIL_VEHICLE_TYPES = frozenset(
+    {"HIGH_SPEED_TRAIN", "HEAVY_RAIL", "RAIL", "LONG_DISTANCE_TRAIN", "COMMUTER_TRAIN"}
+)
+
+
 def _classify_google_transit_type(transit_steps: list[dict[str, Any]]) -> str:
     vehicle_types = {
         str((((step.get("transitDetails") or {}).get("transitLine") or {}).get("vehicle") or {}).get("type") or "")
@@ -1409,6 +1414,8 @@ def _classify_google_transit_type(transit_steps: list[dict[str, Any]]) -> str:
         for step in transit_steps
     }
     vehicle_types.discard("")
+    if vehicle_types & _GOOGLE_RAIL_VEHICLE_TYPES:
+        return "rail"
     if vehicle_types == {"FERRY"}:
         return "ferry"
     if vehicle_types <= {"BUS", "INTERCITY_BUS", "TROLLEYBUS"} and vehicle_types:
@@ -1858,6 +1865,39 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _resolve_departure_time(args: argparse.Namespace) -> str | None:
+    if args.departure_time:
+        return str(args.departure_time).strip()
+    raw_date = str(args.date or "").strip()
+    raw_time = str(args.time or "").strip()
+    if not raw_date:
+        if raw_time:
+            raise OverseasTransitError("--time requires --date (or specify --departure-time)")
+        return None
+    try:
+        d = date.fromisoformat(raw_date)
+    except ValueError as exc:
+        raise OverseasTransitError(f"invalid --date {raw_date!r}; expected YYYY-MM-DD") from exc
+    if raw_time:
+        parts = raw_time.split(":")
+        if len(parts) not in (2, 3) or not all(p.isdigit() for p in parts):
+            raise OverseasTransitError(f"invalid --time {raw_time!r}; expected HH:MM or HH:MM:SS")
+        hh, mm = int(parts[0]), int(parts[1])
+        ss = int(parts[2]) if len(parts) == 3 else 0
+        if not (0 <= hh <= 23 and 0 <= mm <= 59 and 0 <= ss <= 59):
+            raise OverseasTransitError(f"invalid --time {raw_time!r}; out of range")
+    else:
+        hh, mm, ss = 8, 0, 0
+
+    tz_name = args.origin_tz or (
+        _default_tz_for_jurisdiction(args.origin_jurisdiction) if args.origin_jurisdiction else None
+    )
+    if tz_name:
+        tzinfo = ZoneInfo(validate_timezone(tz_name))
+        return datetime(d.year, d.month, d.day, hh, mm, ss, tzinfo=tzinfo).isoformat()
+    return datetime(d.year, d.month, d.day, hh, mm, ss, tzinfo=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _handle_transitous(args: argparse.Namespace, retrieved_at: str) -> dict[str, Any]:
     if args.input:
         raw_data = load_json_file(args.input)
@@ -1868,7 +1908,7 @@ def _handle_transitous(args: argparse.Namespace, retrieved_at: str) -> dict[str,
         src_url = build_transitous_url(
             origin=args.origin,
             destination=args.destination,
-            departure_time=args.departure_time,
+            departure_time=_resolve_departure_time(args),
             base_url=args.base_url,
             limit=args.limit,
         )
@@ -2023,8 +2063,9 @@ def _handle_google_transit(args: argparse.Namespace, retrieved_at: str) -> dict[
             "travelMode": "TRANSIT",
             "computeAlternativeRoutes": args.limit > 1,
         }
-        if args.departure_time:
-            payload["departureTime"] = args.departure_time
+        departure_time = _resolve_departure_time(args)
+        if departure_time:
+            payload["departureTime"] = departure_time
         raw_data = fetch_json(
             endpoint,
             timeout=args.timeout,

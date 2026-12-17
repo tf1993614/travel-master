@@ -29,7 +29,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from provider_registry import PROVIDER_REGISTRY, required_attribution  # noqa: E402
 from trip_bundle_v2 import (  # noqa: E402
-    _decimal_to_plain_str,
+    decimal_to_plain_str,
     parse_decimal,
     validate_currency,
 )
@@ -158,7 +158,7 @@ def fetch_json(url: str, timeout: float = 12.0) -> Any:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             text = response.read().decode("utf-8")
-    except urllib.error.URLError as exc:
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise FxRatesError(f"failed to fetch FX rates from {url}: {exc}") from exc
     return _parse_json_payload(text, label=url)
 
@@ -185,7 +185,7 @@ def _format_positive_rate(raw_rate: Any, pair_label: str) -> str:
         raise FxRatesError(str(exc)) from exc
     if dec <= 0:
         raise FxRatesError(f"FX rate must be positive for {pair_label}, got {raw_rate!r}")
-    return _decimal_to_plain_str(dec)
+    return decimal_to_plain_str(dec)
 
 
 def _invert_rate_str(rate_str: str) -> str:
@@ -193,7 +193,7 @@ def _invert_rate_str(rate_str: str) -> str:
     inv = Decimal("1") / dec
     formatted = f"{inv:.8g}"
     if "e" in formatted.lower():
-        formatted = _decimal_to_plain_str(Decimal(formatted))
+        formatted = decimal_to_plain_str(Decimal(formatted))
     if "." in formatted:
         formatted = formatted.rstrip("0").rstrip(".")
     return formatted
@@ -647,24 +647,42 @@ def _write_cache_entry(
         raise
 
 
+_FX_PROVIDERS: dict[
+    str,
+    tuple[Callable[[str, list[str], str | None], str], Callable[[Any, str], dict[str, Any]]],
+] = {
+    "frankfurter": (
+        lambda base, quotes, rate_date: build_frankfurter_url(base, quotes, rate_date=rate_date),
+        parse_frankfurter_payload,
+    ),
+    "open_er_api": (
+        lambda base, _quotes, _rate_date: build_open_er_api_url(base),
+        parse_open_er_api_payload,
+    ),
+    "fawazahmed0": (
+        lambda base, _quotes, rate_date: build_fawazahmed0_url(base, rate_date=rate_date),
+        parse_fawazahmed0_payload,
+    ),
+}
+
+
+def _provider_entry(
+    provider_id: str,
+) -> tuple[Callable[[str, list[str], str | None], str], Callable[[Any, str], dict[str, Any]]]:
+    entry = _FX_PROVIDERS.get(provider_id)
+    if entry is None:
+        raise FxRatesError(f"unsupported FX provider: {provider_id!r}")
+    return entry
+
+
 def _provider_url(provider_id: str, base: str, quotes: list[str], *, rate_date: str | None) -> str:
-    if provider_id == "frankfurter":
-        return build_frankfurter_url(base, quotes, rate_date=rate_date)
-    if provider_id == "open_er_api":
-        return build_open_er_api_url(base)
-    if provider_id == "fawazahmed0":
-        return build_fawazahmed0_url(base, rate_date=rate_date)
-    raise FxRatesError(f"unsupported FX provider: {provider_id!r}")
+    url_builder, _ = _provider_entry(provider_id)
+    return url_builder(base, quotes, rate_date)
 
 
 def _parse_provider_payload(provider_id: str, payload: Any, base: str) -> dict[str, Any]:
-    if provider_id == "frankfurter":
-        return parse_frankfurter_payload(payload, base)
-    if provider_id == "open_er_api":
-        return parse_open_er_api_payload(payload, base)
-    if provider_id == "fawazahmed0":
-        return parse_fawazahmed0_payload(payload, base)
-    raise FxRatesError(f"unsupported FX provider: {provider_id!r}")
+    _, parser = _provider_entry(provider_id)
+    return parser(payload, base)
 
 
 def _build_merged_snapshot_output(

@@ -1,1 +1,2781 @@
-{"cost_comparison": {"blocked_contenders": [], "fx_rates_used": [{"base": "EUR", "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。", "quote": "CNY", "rate": "7.8500", "rate_date": "2026-10-01", "rate_type": "reference_mid", "retrieved_at": "2026-10-01T08:00:00+08:00", "source_id": "src-fx-open-er"}, {"base": "CHF", "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。", "quote": "CNY", "rate": "8.3200", "rate_date": "2026-10-01", "rate_type": "reference_mid", "retrieved_at": "2026-10-01T08:00:00+08:00", "source_id": "src-fx-open-er"}], "options": [{"applicability": "applicable", "assumptions": ["纯电补能按 17.5 kWh/100km、电价 0.58 EUR/kWh 估算。", "租车按 72 EUR/天 × 8 天计入。", "含异地还车费 220 EUR。", "停车按 22 EUR/天 × 8 个用车日估算。"], "components": {"driving_energy": "920.28", "hotels": "21571.16", "parking": "1381.60", "rental": "6248.60", "tickets": "24000.00", "tolls": "541.65"}, "is_blocked_contender": false, "metrics": {"door_to_door_min": 2625, "driving_fatigue": "moderate", "in_destination_driving_min": 140, "max_daily_driving_min": 245, "self_transfer_count": 0, "total_driving_km": 1155.0, "total_driving_min": 860, "transfer_count": 0}, "missing_required": [], "name": "直飞 + 法瑞意开口程纯电自驾", "not_applicable_reason": null, "option_id": "opt-flight-rental", "original_currency_components": {"driving_energy": {"EUR": "117.23"}, "hotels": {"CHF": "954.00", "EUR": "1736.80"}, "parking": {"EUR": "176.00"}, "rental": {"EUR": "796.00"}, "tickets": {"CNY": "24000.00"}, "tolls": {"EUR": "69.00"}}, "original_currency_totals": {"CHF": "954.00", "CNY": "24000.00", "EUR": "2895.03"}, "scores": {"badges": ["综合推荐", "最低总价", "最快门到门", "零中转"], "cost": 100.0, "driving_comfort": 65.4, "duration": 100.0, "total": 94.8, "transfers": 100.0}, "status": "complete", "template": "flight_rental", "total": "54663.29", "total_range": null}, {"applicability": "applicable", "assumptions": ["票段 tkt-tgv-paris-beaune 采用参考价格区间估算（68–110 EUR）。", "票段 tkt-tgv-paris-zurich 采用参考价格区间估算（145–225 EUR）。", "票段 tkt-ec-zurich-milan 采用参考价格区间估算（89–145 CHF）。", "市内交通按 45 EUR/天 × 9 天估算。"], "components": {"hotels": "21571.16", "hub_transfers": "635.85", "local_transit": "3179.25", "tickets": "33299.55"}, "is_blocked_contender": false, "metrics": {"door_to_door_min": 3955, "driving_fatigue": "none", "in_destination_driving_min": 0, "max_daily_driving_min": 0, "self_transfer_count": 0, "total_driving_km": 0.0, "total_driving_min": 0, "transfer_count": 3}, "missing_required": [], "name": "直飞 + 欧洲城际高铁（TGV Lyria / EuroCity）", "not_applicable_reason": null, "option_id": "opt-flight-rail", "original_currency_components": {"hotels": {"CHF": "954.00", "EUR": "1736.80"}, "hub_transfers": {"EUR": "81.00"}, "local_transit": {"EUR": "405.00"}, "tickets": {"CHF": "345.00", "CNY": "24000.00", "EUR": "819.00"}}, "original_currency_totals": {"CHF": "1299.00", "CNY": "24000.00", "EUR": "3041.80"}, "scores": {"badges": ["免驾车", "区间估算"], "cost": 93.1, "driving_comfort": 100.0, "duration": 66.4, "total": 78.2, "transfers": 40.0}, "status": "estimated", "template": "flight_transit", "total": "58685.81", "total_range": {"max": "60894.71", "min": "56623.85"}}], "priority_profile": "balanced", "recommendation_status": "recommended", "recommendation_summary": {"headline_zh": "综合推荐「直飞 + 法瑞意开口程纯电自驾」（均衡优先，综合分 94.8，估算总额 54663.29 CNY）。", "reasons_zh": ["在「均衡优先」权重下综合得分 94.8（成本 100.0 / 耗时 100.0 / 中转 100.0 / 驾驶轻松度 65.4）。", "门到门耗时约 43小时45分钟，中转 0 次（自助中转 0 次），驾驶疲劳等级为中等疲劳。"], "vs_fastest": "为当前全部可比方案中门到门耗时最短方案（43小时45分钟）。", "vs_lowest_cost": "为当前全部可比方案中总价最低方案（54663.29 CNY）。"}, "recommended_option_id": "opt-flight-rental", "schema_version": "cost_comparison.v2", "settlement_currency": "CNY", "weights": {"cost": 40, "driving_comfort": 15, "duration": 30, "transfers": 15}}, "cost_inputs": {"by_option": {"opt-flight-rail": {"entry_and_option_fees": {"amount": "280", "currency": "CHF"}, "hub_transfers": {"amount": "180", "currency": "EUR"}, "local_transit_per_day": {"amount": "45", "currency": "EUR"}}, "opt-flight-rental": {"entry_and_option_fees": {"amount": "40", "currency": "CHF"}, "parking_per_day": {"amount": "22", "currency": "EUR"}}}, "meals_per_person_per_day": {"amount": "48", "currency": "EUR"}}, "daily_plan_option_id": "opt-flight-rental", "daily_plans": [{"base_place": {"jurisdiction": "CN", "local_name": "Shanghai", "name_zh": "上海", "timezone": "Asia/Shanghai"}, "date": "2026-10-10", "day_index": 1, "food_recommendations": [], "leg_ids": ["leg-pvg-cdg"], "lodging": {"leg_id": "leg-pvg-cdg", "name": "跨时区夜航 AF111 机上过夜", "source_id": "src-kiwi-eu", "type": "in_transit"}, "notes": ["随身携带护照、申根签证、驾照原件及法/瑞/意翻译件和实体国际信用卡，以便次日落地提车。"], "timeline": [{"activity": "上海浦东机场 T2 国际航班值机、托运与边检安检", "kind": "buffer", "leg_id": "leg-pvg-cdg", "source_id": "src-kiwi-eu", "time": "20:30-23:20"}, {"activity": "跨时区过夜航班 AF111 上海浦东 -> 巴黎戴高乐（次日清晨抵达）", "end_day_offset": 1, "end_timezone": "Europe/Paris", "kind": "transport", "leg_id": "leg-pvg-cdg", "source_id": "src-kiwi-eu", "ticket_id": "tkt-pvg-cdg-out", "time": "23:20-06:20"}], "timezone": "Asia/Shanghai", "weather": {"coverage_status": "exact", "forecast_date": "2026-10-10", "source_id": "src-openmeteo-eu", "summary": "多云，17-23°C"}}, {"base_place": {"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, "date": "2026-10-11", "day_index": 2, "driving": {"route_id": "route-cdg-paris", "summary": "戴高乐机场提纯电 SUV 驶入巴黎环城外围酒店车库（35 km）"}, "energy": {"conclusion": "满电提车（约 90%），当日仅 35 km 无需途中补能，酒店车库支持过夜慢充。", "source_ids": ["src-ocm-eu"]}, "food_recommendations": [{"area_or_address": "Port de la Bourdonnais, 75007 Paris", "category": "法式简餐", "local_name": "Le Bistrot Parisien", "name": "巴黎小酒馆左岸店", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "52", "min": "32"}, "reason": "埃菲尔铁塔畔油封鸭腿与法式洋葱汤", "source_id": "src-here-eu"}, {"area_or_address": "172 Boulevard Saint-Germain, 75006 Paris", "category": "法式咖啡馆", "local_name": "Café de Flore", "name": "花神咖啡馆", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "28", "min": "15"}, "reason": "圣日耳曼左岸百年文艺地标热巧克力与可颂", "source_id": "src-here-eu"}, {"area_or_address": "13 Rue de l'Ancienne Comédie, 75006 Paris", "category": "传统法餐", "local_name": "Le Procope", "name": "普罗科普百年餐厅", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "60", "min": "38"}, "reason": "1686 年开业古典红酒炖牛肉", "source_id": "src-here-eu"}], "leg_ids": ["leg-drive-paris"], "lodging": {"coords": {"lat": 48.842, "lon": 2.287}, "hotel_id": "hotel-paris-01", "name": "巴黎环城外围酒店", "source_id": "src-tripcom-eu-hotel", "type": "hotel"}, "notes": ["提车时务必确认书面跨境授权覆盖 FR/CH/IT 且已贴 Crit'Air 标识；巴黎市区停酒店车库乘地铁游览。"], "timeline": [{"activity": "戴高乐机场 2E 申根首入国边检入境与提取行李", "kind": "buffer", "leg_id": "leg-pvg-cdg", "source_id": "src-kiwi-eu", "time": "06:20-07:35"}, {"activity": "CDG 租车中心核验跨境授权书（FR/CH/IT）、Crit'Air 贴纸并验车交接", "kind": "buffer", "leg_id": "leg-drive-paris", "source_id": "src-tripcom-eu-rental", "time": "07:45-08:30"}, {"activity": "驾车驶入巴黎环城外围酒店地下车库并寄存行李", "kind": "transport", "leg_id": "leg-drive-paris", "source_id": "src-here-eu", "time": "08:30-09:15"}, {"activity": "乘地铁游览战神广场、埃菲尔铁塔与塞纳河游船", "area": "塞纳河左岸/埃菲尔铁塔", "coords": {"lat": 48.858, "lon": 2.294}, "kind": "sightseeing", "source_id": "src-here-eu", "time": "13:30-17:30"}], "timezone": "Europe/Paris", "weather": {"coverage_status": "exact", "forecast_date": "2026-10-11", "source_id": "src-openmeteo-eu", "summary": "多云间晴，10-17°C"}}, {"base_place": {"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, "date": "2026-10-12", "day_index": 3, "food_recommendations": [{"area_or_address": "7 Rue du Faubourg Montmartre, 75009 Paris", "category": "传统平价法餐", "local_name": "Bouillon Chartier Grands Boulevards", "name": "夏蒂埃工人餐厅", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "35", "min": "20"}, "reason": "百年高性价比法式蜗牛与烤鸡", "source_id": "src-here-eu"}, {"area_or_address": "226 Rue de Rivoli, 75001 Paris", "category": "法式甜品", "local_name": "Angelina Rue de Rivoli", "name": "安吉丽娜茶室", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "30", "min": "18"}, "reason": "招牌栗子蒙布朗与浓郁热可可", "source_id": "src-here-eu"}, {"area_or_address": "6 Rue de l'Amiral de Coligny, 75001 Paris", "category": "现代法餐", "local_name": "Le Fumoir", "name": "卢浮宫旁法式烤肉馆", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "55", "min": "35"}, "reason": "卢浮宫东侧优雅餐酒馆", "source_id": "src-here-eu"}], "leg_ids": [], "lodging": {"coords": {"lat": 48.842, "lon": 2.287}, "hotel_id": "hotel-paris-01", "name": "巴黎环城外围酒店", "source_id": "src-tripcom-eu-hotel", "type": "hotel"}, "notes": ["今晚车辆于酒店地下车库连接 11kW 慢充桩过夜充满，为次日南下勃艮第做好准备。"], "timeline": [{"activity": "预约参观卢浮宫德农馆核心展厅与杜乐丽花园", "area": "卢浮宫/杜乐丽花园", "coords": {"lat": 48.861, "lon": 2.336}, "kind": "sightseeing", "source_id": "src-here-eu", "time": "09:30-13:00"}, {"activity": "奥赛博物馆印象派展厅与凯旋门日落", "area": "奥赛博物馆/香榭丽舍", "coords": {"lat": 48.86, "lon": 2.326}, "kind": "sightseeing", "source_id": "src-here-eu", "time": "15:00-18:00"}], "timezone": "Europe/Paris", "weather": {"coverage_status": "exact", "forecast_date": "2026-10-12", "source_id": "src-openmeteo-eu", "summary": "晴间多云，10-18°C"}}, {"base_place": {"jurisdiction": "FR", "local_name": "Beaune", "name_zh": "博讷（勃艮第）", "timezone": "Europe/Paris"}, "date": "2026-10-13", "day_index": 4, "driving": {"route_id": "route-paris-beaune", "summary": "巴黎 -> 勃艮第博讷 A6 高速（315 km，约 3.5h）"}, "energy": {"conclusion": "酒店满电重置后出发，315 km 在安全续航内，抵达博讷庄园酒店接过夜慢充。", "source_ids": ["src-ocm-eu"]}, "food_recommendations": [{"area_or_address": "Passage Sainte-Hélène, 21200 Beaune", "category": "勃艮第菜", "local_name": "Ma Cuisine", "name": "博讷传统勃艮第小馆", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "62", "min": "38"}, "reason": "地道勃艮第红酒炖牛肉与蒜香焗蜗牛", "source_id": "src-here-eu"}, {"area_or_address": "10 Boulevard de Perpreuil, 21200 Beaune", "category": "法式酒窖菜", "local_name": "Caveau des Arches", "name": "博讷酒窖餐厅", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "50", "min": "32"}, "reason": "15 世纪石拱酒窖特色芥末烤鸡", "source_id": "src-here-eu"}, {"area_or_address": "16 Place Carnot, 21200 Beaune", "category": "法式甜品烘焙", "local_name": "Boulangerie Fabien Berteau", "name": "博讷手工烘焙坊", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "18", "min": "10"}, "reason": "现烤开心果可颂与勃艮第奶酪泡芙", "source_id": "src-here-eu"}], "leg_ids": ["leg-drive-paris-beaune"], "lodging": {"coords": {"lat": 47.026, "lon": 4.839}, "hotel_id": "hotel-beaune-01", "name": "博讷葡萄园庄园酒店", "source_id": "src-tripcom-eu-hotel", "type": "hotel"}, "notes": ["法国 A6 高速沿线加油服务区休息充分，抵店后停入庄园车位过夜慢充。"], "timeline": [{"activity": "经法国 A6 高速自驾前往勃艮第博讷（Péage 刷芯片卡）", "kind": "transport", "leg_id": "leg-drive-paris-beaune", "source_id": "src-here-eu", "time": "09:00-12:30"}, {"activity": "博讷主宫医院彩瓦中庭与勃艮第葡萄园之路漫步", "area": "博讷老城", "coords": {"lat": 47.022, "lon": 4.837}, "kind": "sightseeing", "source_id": "src-here-eu", "time": "14:30-17:30"}], "timezone": "Europe/Paris", "weather": {"coverage_status": "exact", "forecast_date": "2026-10-13", "source_id": "src-openmeteo-eu", "summary": "晴，9-18°C"}}, {"base_place": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "date": "2026-10-14", "day_index": 5, "driving": {"route_id": "route-beaune-zurich", "summary": "博讷 -> 巴塞尔口岸 -> 苏黎世申根跨境驾驶（365 km，约 4h）"}, "energy": {"conclusion": "单程 365 km 超出安全续航，途中在米卢斯 IONITY（km 240）CCS2 快充 25 分钟补能。", "source_ids": ["src-ocm-eu"]}, "food_recommendations": [{"area_or_address": "Bahnhofstrasse 28A, 8001 Zürich", "category": "瑞士传统菜", "local_name": "Zeughauskeller", "name": "军械库地窖餐厅", "poi_source_id": "src-here-eu", "price_hint": {"currency": "CHF", "max": "55", "min": "35"}, "reason": "苏黎世百年军械库小牛肉切片与烤香肠", "source_id": "src-here-eu"}, {"area_or_address": "Bahnhofstrasse 21, 8001 Zürich", "category": "瑞士巧克力甜点", "local_name": "Confiserie Sprüngli", "name": "史宾利百年甜品店", "poi_source_id": "src-here-eu", "price_hint": {"currency": "CHF", "max": "28", "min": "15"}, "reason": "招牌 Luxemburgerli 迷你马卡龙与手工松露巧克力", "source_id": "src-here-eu"}, {"area_or_address": "Rosengasse 10, 8001 Zürich", "category": "瑞士火锅", "local_name": "Swiss Chuchi Restaurant", "name": "瑞士奶酪火锅老馆", "poi_source_id": "src-here-eu", "price_hint": {"currency": "CHF", "max": "48", "min": "32"}, "reason": "老城经典格吕耶尔奶酪火锅与烤土豆饼", "source_id": "src-here-eu"}], "leg_ids": ["leg-drive-beaune-zurich"], "lodging": {"coords": {"lat": 47.361, "lon": 8.552}, "hotel_id": "hotel-zurich-01", "name": "苏黎世湖畔精选酒店", "source_id": "src-tripcom-eu-hotel", "type": "hotel"}, "notes": ["驶入瑞士高速前务必确认车牌已绑定 CHF 40 年度 e-Vignette；酒店停室内车库（限高 2.0m）。"], "timeline": [{"activity": "博讷经米卢斯 IONITY 超充补能、巴塞尔法瑞口岸驶抵苏黎世（确认已购瑞士 e-Vignette）", "kind": "transport", "leg_id": "leg-drive-beaune-zurich", "source_id": "src-here-eu", "time": "08:30-13:05"}, {"activity": "利马特河畔、苏黎世大教堂与班霍夫大街步行游览", "area": "苏黎世老城", "coords": {"lat": 47.372, "lon": 8.542}, "kind": "sightseeing", "source_id": "src-here-eu", "time": "14:45-17:45"}], "timezone": "Europe/Zurich", "weather": {"coverage_status": "exact", "forecast_date": "2026-10-14", "source_id": "src-openmeteo-eu", "summary": "晴，8-16°C"}}, {"base_place": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "date": "2026-10-15", "day_index": 6, "driving": {"route_id": "route-zurich-lucerne", "summary": "苏黎世 <-> 卢塞恩湖畔当日往返（110 km，约 1.5h）"}, "energy": {"conclusion": "当日仅 110 km，与次日跨阿尔卑斯段累计计入补能规划。", "source_ids": ["src-ocm-eu"]}, "food_recommendations": [{"area_or_address": "Unter der Egg 2, 6004 Luzern", "category": "瑞士精酿简餐", "local_name": "Rathaus Brauerei Luzern", "name": "卢塞恩市政厅酒馆", "poi_source_id": "src-here-eu", "price_hint": {"currency": "CHF", "max": "45", "min": "28"}, "reason": "罗伊斯河畔自酿啤酒与烤猪肘", "source_id": "src-here-eu"}, {"area_or_address": "Löwenplatz 4, 6004 Luzern", "category": "经典瑞餐", "local_name": "Old Swiss House", "name": "老瑞士屋餐厅", "poi_source_id": "src-here-eu", "price_hint": {"currency": "CHF", "max": "72", "min": "45"}, "reason": "桌边现煎维也纳炸牛排百年老店", "source_id": "src-here-eu"}, {"area_or_address": "Schwanenplatz 7, 6004 Luzern", "category": "瑞士甜点", "local_name": "Confiserie Bachmann", "name": "巴赫曼巧克力咖啡馆", "poi_source_id": "src-here-eu", "price_hint": {"currency": "CHF", "max": "24", "min": "14"}, "reason": "流心巧克力墙与湖景下午茶", "source_id": "src-here-eu"}], "leg_ids": ["leg-drive-zurich-lucerne"], "lodging": {"coords": {"lat": 47.361, "lon": 8.552}, "hotel_id": "hotel-zurich-01", "name": "苏黎世湖畔精选酒店", "source_id": "src-tripcom-eu-hotel", "type": "hotel"}, "notes": ["卢塞恩老城停车选择 Bahnhofparking 地下车库，勿停黄线居民位。"], "timeline": [{"activity": "沿 A4 湖景高速前往卢塞恩老城外围车库", "kind": "transport", "leg_id": "leg-drive-zurich-lucerne", "source_id": "src-here-eu", "time": "09:15-10:05"}, {"activity": "卡贝尔廊桥、垂死狮子像与卢塞恩湖游船", "area": "卢塞恩湖与卡贝尔廊桥", "coords": {"lat": 47.052, "lon": 8.308}, "kind": "sightseeing", "source_id": "src-here-eu", "time": "10:30-15:45"}, {"activity": "沿 A4 高速自驾返回苏黎世湖畔酒店停入车库", "kind": "transport", "leg_id": "leg-drive-zurich-lucerne", "source_id": "src-here-eu", "time": "16:00-16:50"}, {"activity": "苏黎世湖畔长廊日落散步与湖畔晚餐", "area": "苏黎世湖畔", "coords": {"lat": 47.361, "lon": 8.55}, "kind": "sightseeing", "source_id": "src-here-eu", "time": "17:30-19:00"}], "timezone": "Europe/Zurich", "weather": {"coverage_status": "exact", "forecast_date": "2026-10-15", "source_id": "src-openmeteo-eu", "summary": "多云间晴，8-15°C"}}, {"base_place": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "date": "2026-10-16", "day_index": 7, "driving": {"route_id": "route-zurich-milan", "summary": "苏黎世 -> 圣哥达隧道 -> 米兰外环酒店（280 km，约 3.5h）"}, "energy": {"conclusion": "与昨日累计 390 km 触发跨日补能，在圣哥达 IONITY（km 115）CCS2 超充 20 分钟后抵米兰。", "source_ids": ["src-ocm-eu"]}, "food_recommendations": [{"area_or_address": "Via Santa Radegonda 16, 20121 Milano", "category": "米兰街头美食", "local_name": "Luini Panzerotti", "name": "卢伊尼百年炸芝士角", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "12", "min": "6"}, "reason": "手工现炸番茄马苏里拉芝士角", "source_id": "src-here-eu"}, {"area_or_address": "Via Santa Marta 11, 20123 Milano", "category": "伦巴第意餐", "local_name": "Trattoria Milanese dal 1933", "name": "米兰藏红花炖饭老馆", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "52", "min": "32"}, "reason": "经典藏红花烩饭与米兰炸小牛排", "source_id": "src-here-eu"}, {"area_or_address": "Galleria Vittorio Emanuele II, 20121 Milano", "category": "意式咖啡甜点", "local_name": "Pasticceria Marchesi 1824", "name": "马尔凯西百年甜品馆", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "22", "min": "12"}, "reason": "拱廊俯瞰全景的百年意式浓缩与潘妮托妮", "source_id": "src-here-eu"}], "leg_ids": ["leg-drive-zurich-milan"], "lodging": {"coords": {"lat": 45.497, "lon": 9.139}, "hotel_id": "hotel-milan-01", "name": "米兰外环地铁口酒店", "source_id": "src-tripcom-eu-hotel", "type": "hotel"}, "notes": ["严禁驾车驶入米兰老城 ZTL 限行区及 Area C 拥堵收费区，车辆停外环酒店车库后乘地铁进城。"], "timeline": [{"activity": "经圣哥达服务区 IONITY 超充与基亚索口岸驶抵米兰外环酒店（全程避开 ZTL/Area C）", "kind": "transport", "leg_id": "leg-drive-zurich-milan", "source_id": "src-here-eu", "time": "09:00-13:00"}, {"activity": "乘地铁游览米兰大教堂登顶与埃马努埃莱二世拱廊", "area": "米兰大教堂广场", "coords": {"lat": 45.464, "lon": 9.191}, "kind": "sightseeing", "source_id": "src-here-eu", "time": "15:00-18:00"}], "timezone": "Europe/Rome", "weather": {"coverage_status": "exact", "forecast_date": "2026-10-16", "source_id": "src-openmeteo-eu", "summary": "晴，12-20°C"}}, {"base_place": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "date": "2026-10-17", "day_index": 8, "food_recommendations": [{"area_or_address": "Via Bernardino Luini 9, 20123 Milano", "category": "那不勒斯披萨", "local_name": "Pizzeria Da Zero Brera", "name": "布雷拉手工披萨馆", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "30", "min": "18"}, "reason": "柴火窑烤水牛芝士玛格丽特披萨", "source_id": "src-here-eu"}, {"area_or_address": "Via Giovanni Enrico Pestalozzi 4, 20143 Milano", "category": "意式 Gelato", "local_name": "Gelateria della Musica", "name": "运河畔意式手工冰淇淋", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "9", "min": "5"}, "reason": "西西里开心果与榛子手工冰淇淋", "source_id": "src-here-eu"}, {"area_or_address": "Via Tortona 1, 20144 Milano", "category": "传统意餐", "local_name": "Osteria del Binari", "name": "奥斯特里亚小酒馆", "poi_source_id": "src-here-eu", "price_hint": {"currency": "EUR", "max": "55", "min": "35"}, "reason": "庭院老店炖牛膝与提拉米苏", "source_id": "src-here-eu"}], "leg_ids": [], "lodging": {"coords": {"lat": 45.497, "lon": 9.139}, "hotel_id": "hotel-milan-01", "name": "米兰外环地铁口酒店", "source_id": "src-tripcom-eu-hotel", "type": "hotel"}, "notes": ["当日全程地铁步行游览，车辆停放酒店车库零违章风险；整理好欧盟退税单据备明日机场盖章。"], "timeline": [{"activity": "斯福尔扎城堡、布雷拉画廊与艺术街区步行游览", "area": "斯福尔扎古堡与布雷拉艺术区", "coords": {"lat": 45.472, "lon": 9.188}, "kind": "sightseeing", "source_id": "src-here-eu", "time": "09:30-12:30"}, {"activity": "纳维利大运河市集漫步与意式开胃酒体验", "area": "纳维利运河区", "coords": {"lat": 45.451, "lon": 9.177}, "kind": "sightseeing", "source_id": "src-here-eu", "time": "15:00-18:30"}], "timezone": "Europe/Rome", "weather": {"coverage_status": "exact", "forecast_date": "2026-10-17", "source_id": "src-openmeteo-eu", "summary": "晴间多云，12-21°C"}}, {"base_place": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "date": "2026-10-18", "day_index": 9, "driving": {"route_id": "route-milan-mxp", "summary": "米兰外环酒店 -> 马尔彭萨机场异地还车（50 km）"}, "energy": {"conclusion": "还车前核验电量满足租车协议要求（建议 >= 80% 满电还车）。", "source_ids": ["src-ocm-eu"]}, "food_recommendations": [], "leg_ids": ["leg-drive-milan-mxp", "leg-mxp-pvg"], "lodging": {"leg_id": "leg-mxp-pvg", "name": "返程过夜航班 CA950 机上", "source_id": "src-kiwi-eu", "type": "in_transit"}, "notes": ["异地还车务必保留最终电量、里程表与四面车况照片，预留充足退税排队时间。"], "timeline": [{"activity": "驾车前往米兰马尔彭萨机场 T1 租车中心办理跨国异地还车", "kind": "transport", "leg_id": "leg-drive-milan-mxp", "source_id": "src-here-eu", "time": "07:50-08:45"}, {"activity": "还车外观与电量拍照验车交接", "kind": "buffer", "leg_id": "leg-drive-milan-mxp", "source_id": "src-tripcom-eu-rental", "time": "08:55-09:20"}, {"activity": "马尔彭萨机场海关欧盟退税盖章、值机托运与申根出境边检", "kind": "buffer", "leg_id": "leg-mxp-pvg", "source_id": "src-kiwi-eu", "time": "09:25-12:30"}, {"activity": "返程跨时区过夜航班 CA950 米兰马尔彭萨 -> 上海浦东", "end_day_offset": 1, "end_timezone": "Asia/Shanghai", "kind": "transport", "leg_id": "leg-mxp-pvg", "source_id": "src-kiwi-eu", "ticket_id": "tkt-mxp-pvg-ret", "time": "12:30-05:30"}, {"activity": "次日清晨浦东机场入境通关与提取行李返家", "day_offset": 1, "kind": "buffer", "leg_id": "leg-mxp-pvg", "source_id": "src-kiwi-eu", "time": "05:30-06:35", "timezone": "Asia/Shanghai"}], "timezone": "Europe/Rome", "weather": {"coverage_status": "exact", "forecast_date": "2026-10-18", "source_id": "src-openmeteo-eu", "summary": "多云，11-19°C"}}], "energy_plan": {"options": [{"mandatory_stop_count": 2, "option_id": "opt-flight-rental", "option_name": "直飞 + 法瑞意开口程纯电自驾", "template": "flight_rental", "total_distance_km": 1155.0, "vehicles": [{"applied_defaults": [], "assumptions": [], "energy_bucket": "ev", "energy_type": "ev", "kind": "charging_station", "legs": [{"conclusion": "No mandatory energy stop based on range reserve.", "cumulative_km_after": 35.0, "cumulative_km_before": 0.0, "date": "2026-10-11", "day_index": 2, "distance_km": 35.0, "kind": "charging_station", "leg_id": "leg-drive-paris", "mandatory_stop_count": 0, "mode": "rental_car", "overnight_charging_reset": false, "planned_stop_reset": false, "practical_range_km": 336.0, "return_refuel_note": null, "return_refuel_reminder": false, "role": "in_destination", "route_id": "route-cdg-paris", "stop_trigger": null, "stops": []}, {"conclusion": "No mandatory energy stop based on range reserve.", "cumulative_km_after": 315.0, "cumulative_km_before": 0.0, "date": "2026-10-13", "day_index": 4, "distance_km": 315.0, "kind": "charging_station", "leg_id": "leg-drive-paris-beaune", "mandatory_stop_count": 0, "mode": "rental_car", "overnight_charging_reset": true, "planned_stop_reset": false, "practical_range_km": 336.0, "return_refuel_note": null, "return_refuel_reminder": false, "role": "intercity", "route_id": "route-paris-beaune", "stop_trigger": null, "stops": []}, {"conclusion": "1 mandatory energy stop(s) recommended (single-leg range limit).", "cumulative_km_after": 29.0, "cumulative_km_before": 0.0, "date": "2026-10-14", "day_index": 5, "distance_km": 365.0, "kind": "charging_station", "leg_id": "leg-drive-beaune-zurich", "mandatory_stop_count": 1, "mode": "rental_car", "overnight_charging_reset": true, "planned_stop_reset": true, "practical_range_km": 336.0, "return_refuel_note": null, "return_refuel_reminder": false, "role": "intercity", "route_id": "route-beaune-zurich", "stop_trigger": "single_leg", "stops": [{"cumulative_km_at_stop": 336.0, "poi": {"availability_note": "24/7 开放 · 支持非接触信用卡刷卡", "connector_types": ["CCS2"], "coords": {"lat": 47.638, "lon": 7.482}, "id": "epoi-fr-mulhouse", "kind": "charging_station", "km_marker": 240.0, "local_name": "IONITY Aire de Mulhouse-Bartenheim", "max_power_kw": 350, "name_zh": "米卢斯高速 IONITY 超充站", "network": "IONITY", "route_id": "route-beaune-zurich", "source_id": "src-ocm-eu"}, "status": "poi_selected", "stop_index": 1, "stop_trigger": "single_leg", "target_km": 336.0}]}, {"conclusion": "No mandatory energy stop based on range reserve.", "cumulative_km_after": 139.0, "cumulative_km_before": 29.0, "date": "2026-10-15", "day_index": 6, "distance_km": 110.0, "kind": "charging_station", "leg_id": "leg-drive-zurich-lucerne", "mandatory_stop_count": 0, "mode": "rental_car", "overnight_charging_reset": false, "planned_stop_reset": false, "practical_range_km": 336.0, "return_refuel_note": null, "return_refuel_reminder": false, "role": "in_destination", "route_id": "route-zurich-lucerne", "stop_trigger": null, "stops": []}, {"conclusion": "1 mandatory energy stop(s) recommended (cumulative range limit).", "cumulative_km_after": 83.0, "cumulative_km_before": 139.0, "date": "2026-10-16", "day_index": 7, "distance_km": 280.0, "kind": "charging_station", "leg_id": "leg-drive-zurich-milan", "mandatory_stop_count": 1, "mode": "rental_car", "overnight_charging_reset": false, "planned_stop_reset": true, "practical_range_km": 336.0, "return_refuel_note": null, "return_refuel_reminder": false, "role": "intercity", "route_id": "route-zurich-milan", "stop_trigger": "cumulative", "stops": [{"cumulative_km_at_stop": 336.0, "poi": {"availability_note": "24/7 开放 · CCS2 350kW 超充", "connector_types": ["CCS2"], "coords": {"lat": 46.842, "lon": 8.634}, "id": "epoi-ch-gotthard", "kind": "charging_station", "km_marker": 115.0, "local_name": "IONITY Gotthard Raststätte", "max_power_kw": 350, "name_zh": "圣哥达服务区 IONITY 超充站", "network": "IONITY", "route_id": "route-zurich-milan", "source_id": "src-ocm-eu"}, "status": "poi_selected", "stop_index": 1, "stop_trigger": "cumulative", "target_km": 197.0}]}, {"conclusion": "No mandatory energy stop based on range reserve. Return-full energy check required before rental drop-off.", "cumulative_km_after": 133.0, "cumulative_km_before": 83.0, "date": "2026-10-18", "day_index": 9, "distance_km": 50.0, "kind": "charging_station", "leg_id": "leg-drive-milan-mxp", "mandatory_stop_count": 0, "mode": "rental_car", "overnight_charging_reset": false, "planned_stop_reset": false, "practical_range_km": 336.0, "return_refuel_note": "Rental EV final leg: verify return state-of-charge policy and recharge before drop-off.", "return_refuel_reminder": true, "role": "airport_transfer", "route_id": "route-milan-mxp", "stop_trigger": null, "stops": []}], "mandatory_stop_count": 2, "model": "Tesla Model Y RWD", "needs_rental_vehicle_assumed_risk": false, "ownership": "rental", "practical_range_km": 336.0, "reserve_ratio": 0.2, "spec_source": "explicit", "total_distance_km": 1155.0, "usable_range_km": 420.0, "vehicle_class": "suv", "vehicle_id": "veh-eu-ev-suv"}]}], "primary_option_id": "opt-flight-rental", "schema_version": "energy_plan.v2", "scope": "primary_option"}, "energy_pois": [{"availability_note": "24/7 开放 · 支持非接触信用卡刷卡", "connector_types": ["CCS2"], "coords": {"lat": 47.638, "lon": 7.482}, "id": "epoi-fr-mulhouse", "kind": "charging_station", "km_marker": 240.0, "local_name": "IONITY Aire de Mulhouse-Bartenheim", "max_power_kw": 350, "name_zh": "米卢斯高速 IONITY 超充站", "network": "IONITY", "route_id": "route-beaune-zurich", "source_id": "src-ocm-eu"}, {"availability_note": "24/7 开放 · CCS2 350kW 超充", "connector_types": ["CCS2"], "coords": {"lat": 46.842, "lon": 8.634}, "id": "epoi-ch-gotthard", "kind": "charging_station", "km_marker": 115.0, "local_name": "IONITY Gotthard Raststätte", "max_power_kw": 350, "name_zh": "圣哥达服务区 IONITY 超充站", "network": "IONITY", "route_id": "route-zurich-milan", "source_id": "src-ocm-eu"}], "fx_rates": [{"base": "EUR", "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。", "quote": "CNY", "rate": "7.8500", "rate_date": "2026-10-01", "rate_type": "reference_mid", "retrieved_at": "2026-10-01T08:00:00+08:00", "source_id": "src-fx-open-er"}, {"base": "CHF", "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。", "quote": "CNY", "rate": "8.3200", "rate_date": "2026-10-01", "rate_type": "reference_mid", "retrieved_at": "2026-10-01T08:00:00+08:00", "source_id": "src-fx-open-er"}], "generated_at": "2026-10-01T08:00:00+08:00", "hotels": [{"address": "14 Boulevard Périphérique, 75015 Paris, France", "check_in": "2026-10-11", "check_out": "2026-10-13", "city": "巴黎", "coords": {"lat": 48.842, "lon": 2.287}, "extra_taxes_per_night": {"amount": "5.20", "currency": "EUR"}, "id": "hotel-paris-01", "jurisdiction": "FR", "local_name": "Hôtel Porte de Paris", "name": "巴黎环城外围酒店", "nightly_rate": {"amount": "175", "currency": "EUR"}, "nights": 2, "overnight_charging_confirmed": true, "parking_note": "地下封闭车库 EUR 25/晚（含 11kW 住客过夜慢充桩）", "poi_source_id": "src-here-eu", "rating": "4.5", "rooms": 2, "source_id": "src-tripcom-eu-hotel", "taxes_included": false}, {"address": "27 Rue Maufoux, 21200 Beaune, France", "check_in": "2026-10-13", "check_out": "2026-10-14", "city": "博讷", "coords": {"lat": 47.026, "lon": 4.839}, "extra_taxes_per_night": {"amount": "3.00", "currency": "EUR"}, "id": "hotel-beaune-01", "jurisdiction": "FR", "local_name": "Hôtel Le Cep Beaune", "name": "博讷葡萄园庄园酒店", "nightly_rate": {"amount": "165", "currency": "EUR"}, "nights": 1, "overnight_charging_confirmed": true, "parking_note": "院内专属车位 EUR 18/晚（配 Type 2 慢充桩，次日满电出发）", "poi_source_id": "src-here-eu", "rating": "4.6", "rooms": 2, "source_id": "src-tripcom-eu-hotel", "taxes_included": false}, {"address": "Seefeldstrasse 88, 8008 Zürich, Switzerland", "check_in": "2026-10-14", "check_out": "2026-10-16", "city": "苏黎世", "coords": {"lat": 47.361, "lon": 8.552}, "extra_taxes_per_night": {"amount": "3.50", "currency": "CHF"}, "id": "hotel-zurich-01", "jurisdiction": "CH", "local_name": "Hotel Zürichsee Seefeld", "name": "苏黎世湖畔精选酒店", "nightly_rate": {"amount": "235", "currency": "CHF"}, "nights": 2, "parking_note": "室内车库 CHF 30/晚（限高 2.0m，避开老城步行区）", "poi_source_id": "src-here-eu", "rating": "4.7", "rooms": 2, "source_id": "src-tripcom-eu-hotel", "taxes_included": false}, {"address": "Via Certosa 90, 20156 Milano, Italy", "check_in": "2026-10-16", "check_out": "2026-10-18", "city": "米兰", "coords": {"lat": 45.497, "lon": 9.139}, "extra_taxes_per_night": {"amount": "5.00", "currency": "EUR"}, "id": "hotel-milan-01", "jurisdiction": "IT", "local_name": "Hotel Milano Esterno Certosa", "name": "米兰外环地铁口酒店", "nightly_rate": {"amount": "165", "currency": "EUR"}, "nights": 2, "parking_note": "位于 ZTL 与 Area C 拥堵区外围，自带封闭车库 EUR 20/晚", "poi_source_id": "src-here-eu", "rating": "4.4", "rooms": 2, "source_id": "src-tripcom-eu-hotel", "taxes_included": false}], "risks": [{"code": "vignette_required", "details": "驶入瑞士高速前须在线绑定车牌购买年度电子高速贴 e-Vignette（CHF 40，已计入其他合规费用），未购贴上高速将面临高额罚单。", "severity": "high", "title": "瑞士高速公路强制电子高速贴（e-Vignette CHF 40）"}, {"code": "restricted_driving_zone", "details": "法国巴黎须核验车辆 Crit'Air 环保标识；意大利米兰老城严禁无许可驶入 ZTL 与 Area C 拥堵区，建议全程停靠外环酒店车库。", "severity": "high", "title": "巴黎 Crit'Air ZFE 与米兰 ZTL / Area C 限行区风险"}, {"code": "cross_border_rental_authorization", "details": "法国戴高乐机场取车并跨境驶入瑞士及意大利马尔彭萨异地还车，须提前确认书面跨境授权与全险覆盖条款。", "severity": "high", "title": "法瑞意申根跨国自驾与异地还车书面授权核验"}], "routes": [{"destination": {"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, "distance_km": 35.0, "duration_min": 45, "id": "route-cdg-paris", "mode": "rental_car", "origin": {"code": "CDG", "jurisdiction": "FR", "local_name": "Paris Charles de Gaulle", "name_zh": "巴黎戴高乐机场", "terminal": "2E", "timezone": "Europe/Paris"}, "source_id": "src-here-eu", "toll": {"amount": "0", "currency": "EUR"}, "toll_status": "confirmed_zero", "travel_regions": ["overseas"]}, {"destination": {"jurisdiction": "FR", "local_name": "Beaune", "name_zh": "博讷（勃艮第）", "timezone": "Europe/Paris"}, "distance_km": 315.0, "duration_min": 210, "id": "route-paris-beaune", "mode": "rental_car", "origin": {"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, "source_id": "src-here-eu", "toll": {"amount": "28", "currency": "EUR"}, "toll_status": "provided", "travel_regions": ["overseas"]}, {"destination": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "distance_km": 365.0, "duration_min": 245, "id": "route-beaune-zurich", "mode": "rental_car", "origin": {"jurisdiction": "FR", "local_name": "Beaune", "name_zh": "博讷（勃艮第）", "timezone": "Europe/Paris"}, "source_id": "src-here-eu", "toll": {"amount": "18", "currency": "EUR"}, "toll_status": "provided", "travel_regions": ["overseas"]}, {"destination": {"jurisdiction": "CH", "local_name": "Luzern", "name_zh": "卢塞恩", "timezone": "Europe/Zurich"}, "distance_km": 110.0, "duration_min": 95, "id": "route-zurich-lucerne", "mode": "rental_car", "origin": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "source_id": "src-here-eu", "toll": {"amount": "0", "currency": "CHF"}, "toll_status": "confirmed_zero", "travel_regions": ["overseas"]}, {"destination": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "distance_km": 280.0, "duration_min": 210, "id": "route-zurich-milan", "mode": "rental_car", "origin": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "source_id": "src-here-eu", "toll": {"amount": "18", "currency": "EUR"}, "toll_status": "provided", "travel_regions": ["overseas"]}, {"destination": {"code": "MXP", "jurisdiction": "IT", "local_name": "Milano Malpensa", "name_zh": "米兰马尔彭萨机场", "terminal": "T1", "timezone": "Europe/Rome"}, "distance_km": 50.0, "duration_min": 55, "id": "route-milan-mxp", "mode": "rental_car", "origin": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "source_id": "src-here-eu", "toll": {"amount": "5", "currency": "EUR"}, "toll_status": "provided", "travel_regions": ["overseas"]}, {"destination": {"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, "distance_km": 32.0, "duration_min": 55, "fare": {"amount": "14", "currency": "EUR"}, "id": "route-cdg-paris-rer", "mode": "public_transit", "origin": {"code": "CDG", "jurisdiction": "FR", "local_name": "Paris Charles de Gaulle", "name_zh": "巴黎戴高乐机场", "terminal": "2E", "timezone": "Europe/Paris"}, "source_id": "src-transitous-eu", "travel_regions": ["overseas"]}, {"destination": {"code": "MXP", "jurisdiction": "IT", "local_name": "Milano Malpensa", "name_zh": "米兰马尔彭萨机场", "terminal": "T1", "timezone": "Europe/Rome"}, "distance_km": 49.0, "duration_min": 52, "fare": {"amount": "13", "currency": "EUR"}, "id": "route-milan-mxp-express", "mode": "public_transit", "origin": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "source_id": "src-transitous-eu", "travel_regions": ["overseas"]}], "schema_version": "trip_bundle.v2", "sources": [{"details": "AF111 PVG->CDG CNY 3900；CA950 MXP->PVG CNY 4100（含税含 23kg 托运行李）", "id": "src-kiwi-eu", "label": "Kiwi 中欧开口程直飞航班报价", "provider": "Kiwi.com MCP", "provider_id": "kiwi_flights", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"attribution": "© HERE", "details": "法瑞意自驾路径、Péage/Autostrada 高速费与酒店餐饮 POI 核验，© HERE", "id": "src-here-eu", "label": "HERE 欧洲路网、多币种过路费与 POI 核验", "provider": "HERE Maps", "provider_id": "here_maps", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"attribution": "Charging location data © OpenChargeMap (CC BY 4.0)", "details": "米卢斯/圣哥达 IONITY 350kW CCS2 超充站与参考电价 EUR 0.58/kWh，Charging location data © OpenChargeMap (CC BY 4.0)", "id": "src-ocm-eu", "label": "OpenChargeMap 欧洲高速 CCS2 超充站", "provider": "OpenChargeMap", "provider_id": "openchargemap", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"attribution": "Routing by Transitous / MOTIS (public GTFS feeds)", "details": "巴黎 RER B / 米兰 Malpensa Express 时刻与票价参考，Routing by Transitous / MOTIS (public GTFS feeds)", "id": "src-transitous-eu", "label": "Transitous 欧洲机场轨道接驳时刻", "provider": "Transitous / MOTIS", "provider_id": "transitous", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"details": "巴黎->苏黎世 TGV Lyria EUR 119-189；苏黎世->米兰 EuroCity CHF 69-115", "id": "src-official-sncf-sbb", "label": "SNCF TGV Lyria / SBB EuroCity 官方参考票价区间", "provider": "Official Government / Carrier Portal", "provider_id": "official_portal", "retrieved_at": "2026-10-01T08:00:00+08:00", "url": "https://www.sbb.ch/"}, {"attribution": "Rates By Exchange Rate API (https://www.exchangerate-api.com)", "details": "2026-10-01 EUR/CNY=7.8500, CHF/CNY=8.3200, Rates By Exchange Rate API (https://www.exchangerate-api.com)", "id": "src-fx-open-er", "label": "ExchangeRate-API 欧元与瑞郎参考汇率", "provider": "ExchangeRate-API", "provider_id": "open_er_api", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"details": "Tesla Model Y RWD 8天 EUR 72/天 + 巴黎取米兰还异地还车费 EUR 220", "id": "src-tripcom-eu-rental", "label": "Trip.com 欧洲跨国纯电租车快照", "provider": "Trip.com snapshot", "provider_id": "tripcom_snapshot", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"details": "巴黎 EUR 175 + 博讷 EUR 165 + 苏黎世 CHF 235 + 米兰 EUR 165（每晚双房不含城市税）", "id": "src-tripcom-eu-hotel", "label": "Trip.com 巴黎、博讷、苏黎世、米兰酒店快照", "provider": "Trip.com snapshot", "provider_id": "tripcom_snapshot", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"attribution": "Weather data by Open-Meteo.com (CC BY 4.0)", "covered_dates": ["2026-10-10", "2026-10-11", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17", "2026-10-18"], "details": "2026-10-10..2026-10-18 法瑞意 9 日预报，Weather data by Open-Meteo.com (CC BY 4.0)", "id": "src-openmeteo-eu", "label": "Open-Meteo 欧洲 9 日天气预报", "provider": "Open-Meteo", "provider_id": "open_meteo", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"details": "申根 C 类短期签证主停留国与首入国规则", "id": "src-official-eu-schengen", "label": "欧盟委员会申根签证官方门户", "provider": "Official Government / Carrier Portal", "provider_id": "official_portal", "retrieved_at": "2026-10-01T08:00:00+08:00", "url": "https://home-affairs.ec.europa.eu/policies/schengen-borders-and-visa_en"}, {"details": "瑞士非欧盟关税区入境与口岸退税说明", "id": "src-official-ch-sem", "label": "瑞士联邦移民事务秘书处 SEM", "provider": "Official Government / Carrier Portal", "provider_id": "official_portal", "retrieved_at": "2026-10-01T08:00:00+08:00", "url": "https://www.sem.admin.ch/"}, {"details": "中法驾照互认与 Crit'Air ZFE 规定", "id": "src-official-fr-road", "label": "法国道路安全局官网", "provider": "Official Government / Carrier Portal", "provider_id": "official_portal", "retrieved_at": "2026-10-01T08:00:00+08:00", "url": "https://www.securite-routiere.gouv.fr/"}, {"details": "瑞士强制高速贴 e-Vignette（CHF 40）与驾驶规定", "id": "src-official-ch-astra", "label": "瑞士联邦公路局 ASTRA", "provider": "Official Government / Carrier Portal", "provider_id": "official_portal", "retrieved_at": "2026-10-01T08:00:00+08:00", "url": "https://www.astra.admin.ch/"}, {"details": "意大利 Autostrada 收费与 ZTL / Area C 限行规定", "id": "src-official-it-mit", "label": "意大利交通部 MIT", "provider": "Official Government / Carrier Portal", "provider_id": "official_portal", "retrieved_at": "2026-10-01T08:00:00+08:00", "url": "https://www.mit.gov.it/"}, {"details": "多币种支付、非欧盟瑞士漫游提醒、插头与 112 紧急电话基线", "id": "src-bundled-eu", "label": "欧洲法瑞意实用出行基线", "provider": "Bundled reference", "provider_id": "bundled_reference", "retrieved_at": "2026-10-01T08:00:00+08:00"}], "tickets": [{"arrive_at": "2026-10-11T06:20:00+02:00", "carrier": "法国航空 Air France", "count": 3, "depart_at": "2026-10-10T23:20:00+08:00", "destination_hub": {"code": "CDG", "jurisdiction": "FR", "local_name": "Paris Charles de Gaulle", "name_zh": "巴黎戴高乐机场", "terminal": "2E", "timezone": "Europe/Paris"}, "duration_min": 780, "fare": {"amount": "3900", "currency": "CNY"}, "fare_status": "live_exact", "flight_details": {"checked_baggage": {"allowance": "23kg", "extra_fee": null, "included": true}, "is_self_transfer": false, "refund_change_policy": {"status": "verified", "summary": "起飞前可改签补差价"}, "stops": 0}, "id": "tkt-pvg-cdg-out", "origin_hub": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T2", "timezone": "Asia/Shanghai"}, "provider": "Kiwi.com MCP", "service_no": "AF111", "source_id": "src-kiwi-eu", "taxes_included": true, "transport_type": "flight"}, {"arrive_at": "2026-10-19T05:30:00+08:00", "carrier": "中国国际航空 Air China", "count": 3, "depart_at": "2026-10-18T12:30:00+02:00", "destination_hub": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T2", "timezone": "Asia/Shanghai"}, "duration_min": 660, "fare": {"amount": "4100", "currency": "CNY"}, "fare_status": "live_exact", "flight_details": {"checked_baggage": {"allowance": "23kg", "extra_fee": null, "included": true}, "is_self_transfer": false, "refund_change_policy": {"status": "verified", "summary": "起飞前可改签补差价"}, "stops": 0}, "id": "tkt-mxp-pvg-ret", "origin_hub": {"code": "MXP", "jurisdiction": "IT", "local_name": "Milano Malpensa", "name_zh": "米兰马尔彭萨机场", "terminal": "T1", "timezone": "Europe/Rome"}, "provider": "Kiwi.com MCP", "service_no": "CA950", "source_id": "src-kiwi-eu", "taxes_included": true, "transport_type": "flight"}, {"arrive_at": "2026-10-13T11:35:00+02:00", "carrier": "SNCF TGV + TER", "count": 3, "depart_at": "2026-10-13T09:15:00+02:00", "destination_hub": {"jurisdiction": "FR", "local_name": "Beaune", "name_zh": "博讷（勃艮第）", "timezone": "Europe/Paris"}, "duration_min": 140, "fare": {"amount": "88", "currency": "EUR"}, "fare_range": {"currency": "EUR", "max": "110", "min": "68"}, "fare_status": "reference_range", "id": "tkt-tgv-paris-beaune", "origin_hub": {"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, "provider": "Official Government / Carrier Portal", "service_no": "TGV 6609", "source_id": "src-official-sncf-sbb", "taxes_included": true, "transport_type": "rail"}, {"arrive_at": "2026-10-14T13:26:00+02:00", "carrier": "TGV Lyria / SBB", "count": 3, "depart_at": "2026-10-14T08:40:00+02:00", "destination_hub": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "duration_min": 286, "fare": {"amount": "185", "currency": "EUR"}, "fare_range": {"currency": "EUR", "max": "225", "min": "145"}, "fare_status": "reference_range", "id": "tkt-tgv-paris-zurich", "origin_hub": {"jurisdiction": "FR", "local_name": "Beaune", "name_zh": "博讷（勃艮第）", "timezone": "Europe/Paris"}, "provider": "Official Government / Carrier Portal", "service_no": "TGV 9211", "source_id": "src-official-sncf-sbb", "taxes_included": true, "transport_type": "rail"}, {"arrive_at": "2026-10-16T13:10:00+02:00", "carrier": "SBB / Trenitalia EuroCity", "count": 3, "depart_at": "2026-10-16T09:33:00+02:00", "destination_hub": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "duration_min": 217, "fare": {"amount": "115", "currency": "CHF"}, "fare_range": {"currency": "CHF", "max": "145", "min": "89"}, "fare_status": "reference_range", "id": "tkt-ec-zurich-milan", "origin_hub": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "provider": "Official Government / Carrier Portal", "service_no": "EC 315", "source_id": "src-official-sncf-sbb", "taxes_included": true, "transport_type": "rail"}], "transport_options": [{"applicability": "applicable", "id": "opt-flight-rental", "legs": [{"border_crossing": {"from_jurisdiction": "CN", "to_jurisdiction": "FR", "type": "international"}, "day_index": 1, "destination": {"code": "CDG", "jurisdiction": "FR", "local_name": "Paris Charles de Gaulle", "name_zh": "巴黎戴高乐机场", "terminal": "2E", "timezone": "Europe/Paris"}, "id": "leg-pvg-cdg", "mode": "flight", "origin": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T2", "timezone": "Asia/Shanghai"}, "role": "outbound", "ticket_id": "tkt-pvg-cdg-out"}, {"border_crossing": {"from_jurisdiction": "FR", "to_jurisdiction": "FR", "type": "none"}, "day_index": 2, "destination": {"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, "id": "leg-drive-paris", "mode": "rental_car", "origin": {"code": "CDG", "jurisdiction": "FR", "local_name": "Paris Charles de Gaulle", "name_zh": "巴黎戴高乐机场", "terminal": "2E", "timezone": "Europe/Paris"}, "role": "in_destination", "route_id": "route-cdg-paris", "vehicle_id": "veh-eu-ev-suv"}, {"border_crossing": {"from_jurisdiction": "FR", "to_jurisdiction": "FR", "type": "none"}, "day_index": 4, "destination": {"jurisdiction": "FR", "local_name": "Beaune", "name_zh": "博讷（勃艮第）", "timezone": "Europe/Paris"}, "id": "leg-drive-paris-beaune", "mode": "rental_car", "origin": {"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, "role": "intercity", "route_id": "route-paris-beaune", "vehicle_id": "veh-eu-ev-suv"}, {"border_crossing": {"from_jurisdiction": "FR", "to_jurisdiction": "CH", "type": "schengen_internal"}, "day_index": 5, "destination": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "id": "leg-drive-beaune-zurich", "mode": "rental_car", "origin": {"jurisdiction": "FR", "local_name": "Beaune", "name_zh": "博讷（勃艮第）", "timezone": "Europe/Paris"}, "role": "intercity", "route_id": "route-beaune-zurich", "vehicle_id": "veh-eu-ev-suv"}, {"border_crossing": {"from_jurisdiction": "CH", "to_jurisdiction": "CH", "type": "none"}, "day_index": 6, "destination": {"jurisdiction": "CH", "local_name": "Luzern", "name_zh": "卢塞恩", "timezone": "Europe/Zurich"}, "id": "leg-drive-zurich-lucerne", "mode": "rental_car", "origin": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "role": "in_destination", "route_id": "route-zurich-lucerne", "vehicle_id": "veh-eu-ev-suv"}, {"border_crossing": {"from_jurisdiction": "CH", "to_jurisdiction": "IT", "type": "schengen_internal"}, "day_index": 7, "destination": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "id": "leg-drive-zurich-milan", "mode": "rental_car", "origin": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "role": "intercity", "route_id": "route-zurich-milan", "vehicle_id": "veh-eu-ev-suv"}, {"border_crossing": {"from_jurisdiction": "IT", "to_jurisdiction": "IT", "type": "none"}, "day_index": 9, "destination": {"code": "MXP", "jurisdiction": "IT", "local_name": "Milano Malpensa", "name_zh": "米兰马尔彭萨机场", "terminal": "T1", "timezone": "Europe/Rome"}, "id": "leg-drive-milan-mxp", "mode": "rental_car", "origin": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "role": "airport_transfer", "route_id": "route-milan-mxp", "vehicle_id": "veh-eu-ev-suv"}, {"border_crossing": {"from_jurisdiction": "IT", "to_jurisdiction": "CN", "type": "international"}, "day_index": 9, "destination": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T2", "timezone": "Asia/Shanghai"}, "id": "leg-mxp-pvg", "mode": "flight", "origin": {"code": "MXP", "jurisdiction": "IT", "local_name": "Milano Malpensa", "name_zh": "米兰马尔彭萨机场", "terminal": "T1", "timezone": "Europe/Rome"}, "role": "return", "ticket_id": "tkt-mxp-pvg-ret"}], "name": "直飞 + 法瑞意开口程纯电自驾", "template": "flight_rental"}, {"applicability": "applicable", "id": "opt-flight-rail", "legs": [{"border_crossing": {"from_jurisdiction": "CN", "to_jurisdiction": "FR", "type": "international"}, "day_index": 1, "destination": {"code": "CDG", "jurisdiction": "FR", "local_name": "Paris Charles de Gaulle", "name_zh": "巴黎戴高乐机场", "terminal": "2E", "timezone": "Europe/Paris"}, "id": "leg-rail-pvg-cdg", "mode": "flight", "origin": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T2", "timezone": "Asia/Shanghai"}, "role": "outbound", "ticket_id": "tkt-pvg-cdg-out"}, {"border_crossing": {"from_jurisdiction": "FR", "to_jurisdiction": "FR", "type": "none"}, "day_index": 2, "destination": {"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, "id": "leg-rail-cdg-paris", "mode": "public_transit", "origin": {"code": "CDG", "jurisdiction": "FR", "local_name": "Paris Charles de Gaulle", "name_zh": "巴黎戴高乐机场", "terminal": "2E", "timezone": "Europe/Paris"}, "role": "airport_transfer", "route_id": "route-cdg-paris-rer"}, {"border_crossing": {"from_jurisdiction": "FR", "to_jurisdiction": "FR", "type": "none"}, "connection": {"is_self_transfer": false, "transfer_count": 1, "wait_min": 40}, "day_index": 4, "destination": {"jurisdiction": "FR", "local_name": "Beaune", "name_zh": "博讷（勃艮第）", "timezone": "Europe/Paris"}, "id": "leg-rail-paris-beaune", "mode": "rail", "origin": {"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, "role": "intercity", "ticket_id": "tkt-tgv-paris-beaune"}, {"border_crossing": {"from_jurisdiction": "FR", "to_jurisdiction": "CH", "type": "schengen_internal"}, "connection": {"is_self_transfer": false, "transfer_count": 2, "wait_min": 55}, "day_index": 5, "destination": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "id": "leg-rail-paris-zurich", "mode": "rail", "origin": {"jurisdiction": "FR", "local_name": "Beaune", "name_zh": "博讷（勃艮第）", "timezone": "Europe/Paris"}, "role": "intercity", "ticket_id": "tkt-tgv-paris-zurich"}, {"border_crossing": {"from_jurisdiction": "CH", "to_jurisdiction": "IT", "type": "schengen_internal"}, "connection": {"is_self_transfer": false, "transfer_count": 1, "wait_min": 35}, "day_index": 7, "destination": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "id": "leg-rail-zurich-milan", "mode": "rail", "origin": {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, "role": "intercity", "ticket_id": "tkt-ec-zurich-milan"}, {"border_crossing": {"from_jurisdiction": "IT", "to_jurisdiction": "IT", "type": "none"}, "day_index": 9, "destination": {"code": "MXP", "jurisdiction": "IT", "local_name": "Milano Malpensa", "name_zh": "米兰马尔彭萨机场", "terminal": "T1", "timezone": "Europe/Rome"}, "id": "leg-rail-milan-mxp", "mode": "public_transit", "origin": {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}, "role": "airport_transfer", "route_id": "route-milan-mxp-express"}, {"border_crossing": {"from_jurisdiction": "IT", "to_jurisdiction": "CN", "type": "international"}, "day_index": 9, "destination": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T2", "timezone": "Asia/Shanghai"}, "id": "leg-rail-mxp-pvg", "mode": "flight", "origin": {"code": "MXP", "jurisdiction": "IT", "local_name": "Milano Malpensa", "name_zh": "米兰马尔彭萨机场", "terminal": "T1", "timezone": "Europe/Rome"}, "role": "return", "ticket_id": "tkt-mxp-pvg-ret"}], "name": "直飞 + 欧洲城际高铁（TGV Lyria / EuroCity）", "template": "flight_transit"}], "travel_prep": {"disclaimer": "以上申根签证、瑞士海关退税与法瑞意三国自驾交规仅供参考，出发前请务必向欧盟/目的地官方移民与交通网站、使领馆及承运航司复核最新要求。", "driving_advisories": [{"eligibility_status": "bilateral_mutual_recognition", "ev_charging_guidance": "法国高速主干线普及 CCS2 350kW 快充（IONITY / Fastned / Tesla），支持芯片信用卡即刷即充。", "jurisdiction": "FR", "jurisdiction_name": "法国", "license_basis": "CN", "official_portal_url": "https://www.securite-routiere.gouv.fr/", "parking_rules_summary": "巴黎市区优先停放环城外围酒店或地下车库，路边 Payant 车位按时段缴费。", "recheck_before_departure": true, "required_documents": ["中国大陆驾照原件", "法国官方认可法文翻译件", "护照原件", "主驾实体国际信用卡"], "restricted_zones": {"has_zones": true, "summary": "巴黎大区设 Crit'Air ZFE 低排放区，取车须核验挡风玻璃环保贴级别。"}, "source_id": "src-official-fr-road", "speed_unit": "kmh", "toll_system": {"payment_guidance": "收费站走绿色箭头/银行卡车道刷芯片信用卡；遇 Flux Libre 72 小时内官网补缴。", "schemes": ["distance_toll", "electronic_toll"], "summary": "法国高速公路采用分段计费 Péage 收费站与部分 Flux Libre 自由流收费。"}, "traffic_side": "RHT"}, {"eligibility_status": "unilateral_conditional", "ev_charging_guidance": "瑞士高速服务区配 CCS2 快充（IONITY / GOFAST），阿尔卑斯长下坡善用动能回收。", "jurisdiction": "CH", "jurisdiction_name": "瑞士", "license_basis": "CN", "official_portal_url": "https://www.astra.admin.ch/", "parking_rules_summary": "白线为计时付费车位、蓝线须置放蓝色停车计时盘（Parkscheibe）、黄线禁止停放。", "recheck_before_departure": true, "required_documents": ["中国大陆驾照原件", "官方认可英文/德文翻译件", "护照原件", "主驾实体国际信用卡"], "restricted_zones": {"has_zones": false, "summary": "瑞士无全国性 ZTL，但苏黎世/卢塞恩老城步行街禁止社会车辆驶入。"}, "source_id": "src-official-ch-astra", "speed_unit": "kmh", "toll_system": {"payment_guidance": "入境瑞士前于瑞士联邦海关官网在线绑定车牌购买 e-Vignette，或在边境加油站核验。", "schemes": ["vignette"], "summary": "驶入瑞士高速公路强制要求购买年度电子高速贴（e-Vignette，CHF 40），无贴上高速面临高额罚款。"}, "traffic_side": "RHT"}, {"eligibility_status": "unilateral_conditional", "ev_charging_guidance": "意大利高速服务区主推 Free To X / IONITY CCS2 超充，建议同时备芯片信用卡与充电 App。", "jurisdiction": "IT", "jurisdiction_name": "意大利", "license_basis": "CN", "official_portal_url": "https://www.mit.gov.it/", "parking_rules_summary": "白线免费、蓝线付费、黄线居民/装卸专用禁停，切勿停放无标线区域。", "recheck_before_departure": true, "required_documents": ["中国大陆驾照原件", "领事认证/宣誓意大利文翻译件", "护照原件", "主驾实体国际信用卡"], "restricted_zones": {"has_zones": true, "summary": "米兰老城严格执行摄像头抓拍 ZTL 限行区与 Area C 拥堵区，无许可驶入将按次高额罚款。"}, "source_id": "src-official-it-mit", "speed_unit": "kmh", "toll_system": {"payment_guidance": "高速避开黄色 Telepass 专用通道，走白色现金或蓝色刷卡通道；车辆停靠外围酒店车库。", "schemes": ["distance_toll", "congestion_charge"], "summary": "意大利 Autostrada 按里程收费，米兰中心城区另设 Area C 拥堵收费区。"}, "traffic_side": "RHT"}], "entry_advisories": [{"jurisdictions": ["FR", "CH", "IT"], "official_portal_url": "https://home-affairs.ec.europa.eu/policies/schengen-borders-and-visa_en", "passport_basis": "CN", "policy_summary": "按主要停留国（本次法国 3 晚最多，或同晚数按首入国法国）申请申根 C 类短期签证；法瑞意申根区内自驾跨国须随身携带护照与有效签证原件备查。", "recheck_before_departure": true, "scope": "schengen_area", "source_id": "src-official-eu-schengen", "title": "申根区多国短期签证核验（法 / 瑞 / 意）", "verification_status": "official_source_checked"}, {"jurisdictions": ["CH"], "official_portal_url": "https://www.sem.admin.ch/", "passport_basis": "CN", "policy_summary": "瑞士属申根区但非欧盟关税同盟，驾车经法瑞（巴塞尔）或瑞意（基亚索）陆路口岸注意烟酒肉类免税限额，欧盟购物退税须在离境欧盟口岸或机场办理盖章。", "recheck_before_departure": true, "scope": "destination", "source_id": "src-official-ch-sem", "title": "瑞士非欧盟关税区陆路口岸申报与退税核验", "verification_status": "official_source_checked"}], "practical_essentials": {"connectivity": "务必选择明确覆盖欧盟 + 非欧盟瑞士（CH）的欧洲多国 9 日 eSIM，避免入境瑞士产生高额漫游费。", "emergency_and_local_rules": "全欧通用紧急电话 112；车内须备齐全员反光背心与三角警示牌，欧洲日间行车亦建议开启近光灯。", "payments": "法国与意大利使用 EUR，瑞士使用 CHF；三地广泛支持 Visa/Mastercard 非接触芯片卡（备小额现金应付部分路边泊车/市集）。", "power_and_plugs": "法/意使用欧标 Type C/E/L，瑞士使用 Type J 三脚圆插，电压 230V/50Hz，须带万国转换插头。", "source_id": "src-bundled-eu"}}, "trip": {"border_crossing": {"from_jurisdiction": "CN", "override_reason": null, "to_jurisdiction": "FR", "type": "international"}, "currency": "CNY", "days": 9, "destination": "巴黎、苏黎世、米兰", "destinations": [{"jurisdiction": "FR", "local_name": "Paris", "name_zh": "巴黎", "timezone": "Europe/Paris"}, {"jurisdiction": "CH", "local_name": "Zürich", "name_zh": "苏黎世", "timezone": "Europe/Zurich"}, {"jurisdiction": "IT", "local_name": "Milano", "name_zh": "米兰", "timezone": "Europe/Rome"}], "end_date": "2026-10-18", "origin": {"jurisdiction": "CN", "local_name": "Shanghai", "name_zh": "上海", "timezone": "Asia/Shanghai"}, "preferences": {"budget_tier": "comfort", "compare_modes": ["flight_rental", "flight_transit"], "priority": "balanced"}, "rooms": 2, "start_date": "2026-10-10", "title": "上海至巴黎、苏黎世、米兰9日申根开口程多币种纯电自驾游", "travel_regions": ["mainland_china", "overseas"], "traveler_documents": {"driver_license_jurisdictions": ["CN"], "passport_jurisdictions": ["CN"]}, "travelers": 3}, "vehicles": [{"battery_kwh": 60, "charge_consumption_kwh_per_100km": 17.5, "charge_price_per_kwh": {"amount": "0.58", "currency": "EUR"}, "charge_price_source_id": "src-ocm-eu", "energy_type": "ev", "id": "veh-eu-ev-suv", "model": "Tesla Model Y RWD", "ownership": "rental", "rental_terms": {"daily_rate": {"amount": "72", "currency": "EUR"}, "dropoff_place": {"code": "MXP", "jurisdiction": "IT", "local_name": "Milano Malpensa", "name_zh": "米兰马尔彭萨机场", "terminal": "T1", "timezone": "Europe/Rome"}, "one_way_fee": {"amount": "220", "currency": "EUR"}, "pickup_place": {"code": "CDG", "jurisdiction": "FR", "local_name": "Paris Charles de Gaulle", "name_zh": "巴黎戴高乐机场", "terminal": "2E", "timezone": "Europe/Paris"}, "rental_days": 8, "source_id": "src-tripcom-eu-rental"}, "reserve_ratio": 0.2, "spec_source": "explicit", "usable_range_km": 420, "vehicle_class": "suv"}]}
+{
+  "cost_comparison": {
+    "blocked_contenders": [],
+    "fx_rates_used": [
+      {
+        "base": "EUR",
+        "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。",
+        "quote": "CNY",
+        "rate": "7.8500",
+        "rate_date": "2026-10-01",
+        "rate_type": "reference_mid",
+        "retrieved_at": "2026-10-01T08:00:00+08:00",
+        "source_id": "src-fx-open-er"
+      },
+      {
+        "base": "CHF",
+        "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。",
+        "quote": "CNY",
+        "rate": "8.3200",
+        "rate_date": "2026-10-01",
+        "rate_type": "reference_mid",
+        "retrieved_at": "2026-10-01T08:00:00+08:00",
+        "source_id": "src-fx-open-er"
+      }
+    ],
+    "options": [
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "纯电补能按 17.5 kWh/100km、电价 0.58 EUR/kWh 估算。",
+          "租车按 72 EUR/天 × 8 天计入。",
+          "含异地还车费 220 EUR。",
+          "停车按 22 EUR/天 × 8 个用车日估算。"
+        ],
+        "components": {
+          "driving_energy": "920.28",
+          "hotels": "21571.16",
+          "parking": "1381.60",
+          "rental": "6248.60",
+          "tickets": "24000.00",
+          "tolls": "541.65"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 2625,
+          "driving_fatigue": "moderate",
+          "in_destination_driving_min": 140,
+          "max_daily_driving_min": 245,
+          "self_transfer_count": 0,
+          "total_driving_km": 1155.0,
+          "total_driving_min": 860,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "直飞 + 法瑞意开口程纯电自驾",
+        "not_applicable_reason": null,
+        "option_id": "opt-flight-rental",
+        "original_currency_components": {
+          "driving_energy": {
+            "EUR": "117.23"
+          },
+          "hotels": {
+            "CHF": "954.00",
+            "EUR": "1736.80"
+          },
+          "parking": {
+            "EUR": "176.00"
+          },
+          "rental": {
+            "EUR": "796.00"
+          },
+          "tickets": {
+            "CNY": "24000.00"
+          },
+          "tolls": {
+            "EUR": "69.00"
+          }
+        },
+        "original_currency_totals": {
+          "CHF": "954.00",
+          "CNY": "24000.00",
+          "EUR": "2895.03"
+        },
+        "scores": {
+          "badges": [
+            "综合推荐",
+            "最低总价",
+            "最快门到门",
+            "零中转"
+          ],
+          "cost": 100.0,
+          "driving_comfort": 65.4,
+          "duration": 100.0,
+          "total": 94.8,
+          "transfers": 100.0
+        },
+        "status": "complete",
+        "template": "flight_rental",
+        "total": "54663.29",
+        "total_range": null
+      },
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "票段 tkt-tgv-paris-beaune 采用参考价格区间估算（68–110 EUR）。",
+          "票段 tkt-tgv-paris-zurich 采用参考价格区间估算（145–225 EUR）。",
+          "票段 tkt-ec-zurich-milan 采用参考价格区间估算（89–145 CHF）。",
+          "市内交通按 45 EUR/天 × 9 天估算。"
+        ],
+        "components": {
+          "hotels": "21571.16",
+          "hub_transfers": "635.85",
+          "local_transit": "3179.25",
+          "tickets": "33299.55"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 3955,
+          "driving_fatigue": "none",
+          "in_destination_driving_min": 0,
+          "max_daily_driving_min": 0,
+          "self_transfer_count": 0,
+          "total_driving_km": 0.0,
+          "total_driving_min": 0,
+          "transfer_count": 3
+        },
+        "missing_required": [],
+        "name": "直飞 + 欧洲城际高铁（TGV Lyria / EuroCity）",
+        "not_applicable_reason": null,
+        "option_id": "opt-flight-rail",
+        "original_currency_components": {
+          "hotels": {
+            "CHF": "954.00",
+            "EUR": "1736.80"
+          },
+          "hub_transfers": {
+            "EUR": "81.00"
+          },
+          "local_transit": {
+            "EUR": "405.00"
+          },
+          "tickets": {
+            "CHF": "345.00",
+            "CNY": "24000.00",
+            "EUR": "819.00"
+          }
+        },
+        "original_currency_totals": {
+          "CHF": "1299.00",
+          "CNY": "24000.00",
+          "EUR": "3041.80"
+        },
+        "scores": {
+          "badges": [
+            "免驾车",
+            "区间估算"
+          ],
+          "cost": 93.1,
+          "driving_comfort": 100.0,
+          "duration": 66.4,
+          "total": 78.2,
+          "transfers": 40.0
+        },
+        "status": "estimated",
+        "template": "flight_transit",
+        "total": "58685.81",
+        "total_range": {
+          "max": "60894.71",
+          "min": "56623.85"
+        }
+      }
+    ],
+    "priority_profile": "balanced",
+    "recommendation_status": "recommended",
+    "recommendation_summary": {
+      "headline_zh": "综合推荐「直飞 + 法瑞意开口程纯电自驾」（均衡优先，综合分 94.8，估算总额 54663.29 CNY）。",
+      "reasons_zh": [
+        "在「均衡优先」权重下综合得分 94.8（成本 100.0 / 耗时 100.0 / 中转 100.0 / 驾驶轻松度 65.4）。",
+        "门到门耗时约 43小时45分钟，中转 0 次（自助中转 0 次），驾驶疲劳等级为中等疲劳。"
+      ],
+      "vs_fastest": "为当前全部可比方案中门到门耗时最短方案（43小时45分钟）。",
+      "vs_lowest_cost": "为当前全部可比方案中总价最低方案（54663.29 CNY）。"
+    },
+    "recommended_option_id": "opt-flight-rental",
+    "schema_version": "cost_comparison.v2",
+    "settlement_currency": "CNY",
+    "weights": {
+      "cost": 40,
+      "driving_comfort": 15,
+      "duration": 30,
+      "transfers": 15
+    }
+  },
+  "cost_inputs": {
+    "by_option": {
+      "opt-flight-rail": {
+        "entry_and_option_fees": {
+          "amount": "280",
+          "currency": "CHF"
+        },
+        "hub_transfers": {
+          "amount": "180",
+          "currency": "EUR"
+        },
+        "local_transit_per_day": {
+          "amount": "45",
+          "currency": "EUR"
+        }
+      },
+      "opt-flight-rental": {
+        "entry_and_option_fees": {
+          "amount": "40",
+          "currency": "CHF"
+        },
+        "parking_per_day": {
+          "amount": "22",
+          "currency": "EUR"
+        }
+      }
+    },
+    "meals_per_person_per_day": {
+      "amount": "48",
+      "currency": "EUR"
+    }
+  },
+  "daily_plan_option_id": "opt-flight-rental",
+  "daily_plans": [
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "local_name": "Shanghai",
+        "name_zh": "上海",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-10",
+      "day_index": 1,
+      "food_recommendations": [],
+      "leg_ids": [
+        "leg-pvg-cdg"
+      ],
+      "lodging": {
+        "leg_id": "leg-pvg-cdg",
+        "name": "跨时区夜航 AF111 机上过夜",
+        "source_id": "src-kiwi-eu",
+        "type": "in_transit"
+      },
+      "notes": [
+        "随身携带护照、申根签证、驾照原件及法/瑞/意翻译件和实体国际信用卡，以便次日落地提车。"
+      ],
+      "timeline": [
+        {
+          "activity": "上海浦东机场 T2 国际航班值机、托运与边检安检",
+          "kind": "buffer",
+          "leg_id": "leg-pvg-cdg",
+          "source_id": "src-kiwi-eu",
+          "time": "20:30-23:20"
+        },
+        {
+          "activity": "跨时区过夜航班 AF111 上海浦东 -> 巴黎戴高乐（次日清晨抵达）",
+          "end_day_offset": 1,
+          "end_timezone": "Europe/Paris",
+          "kind": "transport",
+          "leg_id": "leg-pvg-cdg",
+          "source_id": "src-kiwi-eu",
+          "ticket_id": "tkt-pvg-cdg-out",
+          "time": "23:20-06:20"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-10",
+        "source_id": "src-openmeteo-eu",
+        "summary": "多云，17-23°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "FR",
+        "local_name": "Paris",
+        "name_zh": "巴黎",
+        "timezone": "Europe/Paris"
+      },
+      "date": "2026-10-11",
+      "day_index": 2,
+      "driving": {
+        "route_id": "route-cdg-paris",
+        "summary": "戴高乐机场提纯电 SUV 驶入巴黎环城外围酒店车库（35 km）"
+      },
+      "energy": {
+        "conclusion": "满电提车（约 90%），当日仅 35 km 无需途中补能，酒店车库支持过夜慢充。",
+        "source_ids": [
+          "src-ocm-eu"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "Port de la Bourdonnais, 75007 Paris",
+          "category": "法式简餐",
+          "local_name": "Le Bistrot Parisien",
+          "name": "巴黎小酒馆左岸店",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "52",
+            "min": "32"
+          },
+          "reason": "埃菲尔铁塔畔油封鸭腿与法式洋葱汤",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "172 Boulevard Saint-Germain, 75006 Paris",
+          "category": "法式咖啡馆",
+          "local_name": "Café de Flore",
+          "name": "花神咖啡馆",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "28",
+            "min": "15"
+          },
+          "reason": "圣日耳曼左岸百年文艺地标热巧克力与可颂",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "13 Rue de l'Ancienne Comédie, 75006 Paris",
+          "category": "传统法餐",
+          "local_name": "Le Procope",
+          "name": "普罗科普百年餐厅",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "60",
+            "min": "38"
+          },
+          "reason": "1686 年开业古典红酒炖牛肉",
+          "source_id": "src-here-eu"
+        }
+      ],
+      "leg_ids": [
+        "leg-drive-paris"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 48.842,
+          "lon": 2.287
+        },
+        "hotel_id": "hotel-paris-01",
+        "name": "巴黎环城外围酒店",
+        "source_id": "src-tripcom-eu-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "提车时务必确认书面跨境授权覆盖 FR/CH/IT 且已贴 Crit'Air 标识；巴黎市区停酒店车库乘地铁游览。"
+      ],
+      "timeline": [
+        {
+          "activity": "戴高乐机场 2E 申根首入国边检入境与提取行李",
+          "kind": "buffer",
+          "leg_id": "leg-pvg-cdg",
+          "source_id": "src-kiwi-eu",
+          "time": "06:20-07:35"
+        },
+        {
+          "activity": "CDG 租车中心核验跨境授权书（FR/CH/IT）、Crit'Air 贴纸并验车交接",
+          "kind": "buffer",
+          "leg_id": "leg-drive-paris",
+          "source_id": "src-tripcom-eu-rental",
+          "time": "07:45-08:30"
+        },
+        {
+          "activity": "驾车驶入巴黎环城外围酒店地下车库并寄存行李",
+          "kind": "transport",
+          "leg_id": "leg-drive-paris",
+          "source_id": "src-here-eu",
+          "time": "08:30-09:15"
+        },
+        {
+          "activity": "乘地铁游览战神广场、埃菲尔铁塔与塞纳河游船",
+          "area": "塞纳河左岸/埃菲尔铁塔",
+          "coords": {
+            "lat": 48.858,
+            "lon": 2.294
+          },
+          "kind": "sightseeing",
+          "source_id": "src-here-eu",
+          "time": "13:30-17:30"
+        }
+      ],
+      "timezone": "Europe/Paris",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-11",
+        "source_id": "src-openmeteo-eu",
+        "summary": "多云间晴，10-17°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "FR",
+        "local_name": "Paris",
+        "name_zh": "巴黎",
+        "timezone": "Europe/Paris"
+      },
+      "date": "2026-10-12",
+      "day_index": 3,
+      "food_recommendations": [
+        {
+          "area_or_address": "7 Rue du Faubourg Montmartre, 75009 Paris",
+          "category": "传统平价法餐",
+          "local_name": "Bouillon Chartier Grands Boulevards",
+          "name": "夏蒂埃工人餐厅",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "35",
+            "min": "20"
+          },
+          "reason": "百年高性价比法式蜗牛与烤鸡",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "226 Rue de Rivoli, 75001 Paris",
+          "category": "法式甜品",
+          "local_name": "Angelina Rue de Rivoli",
+          "name": "安吉丽娜茶室",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "30",
+            "min": "18"
+          },
+          "reason": "招牌栗子蒙布朗与浓郁热可可",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "6 Rue de l'Amiral de Coligny, 75001 Paris",
+          "category": "现代法餐",
+          "local_name": "Le Fumoir",
+          "name": "卢浮宫旁法式烤肉馆",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "55",
+            "min": "35"
+          },
+          "reason": "卢浮宫东侧优雅餐酒馆",
+          "source_id": "src-here-eu"
+        }
+      ],
+      "leg_ids": [],
+      "lodging": {
+        "coords": {
+          "lat": 48.842,
+          "lon": 2.287
+        },
+        "hotel_id": "hotel-paris-01",
+        "name": "巴黎环城外围酒店",
+        "source_id": "src-tripcom-eu-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "今晚车辆于酒店地下车库连接 11kW 慢充桩过夜充满，为次日南下勃艮第做好准备。"
+      ],
+      "timeline": [
+        {
+          "activity": "预约参观卢浮宫德农馆核心展厅与杜乐丽花园",
+          "area": "卢浮宫/杜乐丽花园",
+          "coords": {
+            "lat": 48.861,
+            "lon": 2.336
+          },
+          "kind": "sightseeing",
+          "source_id": "src-here-eu",
+          "time": "09:30-13:00"
+        },
+        {
+          "activity": "奥赛博物馆印象派展厅与凯旋门日落",
+          "area": "奥赛博物馆/香榭丽舍",
+          "coords": {
+            "lat": 48.86,
+            "lon": 2.326
+          },
+          "kind": "sightseeing",
+          "source_id": "src-here-eu",
+          "time": "15:00-18:00"
+        }
+      ],
+      "timezone": "Europe/Paris",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-12",
+        "source_id": "src-openmeteo-eu",
+        "summary": "晴间多云，10-18°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "FR",
+        "local_name": "Beaune",
+        "name_zh": "博讷（勃艮第）",
+        "timezone": "Europe/Paris"
+      },
+      "date": "2026-10-13",
+      "day_index": 4,
+      "driving": {
+        "route_id": "route-paris-beaune",
+        "summary": "巴黎 -> 勃艮第博讷 A6 高速（315 km，约 3.5h）"
+      },
+      "energy": {
+        "conclusion": "酒店满电重置后出发，315 km 在安全续航内，抵达博讷庄园酒店接过夜慢充。",
+        "source_ids": [
+          "src-ocm-eu"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "Passage Sainte-Hélène, 21200 Beaune",
+          "category": "勃艮第菜",
+          "local_name": "Ma Cuisine",
+          "name": "博讷传统勃艮第小馆",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "62",
+            "min": "38"
+          },
+          "reason": "地道勃艮第红酒炖牛肉与蒜香焗蜗牛",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "10 Boulevard de Perpreuil, 21200 Beaune",
+          "category": "法式酒窖菜",
+          "local_name": "Caveau des Arches",
+          "name": "博讷酒窖餐厅",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "50",
+            "min": "32"
+          },
+          "reason": "15 世纪石拱酒窖特色芥末烤鸡",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "16 Place Carnot, 21200 Beaune",
+          "category": "法式甜品烘焙",
+          "local_name": "Boulangerie Fabien Berteau",
+          "name": "博讷手工烘焙坊",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "18",
+            "min": "10"
+          },
+          "reason": "现烤开心果可颂与勃艮第奶酪泡芙",
+          "source_id": "src-here-eu"
+        }
+      ],
+      "leg_ids": [
+        "leg-drive-paris-beaune"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 47.026,
+          "lon": 4.839
+        },
+        "hotel_id": "hotel-beaune-01",
+        "name": "博讷葡萄园庄园酒店",
+        "source_id": "src-tripcom-eu-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "法国 A6 高速沿线加油服务区休息充分，抵店后停入庄园车位过夜慢充。"
+      ],
+      "timeline": [
+        {
+          "activity": "经法国 A6 高速自驾前往勃艮第博讷（Péage 刷芯片卡）",
+          "kind": "transport",
+          "leg_id": "leg-drive-paris-beaune",
+          "source_id": "src-here-eu",
+          "time": "09:00-12:30"
+        },
+        {
+          "activity": "博讷主宫医院彩瓦中庭与勃艮第葡萄园之路漫步",
+          "area": "博讷老城",
+          "coords": {
+            "lat": 47.022,
+            "lon": 4.837
+          },
+          "kind": "sightseeing",
+          "source_id": "src-here-eu",
+          "time": "14:30-17:30"
+        }
+      ],
+      "timezone": "Europe/Paris",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-13",
+        "source_id": "src-openmeteo-eu",
+        "summary": "晴，9-18°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "CH",
+        "local_name": "Zürich",
+        "name_zh": "苏黎世",
+        "timezone": "Europe/Zurich"
+      },
+      "date": "2026-10-14",
+      "day_index": 5,
+      "driving": {
+        "route_id": "route-beaune-zurich",
+        "summary": "博讷 -> 巴塞尔口岸 -> 苏黎世申根跨境驾驶（365 km，约 4h）"
+      },
+      "energy": {
+        "conclusion": "单程 365 km 超出安全续航，途中在米卢斯 IONITY（km 240）CCS2 快充 25 分钟补能。",
+        "source_ids": [
+          "src-ocm-eu"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "Bahnhofstrasse 28A, 8001 Zürich",
+          "category": "瑞士传统菜",
+          "local_name": "Zeughauskeller",
+          "name": "军械库地窖餐厅",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "CHF",
+            "max": "55",
+            "min": "35"
+          },
+          "reason": "苏黎世百年军械库小牛肉切片与烤香肠",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "Bahnhofstrasse 21, 8001 Zürich",
+          "category": "瑞士巧克力甜点",
+          "local_name": "Confiserie Sprüngli",
+          "name": "史宾利百年甜品店",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "CHF",
+            "max": "28",
+            "min": "15"
+          },
+          "reason": "招牌 Luxemburgerli 迷你马卡龙与手工松露巧克力",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "Rosengasse 10, 8001 Zürich",
+          "category": "瑞士火锅",
+          "local_name": "Swiss Chuchi Restaurant",
+          "name": "瑞士奶酪火锅老馆",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "CHF",
+            "max": "48",
+            "min": "32"
+          },
+          "reason": "老城经典格吕耶尔奶酪火锅与烤土豆饼",
+          "source_id": "src-here-eu"
+        }
+      ],
+      "leg_ids": [
+        "leg-drive-beaune-zurich"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 47.361,
+          "lon": 8.552
+        },
+        "hotel_id": "hotel-zurich-01",
+        "name": "苏黎世湖畔精选酒店",
+        "source_id": "src-tripcom-eu-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "驶入瑞士高速前务必确认车牌已绑定 CHF 40 年度 e-Vignette；酒店停室内车库（限高 2.0m）。"
+      ],
+      "timeline": [
+        {
+          "activity": "博讷经米卢斯 IONITY 超充补能、巴塞尔法瑞口岸驶抵苏黎世（确认已购瑞士 e-Vignette）",
+          "kind": "transport",
+          "leg_id": "leg-drive-beaune-zurich",
+          "source_id": "src-here-eu",
+          "time": "08:30-13:05"
+        },
+        {
+          "activity": "利马特河畔、苏黎世大教堂与班霍夫大街步行游览",
+          "area": "苏黎世老城",
+          "coords": {
+            "lat": 47.372,
+            "lon": 8.542
+          },
+          "kind": "sightseeing",
+          "source_id": "src-here-eu",
+          "time": "14:45-17:45"
+        }
+      ],
+      "timezone": "Europe/Zurich",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-14",
+        "source_id": "src-openmeteo-eu",
+        "summary": "晴，8-16°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "CH",
+        "local_name": "Zürich",
+        "name_zh": "苏黎世",
+        "timezone": "Europe/Zurich"
+      },
+      "date": "2026-10-15",
+      "day_index": 6,
+      "driving": {
+        "route_id": "route-zurich-lucerne",
+        "summary": "苏黎世 <-> 卢塞恩湖畔当日往返（110 km，约 1.5h）"
+      },
+      "energy": {
+        "conclusion": "当日仅 110 km，与次日跨阿尔卑斯段累计计入补能规划。",
+        "source_ids": [
+          "src-ocm-eu"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "Unter der Egg 2, 6004 Luzern",
+          "category": "瑞士精酿简餐",
+          "local_name": "Rathaus Brauerei Luzern",
+          "name": "卢塞恩市政厅酒馆",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "CHF",
+            "max": "45",
+            "min": "28"
+          },
+          "reason": "罗伊斯河畔自酿啤酒与烤猪肘",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "Löwenplatz 4, 6004 Luzern",
+          "category": "经典瑞餐",
+          "local_name": "Old Swiss House",
+          "name": "老瑞士屋餐厅",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "CHF",
+            "max": "72",
+            "min": "45"
+          },
+          "reason": "桌边现煎维也纳炸牛排百年老店",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "Schwanenplatz 7, 6004 Luzern",
+          "category": "瑞士甜点",
+          "local_name": "Confiserie Bachmann",
+          "name": "巴赫曼巧克力咖啡馆",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "CHF",
+            "max": "24",
+            "min": "14"
+          },
+          "reason": "流心巧克力墙与湖景下午茶",
+          "source_id": "src-here-eu"
+        }
+      ],
+      "leg_ids": [
+        "leg-drive-zurich-lucerne"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 47.361,
+          "lon": 8.552
+        },
+        "hotel_id": "hotel-zurich-01",
+        "name": "苏黎世湖畔精选酒店",
+        "source_id": "src-tripcom-eu-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "卢塞恩老城停车选择 Bahnhofparking 地下车库，勿停黄线居民位。"
+      ],
+      "timeline": [
+        {
+          "activity": "沿 A4 湖景高速前往卢塞恩老城外围车库",
+          "kind": "transport",
+          "leg_id": "leg-drive-zurich-lucerne",
+          "source_id": "src-here-eu",
+          "time": "09:15-10:05"
+        },
+        {
+          "activity": "卡贝尔廊桥、垂死狮子像与卢塞恩湖游船",
+          "area": "卢塞恩湖与卡贝尔廊桥",
+          "coords": {
+            "lat": 47.052,
+            "lon": 8.308
+          },
+          "kind": "sightseeing",
+          "source_id": "src-here-eu",
+          "time": "10:30-15:45"
+        },
+        {
+          "activity": "沿 A4 高速自驾返回苏黎世湖畔酒店停入车库",
+          "kind": "transport",
+          "leg_id": "leg-drive-zurich-lucerne",
+          "source_id": "src-here-eu",
+          "time": "16:00-16:50"
+        },
+        {
+          "activity": "苏黎世湖畔长廊日落散步与湖畔晚餐",
+          "area": "苏黎世湖畔",
+          "coords": {
+            "lat": 47.361,
+            "lon": 8.55
+          },
+          "kind": "sightseeing",
+          "source_id": "src-here-eu",
+          "time": "17:30-19:00"
+        }
+      ],
+      "timezone": "Europe/Zurich",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-15",
+        "source_id": "src-openmeteo-eu",
+        "summary": "多云间晴，8-15°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "IT",
+        "local_name": "Milano",
+        "name_zh": "米兰",
+        "timezone": "Europe/Rome"
+      },
+      "date": "2026-10-16",
+      "day_index": 7,
+      "driving": {
+        "route_id": "route-zurich-milan",
+        "summary": "苏黎世 -> 圣哥达隧道 -> 米兰外环酒店（280 km，约 3.5h）"
+      },
+      "energy": {
+        "conclusion": "与昨日累计 390 km 触发跨日补能，在圣哥达 IONITY（km 115）CCS2 超充 20 分钟后抵米兰。",
+        "source_ids": [
+          "src-ocm-eu"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "Via Santa Radegonda 16, 20121 Milano",
+          "category": "米兰街头美食",
+          "local_name": "Luini Panzerotti",
+          "name": "卢伊尼百年炸芝士角",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "12",
+            "min": "6"
+          },
+          "reason": "手工现炸番茄马苏里拉芝士角",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "Via Santa Marta 11, 20123 Milano",
+          "category": "伦巴第意餐",
+          "local_name": "Trattoria Milanese dal 1933",
+          "name": "米兰藏红花炖饭老馆",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "52",
+            "min": "32"
+          },
+          "reason": "经典藏红花烩饭与米兰炸小牛排",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "Galleria Vittorio Emanuele II, 20121 Milano",
+          "category": "意式咖啡甜点",
+          "local_name": "Pasticceria Marchesi 1824",
+          "name": "马尔凯西百年甜品馆",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "22",
+            "min": "12"
+          },
+          "reason": "拱廊俯瞰全景的百年意式浓缩与潘妮托妮",
+          "source_id": "src-here-eu"
+        }
+      ],
+      "leg_ids": [
+        "leg-drive-zurich-milan"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 45.497,
+          "lon": 9.139
+        },
+        "hotel_id": "hotel-milan-01",
+        "name": "米兰外环地铁口酒店",
+        "source_id": "src-tripcom-eu-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "严禁驾车驶入米兰老城 ZTL 限行区及 Area C 拥堵收费区，车辆停外环酒店车库后乘地铁进城。"
+      ],
+      "timeline": [
+        {
+          "activity": "经圣哥达服务区 IONITY 超充与基亚索口岸驶抵米兰外环酒店（全程避开 ZTL/Area C）",
+          "kind": "transport",
+          "leg_id": "leg-drive-zurich-milan",
+          "source_id": "src-here-eu",
+          "time": "09:00-13:00"
+        },
+        {
+          "activity": "乘地铁游览米兰大教堂登顶与埃马努埃莱二世拱廊",
+          "area": "米兰大教堂广场",
+          "coords": {
+            "lat": 45.464,
+            "lon": 9.191
+          },
+          "kind": "sightseeing",
+          "source_id": "src-here-eu",
+          "time": "15:00-18:00"
+        }
+      ],
+      "timezone": "Europe/Rome",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-16",
+        "source_id": "src-openmeteo-eu",
+        "summary": "晴，12-20°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "IT",
+        "local_name": "Milano",
+        "name_zh": "米兰",
+        "timezone": "Europe/Rome"
+      },
+      "date": "2026-10-17",
+      "day_index": 8,
+      "food_recommendations": [
+        {
+          "area_or_address": "Via Bernardino Luini 9, 20123 Milano",
+          "category": "那不勒斯披萨",
+          "local_name": "Pizzeria Da Zero Brera",
+          "name": "布雷拉手工披萨馆",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "30",
+            "min": "18"
+          },
+          "reason": "柴火窑烤水牛芝士玛格丽特披萨",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "Via Giovanni Enrico Pestalozzi 4, 20143 Milano",
+          "category": "意式 Gelato",
+          "local_name": "Gelateria della Musica",
+          "name": "运河畔意式手工冰淇淋",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "9",
+            "min": "5"
+          },
+          "reason": "西西里开心果与榛子手工冰淇淋",
+          "source_id": "src-here-eu"
+        },
+        {
+          "area_or_address": "Via Tortona 1, 20144 Milano",
+          "category": "传统意餐",
+          "local_name": "Osteria del Binari",
+          "name": "奥斯特里亚小酒馆",
+          "poi_source_id": "src-here-eu",
+          "price_hint": {
+            "currency": "EUR",
+            "max": "55",
+            "min": "35"
+          },
+          "reason": "庭院老店炖牛膝与提拉米苏",
+          "source_id": "src-here-eu"
+        }
+      ],
+      "leg_ids": [],
+      "lodging": {
+        "coords": {
+          "lat": 45.497,
+          "lon": 9.139
+        },
+        "hotel_id": "hotel-milan-01",
+        "name": "米兰外环地铁口酒店",
+        "source_id": "src-tripcom-eu-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "当日全程地铁步行游览，车辆停放酒店车库零违章风险；整理好欧盟退税单据备明日机场盖章。"
+      ],
+      "timeline": [
+        {
+          "activity": "斯福尔扎城堡、布雷拉画廊与艺术街区步行游览",
+          "area": "斯福尔扎古堡与布雷拉艺术区",
+          "coords": {
+            "lat": 45.472,
+            "lon": 9.188
+          },
+          "kind": "sightseeing",
+          "source_id": "src-here-eu",
+          "time": "09:30-12:30"
+        },
+        {
+          "activity": "纳维利大运河市集漫步与意式开胃酒体验",
+          "area": "纳维利运河区",
+          "coords": {
+            "lat": 45.451,
+            "lon": 9.177
+          },
+          "kind": "sightseeing",
+          "source_id": "src-here-eu",
+          "time": "15:00-18:30"
+        }
+      ],
+      "timezone": "Europe/Rome",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-17",
+        "source_id": "src-openmeteo-eu",
+        "summary": "晴间多云，12-21°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "IT",
+        "local_name": "Milano",
+        "name_zh": "米兰",
+        "timezone": "Europe/Rome"
+      },
+      "date": "2026-10-18",
+      "day_index": 9,
+      "driving": {
+        "route_id": "route-milan-mxp",
+        "summary": "米兰外环酒店 -> 马尔彭萨机场异地还车（50 km）"
+      },
+      "energy": {
+        "conclusion": "还车前核验电量满足租车协议要求（建议 >= 80% 满电还车）。",
+        "source_ids": [
+          "src-ocm-eu"
+        ]
+      },
+      "food_recommendations": [],
+      "leg_ids": [
+        "leg-drive-milan-mxp",
+        "leg-mxp-pvg"
+      ],
+      "lodging": {
+        "leg_id": "leg-mxp-pvg",
+        "name": "返程过夜航班 CA950 机上",
+        "source_id": "src-kiwi-eu",
+        "type": "in_transit"
+      },
+      "notes": [
+        "异地还车务必保留最终电量、里程表与四面车况照片，预留充足退税排队时间。"
+      ],
+      "timeline": [
+        {
+          "activity": "驾车前往米兰马尔彭萨机场 T1 租车中心办理跨国异地还车",
+          "kind": "transport",
+          "leg_id": "leg-drive-milan-mxp",
+          "source_id": "src-here-eu",
+          "time": "07:50-08:45"
+        },
+        {
+          "activity": "还车外观与电量拍照验车交接",
+          "kind": "buffer",
+          "leg_id": "leg-drive-milan-mxp",
+          "source_id": "src-tripcom-eu-rental",
+          "time": "08:55-09:20"
+        },
+        {
+          "activity": "马尔彭萨机场海关欧盟退税盖章、值机托运与申根出境边检",
+          "kind": "buffer",
+          "leg_id": "leg-mxp-pvg",
+          "source_id": "src-kiwi-eu",
+          "time": "09:25-12:30"
+        },
+        {
+          "activity": "返程跨时区过夜航班 CA950 米兰马尔彭萨 -> 上海浦东",
+          "end_day_offset": 1,
+          "end_timezone": "Asia/Shanghai",
+          "kind": "transport",
+          "leg_id": "leg-mxp-pvg",
+          "source_id": "src-kiwi-eu",
+          "ticket_id": "tkt-mxp-pvg-ret",
+          "time": "12:30-05:30"
+        },
+        {
+          "activity": "次日清晨浦东机场入境通关与提取行李返家",
+          "day_offset": 1,
+          "kind": "buffer",
+          "leg_id": "leg-mxp-pvg",
+          "source_id": "src-kiwi-eu",
+          "time": "05:30-06:35",
+          "timezone": "Asia/Shanghai"
+        }
+      ],
+      "timezone": "Europe/Rome",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-18",
+        "source_id": "src-openmeteo-eu",
+        "summary": "多云，11-19°C"
+      }
+    }
+  ],
+  "energy_plan": {
+    "options": [
+      {
+        "mandatory_stop_count": 2,
+        "option_id": "opt-flight-rental",
+        "option_name": "直飞 + 法瑞意开口程纯电自驾",
+        "template": "flight_rental",
+        "total_distance_km": 1155.0,
+        "vehicles": [
+          {
+            "applied_defaults": [],
+            "assumptions": [],
+            "energy_bucket": "ev",
+            "energy_type": "ev",
+            "kind": "charging_station",
+            "legs": [
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 35.0,
+                "cumulative_km_before": 0.0,
+                "date": "2026-10-11",
+                "day_index": 2,
+                "distance_km": 35.0,
+                "kind": "charging_station",
+                "leg_id": "leg-drive-paris",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 336.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "in_destination",
+                "route_id": "route-cdg-paris",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 315.0,
+                "cumulative_km_before": 0.0,
+                "date": "2026-10-13",
+                "day_index": 4,
+                "distance_km": 315.0,
+                "kind": "charging_station",
+                "leg_id": "leg-drive-paris-beaune",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": true,
+                "planned_stop_reset": false,
+                "practical_range_km": 336.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "intercity",
+                "route_id": "route-paris-beaune",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "1 mandatory energy stop(s) recommended (single-leg range limit).",
+                "cumulative_km_after": 29.0,
+                "cumulative_km_before": 0.0,
+                "date": "2026-10-14",
+                "day_index": 5,
+                "distance_km": 365.0,
+                "kind": "charging_station",
+                "leg_id": "leg-drive-beaune-zurich",
+                "mandatory_stop_count": 1,
+                "mode": "rental_car",
+                "overnight_charging_reset": true,
+                "planned_stop_reset": true,
+                "practical_range_km": 336.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "intercity",
+                "route_id": "route-beaune-zurich",
+                "stop_trigger": "single_leg",
+                "stops": [
+                  {
+                    "cumulative_km_at_stop": 336.0,
+                    "poi": {
+                      "availability_note": "24/7 开放 · 支持非接触信用卡刷卡",
+                      "connector_types": [
+                        "CCS2"
+                      ],
+                      "coords": {
+                        "lat": 47.638,
+                        "lon": 7.482
+                      },
+                      "id": "epoi-fr-mulhouse",
+                      "kind": "charging_station",
+                      "km_marker": 240.0,
+                      "local_name": "IONITY Aire de Mulhouse-Bartenheim",
+                      "max_power_kw": 350,
+                      "name_zh": "米卢斯高速 IONITY 超充站",
+                      "network": "IONITY",
+                      "route_id": "route-beaune-zurich",
+                      "source_id": "src-ocm-eu"
+                    },
+                    "status": "poi_selected",
+                    "stop_index": 1,
+                    "stop_trigger": "single_leg",
+                    "target_km": 336.0
+                  }
+                ]
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 139.0,
+                "cumulative_km_before": 29.0,
+                "date": "2026-10-15",
+                "day_index": 6,
+                "distance_km": 110.0,
+                "kind": "charging_station",
+                "leg_id": "leg-drive-zurich-lucerne",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 336.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "in_destination",
+                "route_id": "route-zurich-lucerne",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "1 mandatory energy stop(s) recommended (cumulative range limit).",
+                "cumulative_km_after": 83.0,
+                "cumulative_km_before": 139.0,
+                "date": "2026-10-16",
+                "day_index": 7,
+                "distance_km": 280.0,
+                "kind": "charging_station",
+                "leg_id": "leg-drive-zurich-milan",
+                "mandatory_stop_count": 1,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": true,
+                "practical_range_km": 336.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "intercity",
+                "route_id": "route-zurich-milan",
+                "stop_trigger": "cumulative",
+                "stops": [
+                  {
+                    "cumulative_km_at_stop": 336.0,
+                    "poi": {
+                      "availability_note": "24/7 开放 · CCS2 350kW 超充",
+                      "connector_types": [
+                        "CCS2"
+                      ],
+                      "coords": {
+                        "lat": 46.842,
+                        "lon": 8.634
+                      },
+                      "id": "epoi-ch-gotthard",
+                      "kind": "charging_station",
+                      "km_marker": 115.0,
+                      "local_name": "IONITY Gotthard Raststätte",
+                      "max_power_kw": 350,
+                      "name_zh": "圣哥达服务区 IONITY 超充站",
+                      "network": "IONITY",
+                      "route_id": "route-zurich-milan",
+                      "source_id": "src-ocm-eu"
+                    },
+                    "status": "poi_selected",
+                    "stop_index": 1,
+                    "stop_trigger": "cumulative",
+                    "target_km": 197.0
+                  }
+                ]
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve. Return-full energy check required before rental drop-off.",
+                "cumulative_km_after": 133.0,
+                "cumulative_km_before": 83.0,
+                "date": "2026-10-18",
+                "day_index": 9,
+                "distance_km": 50.0,
+                "kind": "charging_station",
+                "leg_id": "leg-drive-milan-mxp",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 336.0,
+                "return_refuel_note": "Rental EV final leg: verify return state-of-charge policy and recharge before drop-off.",
+                "return_refuel_reminder": true,
+                "role": "airport_transfer",
+                "route_id": "route-milan-mxp",
+                "stop_trigger": null,
+                "stops": []
+              }
+            ],
+            "mandatory_stop_count": 2,
+            "model": "Tesla Model Y RWD",
+            "needs_rental_vehicle_assumed_risk": false,
+            "ownership": "rental",
+            "practical_range_km": 336.0,
+            "reserve_ratio": 0.2,
+            "spec_source": "explicit",
+            "total_distance_km": 1155.0,
+            "usable_range_km": 420.0,
+            "vehicle_class": "suv",
+            "vehicle_id": "veh-eu-ev-suv"
+          }
+        ]
+      }
+    ],
+    "primary_option_id": "opt-flight-rental",
+    "schema_version": "energy_plan.v2",
+    "scope": "primary_option"
+  },
+  "energy_pois": [
+    {
+      "availability_note": "24/7 开放 · 支持非接触信用卡刷卡",
+      "connector_types": [
+        "CCS2"
+      ],
+      "coords": {
+        "lat": 47.638,
+        "lon": 7.482
+      },
+      "id": "epoi-fr-mulhouse",
+      "kind": "charging_station",
+      "km_marker": 240.0,
+      "local_name": "IONITY Aire de Mulhouse-Bartenheim",
+      "max_power_kw": 350,
+      "name_zh": "米卢斯高速 IONITY 超充站",
+      "network": "IONITY",
+      "route_id": "route-beaune-zurich",
+      "source_id": "src-ocm-eu"
+    },
+    {
+      "availability_note": "24/7 开放 · CCS2 350kW 超充",
+      "connector_types": [
+        "CCS2"
+      ],
+      "coords": {
+        "lat": 46.842,
+        "lon": 8.634
+      },
+      "id": "epoi-ch-gotthard",
+      "kind": "charging_station",
+      "km_marker": 115.0,
+      "local_name": "IONITY Gotthard Raststätte",
+      "max_power_kw": 350,
+      "name_zh": "圣哥达服务区 IONITY 超充站",
+      "network": "IONITY",
+      "route_id": "route-zurich-milan",
+      "source_id": "src-ocm-eu"
+    }
+  ],
+  "fx_rates": [
+    {
+      "base": "EUR",
+      "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。",
+      "quote": "CNY",
+      "rate": "7.8500",
+      "rate_date": "2026-10-01",
+      "rate_type": "reference_mid",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "source_id": "src-fx-open-er"
+    },
+    {
+      "base": "CHF",
+      "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。",
+      "quote": "CNY",
+      "rate": "8.3200",
+      "rate_date": "2026-10-01",
+      "rate_type": "reference_mid",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "source_id": "src-fx-open-er"
+    }
+  ],
+  "generated_at": "2026-10-01T08:00:00+08:00",
+  "hotels": [
+    {
+      "address": "14 Boulevard Périphérique, 75015 Paris, France",
+      "check_in": "2026-10-11",
+      "check_out": "2026-10-13",
+      "city": "巴黎",
+      "coords": {
+        "lat": 48.842,
+        "lon": 2.287
+      },
+      "extra_taxes_per_night": {
+        "amount": "5.20",
+        "currency": "EUR"
+      },
+      "id": "hotel-paris-01",
+      "jurisdiction": "FR",
+      "local_name": "Hôtel Porte de Paris",
+      "name": "巴黎环城外围酒店",
+      "nightly_rate": {
+        "amount": "175",
+        "currency": "EUR"
+      },
+      "nights": 2,
+      "overnight_charging_confirmed": true,
+      "parking_note": "地下封闭车库 EUR 25/晚（含 11kW 住客过夜慢充桩）",
+      "poi_source_id": "src-here-eu",
+      "rating": "4.5",
+      "rooms": 2,
+      "source_id": "src-tripcom-eu-hotel",
+      "taxes_included": false
+    },
+    {
+      "address": "27 Rue Maufoux, 21200 Beaune, France",
+      "check_in": "2026-10-13",
+      "check_out": "2026-10-14",
+      "city": "博讷",
+      "coords": {
+        "lat": 47.026,
+        "lon": 4.839
+      },
+      "extra_taxes_per_night": {
+        "amount": "3.00",
+        "currency": "EUR"
+      },
+      "id": "hotel-beaune-01",
+      "jurisdiction": "FR",
+      "local_name": "Hôtel Le Cep Beaune",
+      "name": "博讷葡萄园庄园酒店",
+      "nightly_rate": {
+        "amount": "165",
+        "currency": "EUR"
+      },
+      "nights": 1,
+      "overnight_charging_confirmed": true,
+      "parking_note": "院内专属车位 EUR 18/晚（配 Type 2 慢充桩，次日满电出发）",
+      "poi_source_id": "src-here-eu",
+      "rating": "4.6",
+      "rooms": 2,
+      "source_id": "src-tripcom-eu-hotel",
+      "taxes_included": false
+    },
+    {
+      "address": "Seefeldstrasse 88, 8008 Zürich, Switzerland",
+      "check_in": "2026-10-14",
+      "check_out": "2026-10-16",
+      "city": "苏黎世",
+      "coords": {
+        "lat": 47.361,
+        "lon": 8.552
+      },
+      "extra_taxes_per_night": {
+        "amount": "3.50",
+        "currency": "CHF"
+      },
+      "id": "hotel-zurich-01",
+      "jurisdiction": "CH",
+      "local_name": "Hotel Zürichsee Seefeld",
+      "name": "苏黎世湖畔精选酒店",
+      "nightly_rate": {
+        "amount": "235",
+        "currency": "CHF"
+      },
+      "nights": 2,
+      "parking_note": "室内车库 CHF 30/晚（限高 2.0m，避开老城步行区）",
+      "poi_source_id": "src-here-eu",
+      "rating": "4.7",
+      "rooms": 2,
+      "source_id": "src-tripcom-eu-hotel",
+      "taxes_included": false
+    },
+    {
+      "address": "Via Certosa 90, 20156 Milano, Italy",
+      "check_in": "2026-10-16",
+      "check_out": "2026-10-18",
+      "city": "米兰",
+      "coords": {
+        "lat": 45.497,
+        "lon": 9.139
+      },
+      "extra_taxes_per_night": {
+        "amount": "5.00",
+        "currency": "EUR"
+      },
+      "id": "hotel-milan-01",
+      "jurisdiction": "IT",
+      "local_name": "Hotel Milano Esterno Certosa",
+      "name": "米兰外环地铁口酒店",
+      "nightly_rate": {
+        "amount": "165",
+        "currency": "EUR"
+      },
+      "nights": 2,
+      "parking_note": "位于 ZTL 与 Area C 拥堵区外围，自带封闭车库 EUR 20/晚",
+      "poi_source_id": "src-here-eu",
+      "rating": "4.4",
+      "rooms": 2,
+      "source_id": "src-tripcom-eu-hotel",
+      "taxes_included": false
+    }
+  ],
+  "risks": [
+    {
+      "code": "vignette_required",
+      "details": "驶入瑞士高速前须在线绑定车牌购买年度电子高速贴 e-Vignette（CHF 40，已计入其他合规费用），未购贴上高速将面临高额罚单。",
+      "severity": "high",
+      "title": "瑞士高速公路强制电子高速贴（e-Vignette CHF 40）"
+    },
+    {
+      "code": "restricted_driving_zone",
+      "details": "法国巴黎须核验车辆 Crit'Air 环保标识；意大利米兰老城严禁无许可驶入 ZTL 与 Area C 拥堵区，建议全程停靠外环酒店车库。",
+      "severity": "high",
+      "title": "巴黎 Crit'Air ZFE 与米兰 ZTL / Area C 限行区风险"
+    },
+    {
+      "code": "cross_border_rental_authorization",
+      "details": "法国戴高乐机场取车并跨境驶入瑞士及意大利马尔彭萨异地还车，须提前确认书面跨境授权与全险覆盖条款。",
+      "severity": "high",
+      "title": "法瑞意申根跨国自驾与异地还车书面授权核验"
+    }
+  ],
+  "routes": [
+    {
+      "destination": {
+        "jurisdiction": "FR",
+        "local_name": "Paris",
+        "name_zh": "巴黎",
+        "timezone": "Europe/Paris"
+      },
+      "distance_km": 35.0,
+      "duration_min": 45,
+      "id": "route-cdg-paris",
+      "mode": "rental_car",
+      "origin": {
+        "code": "CDG",
+        "jurisdiction": "FR",
+        "local_name": "Paris Charles de Gaulle",
+        "name_zh": "巴黎戴高乐机场",
+        "terminal": "2E",
+        "timezone": "Europe/Paris"
+      },
+      "source_id": "src-here-eu",
+      "toll": {
+        "amount": "0",
+        "currency": "EUR"
+      },
+      "toll_status": "confirmed_zero",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "FR",
+        "local_name": "Beaune",
+        "name_zh": "博讷（勃艮第）",
+        "timezone": "Europe/Paris"
+      },
+      "distance_km": 315.0,
+      "duration_min": 210,
+      "id": "route-paris-beaune",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "FR",
+        "local_name": "Paris",
+        "name_zh": "巴黎",
+        "timezone": "Europe/Paris"
+      },
+      "source_id": "src-here-eu",
+      "toll": {
+        "amount": "28",
+        "currency": "EUR"
+      },
+      "toll_status": "provided",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CH",
+        "local_name": "Zürich",
+        "name_zh": "苏黎世",
+        "timezone": "Europe/Zurich"
+      },
+      "distance_km": 365.0,
+      "duration_min": 245,
+      "id": "route-beaune-zurich",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "FR",
+        "local_name": "Beaune",
+        "name_zh": "博讷（勃艮第）",
+        "timezone": "Europe/Paris"
+      },
+      "source_id": "src-here-eu",
+      "toll": {
+        "amount": "18",
+        "currency": "EUR"
+      },
+      "toll_status": "provided",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CH",
+        "local_name": "Luzern",
+        "name_zh": "卢塞恩",
+        "timezone": "Europe/Zurich"
+      },
+      "distance_km": 110.0,
+      "duration_min": 95,
+      "id": "route-zurich-lucerne",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "CH",
+        "local_name": "Zürich",
+        "name_zh": "苏黎世",
+        "timezone": "Europe/Zurich"
+      },
+      "source_id": "src-here-eu",
+      "toll": {
+        "amount": "0",
+        "currency": "CHF"
+      },
+      "toll_status": "confirmed_zero",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "IT",
+        "local_name": "Milano",
+        "name_zh": "米兰",
+        "timezone": "Europe/Rome"
+      },
+      "distance_km": 280.0,
+      "duration_min": 210,
+      "id": "route-zurich-milan",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "CH",
+        "local_name": "Zürich",
+        "name_zh": "苏黎世",
+        "timezone": "Europe/Zurich"
+      },
+      "source_id": "src-here-eu",
+      "toll": {
+        "amount": "18",
+        "currency": "EUR"
+      },
+      "toll_status": "provided",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "code": "MXP",
+        "jurisdiction": "IT",
+        "local_name": "Milano Malpensa",
+        "name_zh": "米兰马尔彭萨机场",
+        "terminal": "T1",
+        "timezone": "Europe/Rome"
+      },
+      "distance_km": 50.0,
+      "duration_min": 55,
+      "id": "route-milan-mxp",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "IT",
+        "local_name": "Milano",
+        "name_zh": "米兰",
+        "timezone": "Europe/Rome"
+      },
+      "source_id": "src-here-eu",
+      "toll": {
+        "amount": "5",
+        "currency": "EUR"
+      },
+      "toll_status": "provided",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "FR",
+        "local_name": "Paris",
+        "name_zh": "巴黎",
+        "timezone": "Europe/Paris"
+      },
+      "distance_km": 32.0,
+      "duration_min": 55,
+      "fare": {
+        "amount": "14",
+        "currency": "EUR"
+      },
+      "id": "route-cdg-paris-rer",
+      "mode": "public_transit",
+      "origin": {
+        "code": "CDG",
+        "jurisdiction": "FR",
+        "local_name": "Paris Charles de Gaulle",
+        "name_zh": "巴黎戴高乐机场",
+        "terminal": "2E",
+        "timezone": "Europe/Paris"
+      },
+      "source_id": "src-transitous-eu",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "code": "MXP",
+        "jurisdiction": "IT",
+        "local_name": "Milano Malpensa",
+        "name_zh": "米兰马尔彭萨机场",
+        "terminal": "T1",
+        "timezone": "Europe/Rome"
+      },
+      "distance_km": 49.0,
+      "duration_min": 52,
+      "fare": {
+        "amount": "13",
+        "currency": "EUR"
+      },
+      "id": "route-milan-mxp-express",
+      "mode": "public_transit",
+      "origin": {
+        "jurisdiction": "IT",
+        "local_name": "Milano",
+        "name_zh": "米兰",
+        "timezone": "Europe/Rome"
+      },
+      "source_id": "src-transitous-eu",
+      "travel_regions": [
+        "overseas"
+      ]
+    }
+  ],
+  "schema_version": "trip_bundle.v2",
+  "sources": [
+    {
+      "details": "AF111 PVG->CDG CNY 3900；CA950 MXP->PVG CNY 4100（含税含 23kg 托运行李）",
+      "id": "src-kiwi-eu",
+      "label": "Kiwi 中欧开口程直飞航班报价",
+      "provider": "Kiwi.com MCP",
+      "provider_id": "kiwi_flights",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "attribution": "© HERE",
+      "details": "法瑞意自驾路径、Péage/Autostrada 高速费与酒店餐饮 POI 核验，© HERE",
+      "id": "src-here-eu",
+      "label": "HERE 欧洲路网、多币种过路费与 POI 核验",
+      "provider": "HERE Maps",
+      "provider_id": "here_maps",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "attribution": "Charging location data © OpenChargeMap (CC BY 4.0)",
+      "details": "米卢斯/圣哥达 IONITY 350kW CCS2 超充站与参考电价 EUR 0.58/kWh，Charging location data © OpenChargeMap (CC BY 4.0)",
+      "id": "src-ocm-eu",
+      "label": "OpenChargeMap 欧洲高速 CCS2 超充站",
+      "provider": "OpenChargeMap",
+      "provider_id": "openchargemap",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "attribution": "Routing by Transitous / MOTIS (public GTFS feeds)",
+      "details": "巴黎 RER B / 米兰 Malpensa Express 时刻与票价参考，Routing by Transitous / MOTIS (public GTFS feeds)",
+      "id": "src-transitous-eu",
+      "label": "Transitous 欧洲机场轨道接驳时刻",
+      "provider": "Transitous / MOTIS",
+      "provider_id": "transitous",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "details": "巴黎->苏黎世 TGV Lyria EUR 119-189；苏黎世->米兰 EuroCity CHF 69-115",
+      "id": "src-official-sncf-sbb",
+      "label": "SNCF TGV Lyria / SBB EuroCity 官方参考票价区间",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "url": "https://www.sbb.ch/"
+    },
+    {
+      "attribution": "Rates By Exchange Rate API (https://www.exchangerate-api.com)",
+      "details": "2026-10-01 EUR/CNY=7.8500, CHF/CNY=8.3200, Rates By Exchange Rate API (https://www.exchangerate-api.com)",
+      "id": "src-fx-open-er",
+      "label": "ExchangeRate-API 欧元与瑞郎参考汇率",
+      "provider": "ExchangeRate-API",
+      "provider_id": "open_er_api",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "details": "Tesla Model Y RWD 8天 EUR 72/天 + 巴黎取米兰还异地还车费 EUR 220",
+      "id": "src-tripcom-eu-rental",
+      "label": "Trip.com 欧洲跨国纯电租车快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "details": "巴黎 EUR 175 + 博讷 EUR 165 + 苏黎世 CHF 235 + 米兰 EUR 165（每晚双房不含城市税）",
+      "id": "src-tripcom-eu-hotel",
+      "label": "Trip.com 巴黎、博讷、苏黎世、米兰酒店快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)",
+      "covered_dates": [
+        "2026-10-10",
+        "2026-10-11",
+        "2026-10-12",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-15",
+        "2026-10-16",
+        "2026-10-17",
+        "2026-10-18"
+      ],
+      "details": "2026-10-10..2026-10-18 法瑞意 9 日预报，Weather data by Open-Meteo.com (CC BY 4.0)",
+      "id": "src-openmeteo-eu",
+      "label": "Open-Meteo 欧洲 9 日天气预报",
+      "provider": "Open-Meteo",
+      "provider_id": "open_meteo",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "details": "申根 C 类短期签证主停留国与首入国规则",
+      "id": "src-official-eu-schengen",
+      "label": "欧盟委员会申根签证官方门户",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "url": "https://home-affairs.ec.europa.eu/policies/schengen-borders-and-visa_en"
+    },
+    {
+      "details": "瑞士非欧盟关税区入境与口岸退税说明",
+      "id": "src-official-ch-sem",
+      "label": "瑞士联邦移民事务秘书处 SEM",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "url": "https://www.sem.admin.ch/"
+    },
+    {
+      "details": "中法驾照互认与 Crit'Air ZFE 规定",
+      "id": "src-official-fr-road",
+      "label": "法国道路安全局官网",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "url": "https://www.securite-routiere.gouv.fr/"
+    },
+    {
+      "details": "瑞士强制高速贴 e-Vignette（CHF 40）与驾驶规定",
+      "id": "src-official-ch-astra",
+      "label": "瑞士联邦公路局 ASTRA",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "url": "https://www.astra.admin.ch/"
+    },
+    {
+      "details": "意大利 Autostrada 收费与 ZTL / Area C 限行规定",
+      "id": "src-official-it-mit",
+      "label": "意大利交通部 MIT",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "url": "https://www.mit.gov.it/"
+    },
+    {
+      "details": "多币种支付、非欧盟瑞士漫游提醒、插头与 112 紧急电话基线",
+      "id": "src-bundled-eu",
+      "label": "欧洲法瑞意实用出行基线",
+      "provider": "Bundled reference",
+      "provider_id": "bundled_reference",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    }
+  ],
+  "tickets": [
+    {
+      "arrive_at": "2026-10-11T06:20:00+02:00",
+      "carrier": "法国航空 Air France",
+      "count": 3,
+      "depart_at": "2026-10-10T23:20:00+08:00",
+      "destination_hub": {
+        "code": "CDG",
+        "jurisdiction": "FR",
+        "local_name": "Paris Charles de Gaulle",
+        "name_zh": "巴黎戴高乐机场",
+        "terminal": "2E",
+        "timezone": "Europe/Paris"
+      },
+      "duration_min": 780,
+      "fare": {
+        "amount": "3900",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "23kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前可改签补差价"
+        },
+        "stops": 0
+      },
+      "id": "tkt-pvg-cdg-out",
+      "origin_hub": {
+        "code": "PVG",
+        "jurisdiction": "CN",
+        "local_name": "Shanghai Pudong Intl",
+        "name_zh": "上海浦东国际机场",
+        "terminal": "T2",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "Kiwi.com MCP",
+      "service_no": "AF111",
+      "source_id": "src-kiwi-eu",
+      "taxes_included": true,
+      "transport_type": "flight"
+    },
+    {
+      "arrive_at": "2026-10-19T05:30:00+08:00",
+      "carrier": "中国国际航空 Air China",
+      "count": 3,
+      "depart_at": "2026-10-18T12:30:00+02:00",
+      "destination_hub": {
+        "code": "PVG",
+        "jurisdiction": "CN",
+        "local_name": "Shanghai Pudong Intl",
+        "name_zh": "上海浦东国际机场",
+        "terminal": "T2",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 660,
+      "fare": {
+        "amount": "4100",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "23kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前可改签补差价"
+        },
+        "stops": 0
+      },
+      "id": "tkt-mxp-pvg-ret",
+      "origin_hub": {
+        "code": "MXP",
+        "jurisdiction": "IT",
+        "local_name": "Milano Malpensa",
+        "name_zh": "米兰马尔彭萨机场",
+        "terminal": "T1",
+        "timezone": "Europe/Rome"
+      },
+      "provider": "Kiwi.com MCP",
+      "service_no": "CA950",
+      "source_id": "src-kiwi-eu",
+      "taxes_included": true,
+      "transport_type": "flight"
+    },
+    {
+      "arrive_at": "2026-10-13T11:35:00+02:00",
+      "carrier": "SNCF TGV + TER",
+      "count": 3,
+      "depart_at": "2026-10-13T09:15:00+02:00",
+      "destination_hub": {
+        "jurisdiction": "FR",
+        "local_name": "Beaune",
+        "name_zh": "博讷（勃艮第）",
+        "timezone": "Europe/Paris"
+      },
+      "duration_min": 140,
+      "fare": {
+        "amount": "88",
+        "currency": "EUR"
+      },
+      "fare_range": {
+        "currency": "EUR",
+        "max": "110",
+        "min": "68"
+      },
+      "fare_status": "reference_range",
+      "id": "tkt-tgv-paris-beaune",
+      "origin_hub": {
+        "jurisdiction": "FR",
+        "local_name": "Paris",
+        "name_zh": "巴黎",
+        "timezone": "Europe/Paris"
+      },
+      "provider": "Official Government / Carrier Portal",
+      "service_no": "TGV 6609",
+      "source_id": "src-official-sncf-sbb",
+      "taxes_included": true,
+      "transport_type": "rail"
+    },
+    {
+      "arrive_at": "2026-10-14T13:26:00+02:00",
+      "carrier": "TGV Lyria / SBB",
+      "count": 3,
+      "depart_at": "2026-10-14T08:40:00+02:00",
+      "destination_hub": {
+        "jurisdiction": "CH",
+        "local_name": "Zürich",
+        "name_zh": "苏黎世",
+        "timezone": "Europe/Zurich"
+      },
+      "duration_min": 286,
+      "fare": {
+        "amount": "185",
+        "currency": "EUR"
+      },
+      "fare_range": {
+        "currency": "EUR",
+        "max": "225",
+        "min": "145"
+      },
+      "fare_status": "reference_range",
+      "id": "tkt-tgv-paris-zurich",
+      "origin_hub": {
+        "jurisdiction": "FR",
+        "local_name": "Beaune",
+        "name_zh": "博讷（勃艮第）",
+        "timezone": "Europe/Paris"
+      },
+      "provider": "Official Government / Carrier Portal",
+      "service_no": "TGV 9211",
+      "source_id": "src-official-sncf-sbb",
+      "taxes_included": true,
+      "transport_type": "rail"
+    },
+    {
+      "arrive_at": "2026-10-16T13:10:00+02:00",
+      "carrier": "SBB / Trenitalia EuroCity",
+      "count": 3,
+      "depart_at": "2026-10-16T09:33:00+02:00",
+      "destination_hub": {
+        "jurisdiction": "IT",
+        "local_name": "Milano",
+        "name_zh": "米兰",
+        "timezone": "Europe/Rome"
+      },
+      "duration_min": 217,
+      "fare": {
+        "amount": "115",
+        "currency": "CHF"
+      },
+      "fare_range": {
+        "currency": "CHF",
+        "max": "145",
+        "min": "89"
+      },
+      "fare_status": "reference_range",
+      "id": "tkt-ec-zurich-milan",
+      "origin_hub": {
+        "jurisdiction": "CH",
+        "local_name": "Zürich",
+        "name_zh": "苏黎世",
+        "timezone": "Europe/Zurich"
+      },
+      "provider": "Official Government / Carrier Portal",
+      "service_no": "EC 315",
+      "source_id": "src-official-sncf-sbb",
+      "taxes_included": true,
+      "transport_type": "rail"
+    }
+  ],
+  "transport_options": [
+    {
+      "applicability": "applicable",
+      "id": "opt-flight-rental",
+      "legs": [
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CN",
+            "to_jurisdiction": "FR",
+            "type": "international"
+          },
+          "day_index": 1,
+          "destination": {
+            "code": "CDG",
+            "jurisdiction": "FR",
+            "local_name": "Paris Charles de Gaulle",
+            "name_zh": "巴黎戴高乐机场",
+            "terminal": "2E",
+            "timezone": "Europe/Paris"
+          },
+          "id": "leg-pvg-cdg",
+          "mode": "flight",
+          "origin": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T2",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "tkt-pvg-cdg-out"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "FR",
+            "to_jurisdiction": "FR",
+            "type": "none"
+          },
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "FR",
+            "local_name": "Paris",
+            "name_zh": "巴黎",
+            "timezone": "Europe/Paris"
+          },
+          "id": "leg-drive-paris",
+          "mode": "rental_car",
+          "origin": {
+            "code": "CDG",
+            "jurisdiction": "FR",
+            "local_name": "Paris Charles de Gaulle",
+            "name_zh": "巴黎戴高乐机场",
+            "terminal": "2E",
+            "timezone": "Europe/Paris"
+          },
+          "role": "in_destination",
+          "route_id": "route-cdg-paris",
+          "vehicle_id": "veh-eu-ev-suv"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "FR",
+            "to_jurisdiction": "FR",
+            "type": "none"
+          },
+          "day_index": 4,
+          "destination": {
+            "jurisdiction": "FR",
+            "local_name": "Beaune",
+            "name_zh": "博讷（勃艮第）",
+            "timezone": "Europe/Paris"
+          },
+          "id": "leg-drive-paris-beaune",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "FR",
+            "local_name": "Paris",
+            "name_zh": "巴黎",
+            "timezone": "Europe/Paris"
+          },
+          "role": "intercity",
+          "route_id": "route-paris-beaune",
+          "vehicle_id": "veh-eu-ev-suv"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "FR",
+            "to_jurisdiction": "CH",
+            "type": "schengen_internal"
+          },
+          "day_index": 5,
+          "destination": {
+            "jurisdiction": "CH",
+            "local_name": "Zürich",
+            "name_zh": "苏黎世",
+            "timezone": "Europe/Zurich"
+          },
+          "id": "leg-drive-beaune-zurich",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "FR",
+            "local_name": "Beaune",
+            "name_zh": "博讷（勃艮第）",
+            "timezone": "Europe/Paris"
+          },
+          "role": "intercity",
+          "route_id": "route-beaune-zurich",
+          "vehicle_id": "veh-eu-ev-suv"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CH",
+            "to_jurisdiction": "CH",
+            "type": "none"
+          },
+          "day_index": 6,
+          "destination": {
+            "jurisdiction": "CH",
+            "local_name": "Luzern",
+            "name_zh": "卢塞恩",
+            "timezone": "Europe/Zurich"
+          },
+          "id": "leg-drive-zurich-lucerne",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "CH",
+            "local_name": "Zürich",
+            "name_zh": "苏黎世",
+            "timezone": "Europe/Zurich"
+          },
+          "role": "in_destination",
+          "route_id": "route-zurich-lucerne",
+          "vehicle_id": "veh-eu-ev-suv"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CH",
+            "to_jurisdiction": "IT",
+            "type": "schengen_internal"
+          },
+          "day_index": 7,
+          "destination": {
+            "jurisdiction": "IT",
+            "local_name": "Milano",
+            "name_zh": "米兰",
+            "timezone": "Europe/Rome"
+          },
+          "id": "leg-drive-zurich-milan",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "CH",
+            "local_name": "Zürich",
+            "name_zh": "苏黎世",
+            "timezone": "Europe/Zurich"
+          },
+          "role": "intercity",
+          "route_id": "route-zurich-milan",
+          "vehicle_id": "veh-eu-ev-suv"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "IT",
+            "to_jurisdiction": "IT",
+            "type": "none"
+          },
+          "day_index": 9,
+          "destination": {
+            "code": "MXP",
+            "jurisdiction": "IT",
+            "local_name": "Milano Malpensa",
+            "name_zh": "米兰马尔彭萨机场",
+            "terminal": "T1",
+            "timezone": "Europe/Rome"
+          },
+          "id": "leg-drive-milan-mxp",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "IT",
+            "local_name": "Milano",
+            "name_zh": "米兰",
+            "timezone": "Europe/Rome"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-milan-mxp",
+          "vehicle_id": "veh-eu-ev-suv"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "IT",
+            "to_jurisdiction": "CN",
+            "type": "international"
+          },
+          "day_index": 9,
+          "destination": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T2",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-mxp-pvg",
+          "mode": "flight",
+          "origin": {
+            "code": "MXP",
+            "jurisdiction": "IT",
+            "local_name": "Milano Malpensa",
+            "name_zh": "米兰马尔彭萨机场",
+            "terminal": "T1",
+            "timezone": "Europe/Rome"
+          },
+          "role": "return",
+          "ticket_id": "tkt-mxp-pvg-ret"
+        }
+      ],
+      "name": "直飞 + 法瑞意开口程纯电自驾",
+      "template": "flight_rental"
+    },
+    {
+      "applicability": "applicable",
+      "id": "opt-flight-rail",
+      "legs": [
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CN",
+            "to_jurisdiction": "FR",
+            "type": "international"
+          },
+          "day_index": 1,
+          "destination": {
+            "code": "CDG",
+            "jurisdiction": "FR",
+            "local_name": "Paris Charles de Gaulle",
+            "name_zh": "巴黎戴高乐机场",
+            "terminal": "2E",
+            "timezone": "Europe/Paris"
+          },
+          "id": "leg-rail-pvg-cdg",
+          "mode": "flight",
+          "origin": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T2",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "tkt-pvg-cdg-out"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "FR",
+            "to_jurisdiction": "FR",
+            "type": "none"
+          },
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "FR",
+            "local_name": "Paris",
+            "name_zh": "巴黎",
+            "timezone": "Europe/Paris"
+          },
+          "id": "leg-rail-cdg-paris",
+          "mode": "public_transit",
+          "origin": {
+            "code": "CDG",
+            "jurisdiction": "FR",
+            "local_name": "Paris Charles de Gaulle",
+            "name_zh": "巴黎戴高乐机场",
+            "terminal": "2E",
+            "timezone": "Europe/Paris"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-cdg-paris-rer"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "FR",
+            "to_jurisdiction": "FR",
+            "type": "none"
+          },
+          "connection": {
+            "is_self_transfer": false,
+            "transfer_count": 1,
+            "wait_min": 40
+          },
+          "day_index": 4,
+          "destination": {
+            "jurisdiction": "FR",
+            "local_name": "Beaune",
+            "name_zh": "博讷（勃艮第）",
+            "timezone": "Europe/Paris"
+          },
+          "id": "leg-rail-paris-beaune",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "FR",
+            "local_name": "Paris",
+            "name_zh": "巴黎",
+            "timezone": "Europe/Paris"
+          },
+          "role": "intercity",
+          "ticket_id": "tkt-tgv-paris-beaune"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "FR",
+            "to_jurisdiction": "CH",
+            "type": "schengen_internal"
+          },
+          "connection": {
+            "is_self_transfer": false,
+            "transfer_count": 2,
+            "wait_min": 55
+          },
+          "day_index": 5,
+          "destination": {
+            "jurisdiction": "CH",
+            "local_name": "Zürich",
+            "name_zh": "苏黎世",
+            "timezone": "Europe/Zurich"
+          },
+          "id": "leg-rail-paris-zurich",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "FR",
+            "local_name": "Beaune",
+            "name_zh": "博讷（勃艮第）",
+            "timezone": "Europe/Paris"
+          },
+          "role": "intercity",
+          "ticket_id": "tkt-tgv-paris-zurich"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CH",
+            "to_jurisdiction": "IT",
+            "type": "schengen_internal"
+          },
+          "connection": {
+            "is_self_transfer": false,
+            "transfer_count": 1,
+            "wait_min": 35
+          },
+          "day_index": 7,
+          "destination": {
+            "jurisdiction": "IT",
+            "local_name": "Milano",
+            "name_zh": "米兰",
+            "timezone": "Europe/Rome"
+          },
+          "id": "leg-rail-zurich-milan",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "CH",
+            "local_name": "Zürich",
+            "name_zh": "苏黎世",
+            "timezone": "Europe/Zurich"
+          },
+          "role": "intercity",
+          "ticket_id": "tkt-ec-zurich-milan"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "IT",
+            "to_jurisdiction": "IT",
+            "type": "none"
+          },
+          "day_index": 9,
+          "destination": {
+            "code": "MXP",
+            "jurisdiction": "IT",
+            "local_name": "Milano Malpensa",
+            "name_zh": "米兰马尔彭萨机场",
+            "terminal": "T1",
+            "timezone": "Europe/Rome"
+          },
+          "id": "leg-rail-milan-mxp",
+          "mode": "public_transit",
+          "origin": {
+            "jurisdiction": "IT",
+            "local_name": "Milano",
+            "name_zh": "米兰",
+            "timezone": "Europe/Rome"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-milan-mxp-express"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "IT",
+            "to_jurisdiction": "CN",
+            "type": "international"
+          },
+          "day_index": 9,
+          "destination": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T2",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-rail-mxp-pvg",
+          "mode": "flight",
+          "origin": {
+            "code": "MXP",
+            "jurisdiction": "IT",
+            "local_name": "Milano Malpensa",
+            "name_zh": "米兰马尔彭萨机场",
+            "terminal": "T1",
+            "timezone": "Europe/Rome"
+          },
+          "role": "return",
+          "ticket_id": "tkt-mxp-pvg-ret"
+        }
+      ],
+      "name": "直飞 + 欧洲城际高铁（TGV Lyria / EuroCity）",
+      "template": "flight_transit"
+    }
+  ],
+  "travel_prep": {
+    "disclaimer": "以上申根签证、瑞士海关退税与法瑞意三国自驾交规仅供参考，出发前请务必向欧盟/目的地官方移民与交通网站、使领馆及承运航司复核最新要求。",
+    "driving_advisories": [
+      {
+        "eligibility_status": "bilateral_mutual_recognition",
+        "ev_charging_guidance": "法国高速主干线普及 CCS2 350kW 快充（IONITY / Fastned / Tesla），支持芯片信用卡即刷即充。",
+        "jurisdiction": "FR",
+        "jurisdiction_name": "法国",
+        "license_basis": "CN",
+        "official_portal_url": "https://www.securite-routiere.gouv.fr/",
+        "parking_rules_summary": "巴黎市区优先停放环城外围酒店或地下车库，路边 Payant 车位按时段缴费。",
+        "recheck_before_departure": true,
+        "required_documents": [
+          "中国大陆驾照原件",
+          "法国官方认可法文翻译件",
+          "护照原件",
+          "主驾实体国际信用卡"
+        ],
+        "restricted_zones": {
+          "has_zones": true,
+          "summary": "巴黎大区设 Crit'Air ZFE 低排放区，取车须核验挡风玻璃环保贴级别。"
+        },
+        "source_id": "src-official-fr-road",
+        "speed_unit": "kmh",
+        "toll_system": {
+          "payment_guidance": "收费站走绿色箭头/银行卡车道刷芯片信用卡；遇 Flux Libre 72 小时内官网补缴。",
+          "schemes": [
+            "distance_toll",
+            "electronic_toll"
+          ],
+          "summary": "法国高速公路采用分段计费 Péage 收费站与部分 Flux Libre 自由流收费。"
+        },
+        "traffic_side": "RHT"
+      },
+      {
+        "eligibility_status": "unilateral_conditional",
+        "ev_charging_guidance": "瑞士高速服务区配 CCS2 快充（IONITY / GOFAST），阿尔卑斯长下坡善用动能回收。",
+        "jurisdiction": "CH",
+        "jurisdiction_name": "瑞士",
+        "license_basis": "CN",
+        "official_portal_url": "https://www.astra.admin.ch/",
+        "parking_rules_summary": "白线为计时付费车位、蓝线须置放蓝色停车计时盘（Parkscheibe）、黄线禁止停放。",
+        "recheck_before_departure": true,
+        "required_documents": [
+          "中国大陆驾照原件",
+          "官方认可英文/德文翻译件",
+          "护照原件",
+          "主驾实体国际信用卡"
+        ],
+        "restricted_zones": {
+          "has_zones": false,
+          "summary": "瑞士无全国性 ZTL，但苏黎世/卢塞恩老城步行街禁止社会车辆驶入。"
+        },
+        "source_id": "src-official-ch-astra",
+        "speed_unit": "kmh",
+        "toll_system": {
+          "payment_guidance": "入境瑞士前于瑞士联邦海关官网在线绑定车牌购买 e-Vignette，或在边境加油站核验。",
+          "schemes": [
+            "vignette"
+          ],
+          "summary": "驶入瑞士高速公路强制要求购买年度电子高速贴（e-Vignette，CHF 40），无贴上高速面临高额罚款。"
+        },
+        "traffic_side": "RHT"
+      },
+      {
+        "eligibility_status": "unilateral_conditional",
+        "ev_charging_guidance": "意大利高速服务区主推 Free To X / IONITY CCS2 超充，建议同时备芯片信用卡与充电 App。",
+        "jurisdiction": "IT",
+        "jurisdiction_name": "意大利",
+        "license_basis": "CN",
+        "official_portal_url": "https://www.mit.gov.it/",
+        "parking_rules_summary": "白线免费、蓝线付费、黄线居民/装卸专用禁停，切勿停放无标线区域。",
+        "recheck_before_departure": true,
+        "required_documents": [
+          "中国大陆驾照原件",
+          "领事认证/宣誓意大利文翻译件",
+          "护照原件",
+          "主驾实体国际信用卡"
+        ],
+        "restricted_zones": {
+          "has_zones": true,
+          "summary": "米兰老城严格执行摄像头抓拍 ZTL 限行区与 Area C 拥堵区，无许可驶入将按次高额罚款。"
+        },
+        "source_id": "src-official-it-mit",
+        "speed_unit": "kmh",
+        "toll_system": {
+          "payment_guidance": "高速避开黄色 Telepass 专用通道，走白色现金或蓝色刷卡通道；车辆停靠外围酒店车库。",
+          "schemes": [
+            "distance_toll",
+            "congestion_charge"
+          ],
+          "summary": "意大利 Autostrada 按里程收费，米兰中心城区另设 Area C 拥堵收费区。"
+        },
+        "traffic_side": "RHT"
+      }
+    ],
+    "entry_advisories": [
+      {
+        "jurisdictions": [
+          "FR",
+          "CH",
+          "IT"
+        ],
+        "official_portal_url": "https://home-affairs.ec.europa.eu/policies/schengen-borders-and-visa_en",
+        "passport_basis": "CN",
+        "policy_summary": "按主要停留国（本次法国 3 晚最多，或同晚数按首入国法国）申请申根 C 类短期签证；法瑞意申根区内自驾跨国须随身携带护照与有效签证原件备查。",
+        "recheck_before_departure": true,
+        "scope": "schengen_area",
+        "source_id": "src-official-eu-schengen",
+        "title": "申根区多国短期签证核验（法 / 瑞 / 意）",
+        "verification_status": "official_source_checked"
+      },
+      {
+        "jurisdictions": [
+          "CH"
+        ],
+        "official_portal_url": "https://www.sem.admin.ch/",
+        "passport_basis": "CN",
+        "policy_summary": "瑞士属申根区但非欧盟关税同盟，驾车经法瑞（巴塞尔）或瑞意（基亚索）陆路口岸注意烟酒肉类免税限额，欧盟购物退税须在离境欧盟口岸或机场办理盖章。",
+        "recheck_before_departure": true,
+        "scope": "destination",
+        "source_id": "src-official-ch-sem",
+        "title": "瑞士非欧盟关税区陆路口岸申报与退税核验",
+        "verification_status": "official_source_checked"
+      }
+    ],
+    "practical_essentials": {
+      "connectivity": "务必选择明确覆盖欧盟 + 非欧盟瑞士（CH）的欧洲多国 9 日 eSIM，避免入境瑞士产生高额漫游费。",
+      "emergency_and_local_rules": "全欧通用紧急电话 112；车内须备齐全员反光背心与三角警示牌，欧洲日间行车亦建议开启近光灯。",
+      "payments": "法国与意大利使用 EUR，瑞士使用 CHF；三地广泛支持 Visa/Mastercard 非接触芯片卡（备小额现金应付部分路边泊车/市集）。",
+      "power_and_plugs": "法/意使用欧标 Type C/E/L，瑞士使用 Type J 三脚圆插，电压 230V/50Hz，须带万国转换插头。",
+      "source_id": "src-bundled-eu"
+    }
+  },
+  "trip": {
+    "border_crossing": {
+      "from_jurisdiction": "CN",
+      "override_reason": null,
+      "to_jurisdiction": "FR",
+      "type": "international"
+    },
+    "currency": "CNY",
+    "days": 9,
+    "destination": "巴黎、苏黎世、米兰",
+    "destinations": [
+      {
+        "jurisdiction": "FR",
+        "local_name": "Paris",
+        "name_zh": "巴黎",
+        "timezone": "Europe/Paris"
+      },
+      {
+        "jurisdiction": "CH",
+        "local_name": "Zürich",
+        "name_zh": "苏黎世",
+        "timezone": "Europe/Zurich"
+      },
+      {
+        "jurisdiction": "IT",
+        "local_name": "Milano",
+        "name_zh": "米兰",
+        "timezone": "Europe/Rome"
+      }
+    ],
+    "end_date": "2026-10-18",
+    "origin": {
+      "jurisdiction": "CN",
+      "local_name": "Shanghai",
+      "name_zh": "上海",
+      "timezone": "Asia/Shanghai"
+    },
+    "preferences": {
+      "budget_tier": "comfort",
+      "compare_modes": [
+        "flight_rental",
+        "flight_transit"
+      ],
+      "priority": "balanced"
+    },
+    "rooms": 2,
+    "start_date": "2026-10-10",
+    "title": "上海至巴黎、苏黎世、米兰9日申根开口程多币种纯电自驾游",
+    "travel_regions": [
+      "mainland_china",
+      "overseas"
+    ],
+    "traveler_documents": {
+      "driver_license_jurisdictions": [
+        "CN"
+      ],
+      "passport_jurisdictions": [
+        "CN"
+      ]
+    },
+    "travelers": 3
+  },
+  "vehicles": [
+    {
+      "battery_kwh": 60,
+      "charge_consumption_kwh_per_100km": 17.5,
+      "charge_price_per_kwh": {
+        "amount": "0.58",
+        "currency": "EUR"
+      },
+      "charge_price_source_id": "src-ocm-eu",
+      "energy_type": "ev",
+      "id": "veh-eu-ev-suv",
+      "model": "Tesla Model Y RWD",
+      "ownership": "rental",
+      "rental_terms": {
+        "daily_rate": {
+          "amount": "72",
+          "currency": "EUR"
+        },
+        "dropoff_place": {
+          "code": "MXP",
+          "jurisdiction": "IT",
+          "local_name": "Milano Malpensa",
+          "name_zh": "米兰马尔彭萨机场",
+          "terminal": "T1",
+          "timezone": "Europe/Rome"
+        },
+        "one_way_fee": {
+          "amount": "220",
+          "currency": "EUR"
+        },
+        "pickup_place": {
+          "code": "CDG",
+          "jurisdiction": "FR",
+          "local_name": "Paris Charles de Gaulle",
+          "name_zh": "巴黎戴高乐机场",
+          "terminal": "2E",
+          "timezone": "Europe/Paris"
+        },
+        "rental_days": 8,
+        "source_id": "src-tripcom-eu-rental"
+      },
+      "reserve_ratio": 0.2,
+      "spec_source": "explicit",
+      "usable_range_km": 420,
+      "vehicle_class": "suv"
+    }
+  ]
+}

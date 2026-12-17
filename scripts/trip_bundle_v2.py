@@ -106,6 +106,7 @@ LEG_ROLES = (
     "return",
 )
 DRIVING_MODES = frozenset({"driving", "rental_car"})
+TOLL_STATUSES_V2 = frozenset({"provided", "confirmed_zero", "missing_estimate", "pass_covered"})
 LODGING_TYPES = ("hotel", "in_transit", "return_home", "self_arranged")
 
 # Declarative template -> required leg modes shared by cost_compare.py and validate_trip_bundle.py (ADR-0002)
@@ -549,6 +550,27 @@ def derive_trip_border_crossing(
     return best
 
 
+def resolve_leg_border_crossing_type(leg: dict[str, Any]) -> str:
+    """Resolve a Transport Leg's Border Crossing type from explicit metadata or endpoint Places."""
+    bc = leg.get("border_crossing")
+    explicit = str(bc.get("type") or "").strip().lower() if isinstance(bc, dict) else ""
+    if explicit and explicit != "none":
+        return explicit
+    origin = leg.get("origin")
+    dest = leg.get("destination")
+    if (
+        isinstance(origin, dict)
+        and isinstance(dest, dict)
+        and origin.get("jurisdiction")
+        and dest.get("jurisdiction")
+    ):
+        try:
+            return derive_border_crossing(origin, dest)["type"]
+        except ValueError:
+            pass
+    return explicit or "none"
+
+
 # ---------------------------------------------------------------------------
 # Money & FX Snapshot deterministic arithmetic
 # ---------------------------------------------------------------------------
@@ -582,7 +604,7 @@ def parse_decimal(value: Any, field: str = "amount") -> Decimal:
     return dec
 
 
-def _decimal_to_plain_str(dec: Decimal) -> str:
+def decimal_to_plain_str(dec: Decimal) -> str:
     # Avoid scientific notation (e.g., 1E+2 -> "100") while preserving explicit decimal places.
     sign, digits, exponent = dec.as_tuple()
     if not isinstance(exponent, int):
@@ -599,10 +621,13 @@ def _decimal_to_plain_str(dec: Decimal) -> str:
     return ("-" if sign else "") + body
 
 
+_decimal_to_plain_str = decimal_to_plain_str
+
+
 def make_money(amount: Any, currency: str) -> dict[str, str]:
     dec = parse_decimal(amount, "amount")
     code = validate_currency(currency)
-    return {"amount": _decimal_to_plain_str(dec), "currency": code}
+    return {"amount": decimal_to_plain_str(dec), "currency": code}
 
 
 def parse_money(value: Any, *, default_currency: str | None = None) -> tuple[Decimal, str]:
@@ -622,7 +647,7 @@ def round_money_amount(amount: Decimal, currency: str) -> Decimal:
 
 
 def format_money_amount(amount: Decimal, currency: str) -> str:
-    return _decimal_to_plain_str(round_money_amount(amount, currency))
+    return decimal_to_plain_str(round_money_amount(amount, currency))
 
 
 def lookup_fx_rate(

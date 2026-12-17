@@ -23,7 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -57,7 +57,6 @@ SERPAPI_MCP_URL = "https://mcp.serpapi.com/mcp"
 
 VALID_PROFILES = ("mainland", "mainland_flights", "overseas", "all")
 ACTIVE_PROFILES = ("mainland", "mainland_flights", "overseas", "all")
-RESERVED_PROFILES: tuple[str, ...] = ()
 PROFILE_MILESTONES: dict[str, str] = {
     "mainland": "m1",
     "mainland_flights": "m1",
@@ -177,6 +176,25 @@ SENSITIVE_URL_QUERY_KEYS = frozenset(
 )
 
 
+_SECRET_QUERY_RE = re.compile(
+    r"(?i)(api_?key|apikey|key|token|access_token|client_secret|secret|password)=([^&\s\"']+)"
+)
+
+MCP_INIT_BODY = json.dumps(
+    {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "travel-master-mcp-probe", "version": "2.0"},
+        },
+    },
+    separators=(",", ":"),
+).encode("utf-8")
+
+
 def sanitize_url(url: str | None) -> str | None:
     """Strip userinfo and redact sensitive query parameter values from a URL."""
     if not url:
@@ -201,6 +219,28 @@ def sanitize_url(url: str | None) -> str | None:
     return urllib.parse.urlunsplit((parts.scheme, netloc, parts.path, query, parts.fragment))
 
 
+def redact_secrets(text: str, secrets: Iterable[str] = ()) -> str:
+    """Remove any known secret values (raw or URL-encoded) and sensitive query params."""
+    cleaned = str(text or "")
+    for secret in secrets:
+        if not secret:
+            continue
+        cleaned = cleaned.replace(secret, "[REDACTED]")
+        quoted = urllib.parse.quote(secret, safe="")
+        if quoted and quoted != secret:
+            cleaned = cleaned.replace(quoted, "[REDACTED]")
+    cleaned = _SECRET_QUERY_RE.sub(r"\1=[REDACTED]", cleaned)
+    return cleaned
+
+
+def build_http_opener(url: str) -> urllib.request.OpenerDirector:
+    """Build a urllib opener that bypasses ambient HTTP proxies for loopback targets."""
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    return urllib.request.build_opener()
+
+
 def proxy_url_env_var(server_name: str) -> str:
     if server_name in PROXY_ENV_OVERRIDES:
         return PROXY_ENV_OVERRIDES[server_name]
@@ -219,34 +259,63 @@ def proxy_url_from_env(server_name: str) -> str | None:
     return None
 
 
-def _overseas_mcp_suggested_config(server_name: str) -> dict[str, Any]:
-    proxy_url = sanitize_url(proxy_url_from_env(server_name))
+def build_overseas_mcp_config(
+    server_name: str,
+    *,
+    api_key: str | None = None,
+    proxy_url: str | None = None,
+    use_placeholders: bool = False,
+) -> dict[str, Any] | None:
+    """Build a canonical Codex/MCP server config dict for an overseas MCP server."""
     if proxy_url:
         return {"url": proxy_url}
     if server_name == "kiwi-flights":
         return {"url": KIWI_FLIGHTS_MCP_URL}
     if server_name == "tomtom-maps":
+        key = api_key or ("your-tomtom-key" if use_placeholders else None)
+        if not key:
+            return None
         return {
             "command": "npx",
             "args": ["-y", "@tomtom-org/tomtom-mcp"],
-            "env": {"TOMTOM_API_KEY": "your-tomtom-key"},
+            "env": {"TOMTOM_API_KEY": key},
         }
     if server_name == "google-maps":
+        key = api_key or ("your-google-maps-key" if use_placeholders else None)
+        if not key:
+            return None
         return {
             "url": GOOGLE_MAPS_MCP_URL,
-            "http_headers": {"X-Goog-Api-Key": "your-google-maps-key"},
+            "http_headers": {"X-Goog-Api-Key": key},
         }
     if server_name == "here-maps":
+        key = api_key or ("your-here-key" if use_placeholders else None)
+        if not key:
+            return None
         return {
             "url": HERE_MAPS_MCP_URL,
-            "http_headers": {"Authorization": "Bearer your-here-key"},
+            "http_headers": {"Authorization": f"Bearer {key}"},
         }
     if server_name == "serpapi":
+        key = api_key or ("your-serpapi-key" if use_placeholders else None)
+        if not key:
+            return None
         return {
             "url": SERPAPI_MCP_URL,
-            "http_headers": {"Authorization": "Bearer your-serpapi-key"},
+            "http_headers": {"Authorization": f"Bearer {key}"},
         }
-    return {}
+    return None
+
+
+def _overseas_mcp_suggested_config(server_name: str) -> dict[str, Any]:
+    return (
+        build_overseas_mcp_config(
+            server_name,
+            proxy_url=sanitize_url(proxy_url_from_env(server_name)),
+            use_placeholders=True,
+        )
+        or {}
+    )
 
 
 def _amap_suggested_config() -> dict[str, Any]:
@@ -925,23 +994,15 @@ def resolve_profile(
         effective = "mainland"
         source = "default"
 
-    activated = effective in ACTIVE_PROFILES
-    status = "active" if activated else "reserved_m2"
     milestone = PROFILE_MILESTONES.get(effective, "m2")
-    placeholder_notice: str | None = None
-    if not activated:
-        placeholder_notice = (
-            f"Profile {effective!r} is reserved and is not activated. "
-            "No overseas MCP sections were written or required."
-        )
 
     return {
         "profile": effective,
         "profile_source": source,
-        "profile_status": status,
-        "profile_activated": activated,
+        "profile_status": "active",
+        "profile_activated": True,
         "profile_milestone": milestone,
-        "placeholder_notice": placeholder_notice,
+        "placeholder_notice": None,
         "trip_request": derivation,
     }
 
@@ -1705,13 +1766,6 @@ def _evaluate_overseas_dependencies(
                     "env_missing": tdx_dep["env_missing"],
                     "script": tdx_dep["script"],
                 },
-                "openchargemap": {
-                    "kind": "http_api",
-                    "ready": ocm_dep["ready_hint"],
-                    "status": ocm_dep["status"],
-                    "env_present": ocm_dep["env_present"],
-                    "script": ocm_dep["script"],
-                },
             },
             "guidance": "Built-in Python 3 stdlib overseas transit script (`scripts/overseas_transit.py`) is ready.",
         },
@@ -1810,6 +1864,24 @@ def _collect_known_secrets(configs: list[dict[str, str]]) -> list[str]:
                         stripped = _strip_bearer_prefix(raw)
                         if stripped:
                             found.add(stripped)
+            env_headers = srv_cfg.get("env_http_headers")
+            if isinstance(env_headers, dict):
+                for env_name in env_headers.values():
+                    if env_name:
+                        val = os.environ.get(str(env_name))
+                        if val and val.strip():
+                            raw = val.strip()
+                            found.add(raw)
+                            stripped = _strip_bearer_prefix(raw)
+                            if stripped:
+                                found.add(stripped)
+            bearer_env = srv_cfg.get("bearer_token_env_var")
+            if bearer_env:
+                val = os.environ.get(str(bearer_env))
+                if val and val.strip():
+                    raw = val.strip()
+                    found.add(raw)
+                    found.add(f"Bearer {raw}")
             raw_url = srv_cfg.get("url")
             if raw_url:
                 _extract_url_secrets(str(raw_url), found)
@@ -1835,14 +1907,6 @@ def _extract_url_secrets(url: str, bucket: set[str]) -> None:
         for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True):
             if k.strip().lower() in SENSITIVE_URL_QUERY_KEYS and v:
                 bucket.add(v)
-
-
-def _sanitize_text(text: str, secrets: list[str]) -> str:
-    cleaned = str(text or "")
-    for secret in secrets:
-        if secret in cleaned:
-            cleaned = cleaned.replace(secret, "[REDACTED]")
-    return cleaned
 
 
 def _probe_fallback_guidance(server_name: str, error_kind: str | None, status_code: int | None) -> str:
@@ -1884,11 +1948,28 @@ def _extract_probe_headers_for_server(server_name: str, configs: list[dict[str, 
     else:
         parsed_configs = server_configs_from_configs(configs, server_name)
     for cfg in parsed_configs:
+        found_any = False
         cfg_headers = cfg.get("http_headers")
         if isinstance(cfg_headers, dict):
             for k, v in cfg_headers.items():
                 if k and v:
                     headers[str(k)] = str(v)
+                    found_any = True
+        env_headers = cfg.get("env_http_headers")
+        if isinstance(env_headers, dict):
+            for h_key, env_name in env_headers.items():
+                if h_key and env_name:
+                    val = os.environ.get(str(env_name))
+                    if val and val.strip():
+                        headers[str(h_key)] = val.strip()
+                        found_any = True
+        bearer_env = cfg.get("bearer_token_env_var")
+        if bearer_env:
+            val = os.environ.get(str(bearer_env))
+            if val and val.strip():
+                headers.setdefault("Authorization", f"Bearer {val.strip()}")
+                found_any = True
+        if found_any:
             break
     return headers
 
@@ -1934,58 +2015,61 @@ def _collect_probe_targets(
     return targets
 
 
+def _execute_probe_request(
+    opener: urllib.request.OpenerDirector,
+    req: urllib.request.Request,
+    timeout: float,
+    secrets: list[str],
+) -> tuple[bool, int | None, str | None, str | None]:
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            status_code = int(getattr(resp, "status", resp.getcode()))
+            if 200 <= status_code < 400:
+                return True, status_code, None, None
+            if 400 <= status_code < 500:
+                return False, status_code, "http_4xx", f"HTTP {status_code}"
+            return False, status_code, "http_5xx", f"HTTP {status_code}"
+    except urllib.error.HTTPError as exc:
+        status_code = int(exc.code)
+        error_kind = "http_4xx" if 400 <= status_code < 500 else "http_5xx"
+        return False, status_code, error_kind, redact_secrets(f"HTTP {status_code}: {exc.reason}", secrets)
+    except (TimeoutError, socket.timeout) as exc:
+        return False, None, "timeout", redact_secrets(str(exc) or "request timed out", secrets)
+    except urllib.error.URLError as exc:
+        reason = exc.reason
+        error_kind = (
+            "timeout"
+            if isinstance(reason, (TimeoutError, socket.timeout)) or "timed out" in str(reason).lower()
+            else "connection_error"
+        )
+        return False, None, error_kind, redact_secrets(str(reason), secrets)
+    except OSError as exc:
+        error_kind = "timeout" if "timed out" in str(exc).lower() else "connection_error"
+        return False, None, error_kind, redact_secrets(str(exc), secrets)
+
+
 def _probe_single_endpoint(
     target: dict[str, Any],
     timeout: float,
     secrets: list[str],
 ) -> dict[str, Any]:
     raw_url = str(target["raw_url"])
-    safe_url = sanitize_url(raw_url) or raw_url
-    host = (urllib.parse.urlsplit(raw_url).hostname or "").lower()
-    req = urllib.request.Request(raw_url, method="GET", headers=dict(target["headers"]))
-    opener = (
-        urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        if host in ("127.0.0.1", "localhost", "::1")
-        else urllib.request.build_opener()
-    )
+    safe_url = redact_secrets(sanitize_url(raw_url) or raw_url, secrets)
+    base_headers = dict(target["headers"])
+    opener = build_http_opener(raw_url)
 
     started = time.monotonic()
-    reachable = False
-    status_code: int | None = None
-    error_kind: str | None = None
-    error_detail: str | None = None
+    req_get = urllib.request.Request(raw_url, method="GET", headers=base_headers)
+    reachable, status_code, error_kind, error_detail = _execute_probe_request(opener, req_get, timeout, secrets)
 
-    try:
-        with opener.open(req, timeout=timeout) as resp:
-            status_code = int(getattr(resp, "status", resp.getcode()))
-            if 200 <= status_code < 400:
-                reachable = True
-            elif 400 <= status_code < 500:
-                error_kind = "http_4xx"
-                error_detail = f"HTTP {status_code}"
-            else:
-                error_kind = "http_5xx"
-                error_detail = f"HTTP {status_code}"
-    except urllib.error.HTTPError as exc:
-        status_code = int(exc.code)
-        error_kind = "http_4xx" if 400 <= status_code < 500 else "http_5xx"
-        error_detail = _sanitize_text(f"HTTP {status_code}: {exc.reason}", secrets)
-    except (TimeoutError, socket.timeout) as exc:
-        error_kind = "timeout"
-        error_detail = _sanitize_text(str(exc) or "request timed out", secrets)
-    except urllib.error.URLError as exc:
-        reason = exc.reason
-        if isinstance(reason, (TimeoutError, socket.timeout)) or "timed out" in str(reason).lower():
-            error_kind = "timeout"
-        else:
-            error_kind = "connection_error"
-        error_detail = _sanitize_text(str(reason), secrets)
-    except OSError as exc:
-        error_kind = "timeout" if "timed out" in str(exc).lower() else "connection_error"
-        error_detail = _sanitize_text(str(exc), secrets)
+    # MCP Streamable HTTP endpoints reject GET with HTTP 405; retry with JSON-RPC POST initialize.
+    if status_code == 405:
+        post_headers = {**base_headers, "Content-Type": "application/json"}
+        req_post = urllib.request.Request(raw_url, data=MCP_INIT_BODY, method="POST", headers=post_headers)
+        reachable, status_code, error_kind, error_detail = _execute_probe_request(opener, req_post, timeout, secrets)
 
     latency_ms = round((time.monotonic() - started) * 1000.0, 1)
-    guidance = _sanitize_text(_probe_fallback_guidance(target["name"], error_kind, status_code), secrets)
+    guidance = redact_secrets(_probe_fallback_guidance(target["name"], error_kind, status_code), secrets)
     return {
         "name": target["name"],
         "provider_id": target["provider_id"],

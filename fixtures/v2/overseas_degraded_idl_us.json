@@ -1,1 +1,1739 @@
-{"cost_comparison": {"blocked_contenders": [{"door_to_door_min": 2440, "known_lower_bound": "16856.40", "missing_required": ["opt-flight-rail-degraded ticket tkt-amtrak-la-sb-sched fare (unavailable_schedule_only)", "opt-flight-rail-degraded ticket tkt-amtrak-sb-la-sched fare (unavailable_schedule_only)"], "name": "特价直飞 + Amtrak 海岸铁路（缺实价票面）", "option_id": "opt-flight-rail-degraded", "reason": "已知下界成本（16856.40 CNY）不高于主推方案（23259.62 CNY）；缺失：opt-flight-rail-degraded ticket tkt-amtrak-la-sb-sched fare (unavailable_schedule_only)、opt-flight-rail-degraded ticket tkt-amtrak-sb-la-sched fare (unavailable_schedule_only)。", "triggers": ["lower_bound_cost"]}], "fx_rates_used": [{"base": "USD", "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。", "quote": "CNY", "rate": "7.1000", "rate_date": "2026-10-01", "rate_type": "reference_mid", "retrieved_at": "2026-10-01T08:00:00+08:00", "source_id": "src-fx-frankfurter-us"}], "options": [{"applicability": "applicable", "assumptions": ["缺失精确过路费路段按 0.06 USD/km 估算。", "燃油费用按 7.2 L/100km、油价 1.18 USD/L 估算。", "租车按 68 USD/天 × 3 天计入。", "停车按 35 USD/天 × 3 个用车日估算。"], "components": {"driving_energy": "211.13", "hotels": "3720.40", "parking": "745.50", "rental": "1448.40", "tickets": "17000.00", "tolls": "134.19"}, "is_blocked_contender": false, "metrics": {"door_to_door_min": 2325, "driving_fatigue": "low", "in_destination_driving_min": 0, "max_daily_driving_min": 130, "self_transfer_count": 0, "total_driving_km": 350.0, "total_driving_min": 300, "transfer_count": 0}, "missing_required": [], "name": "直飞 + 洛杉矶机场租车海岸自驾", "not_applicable_reason": null, "option_id": "opt-flight-rental", "original_currency_components": {"driving_energy": {"USD": "29.74"}, "hotels": {"USD": "524.00"}, "parking": {"USD": "105.00"}, "rental": {"USD": "204.00"}, "tickets": {"CNY": "17000.00"}, "tolls": {"USD": "18.90"}}, "original_currency_totals": {"CNY": "17000.00", "USD": "881.64"}, "scores": {"badges": ["条件推荐", "最低总价", "最快门到门", "零中转"], "cost": 100.0, "driving_comfort": 88.8, "duration": 100.0, "total": 98.3, "transfers": 100.0}, "status": "complete", "template": "flight_rental", "total": "23259.62", "total_range": null}, {"applicability": "applicable", "assumptions": ["市内交通按 28 USD/天 × 5 天估算。"], "components": {"hotels": "3720.40", "hub_transfers": "142.00", "local_transit": "994.00", "tickets": "12000.00"}, "is_blocked_contender": true, "metrics": {"door_to_door_min": 2440, "driving_fatigue": "none", "in_destination_driving_min": 0, "max_daily_driving_min": 0, "self_transfer_count": 0, "total_driving_km": 0.0, "total_driving_min": 0, "transfer_count": 0}, "missing_required": ["opt-flight-rail-degraded ticket tkt-amtrak-la-sb-sched fare (unavailable_schedule_only)", "opt-flight-rail-degraded ticket tkt-amtrak-sb-la-sched fare (unavailable_schedule_only)"], "name": "特价直飞 + Amtrak 海岸铁路（缺实价票面）", "not_applicable_reason": null, "option_id": "opt-flight-rail-degraded", "original_currency_components": {"hotels": {"USD": "524.00"}, "hub_transfers": {"USD": "20.00"}, "local_transit": {"USD": "140.00"}, "tickets": {"CNY": "12000.00"}}, "original_currency_totals": {"CNY": "12000.00", "USD": "684.00"}, "scores": null, "status": "incomplete", "template": "flight_transit", "total": "16856.40", "total_range": null}], "priority_profile": "balanced", "recommendation_status": "conditional", "recommendation_summary": {"headline_zh": "条件推荐「直飞 + 洛杉矶机场租车海岸自驾」（均衡优先，综合分 98.3，估算总额 23259.62 CNY）；存在 1 个未补全潜在竞争方案（特价直飞 + Amtrak 海岸铁路（缺实价票面））。", "reasons_zh": ["在「均衡优先」权重下综合得分 98.3（成本 100.0 / 耗时 100.0 / 中转 100.0 / 驾驶轻松度 88.8）。", "门到门耗时约 38小时45分钟，中转 0 次（自助中转 0 次），驾驶疲劳等级为低疲劳。", "条件提醒：潜在竞争方案「特价直飞 + Amtrak 海岸铁路（缺实价票面）」已知下界成本（16856.40 CNY）不高于主推方案（23259.62 CNY）；缺失：opt-flight-rail-degraded ticket tkt-amtrak-la-sb-sched fare (unavailable_schedule_only)、opt-flight-rail-degraded ticket tkt-amtrak-sb-la-sched fare (unavailable_schedule_only)。"], "vs_fastest": "为当前全部可比方案中门到门耗时最短方案（38小时45分钟）。", "vs_lowest_cost": "为当前全部可比方案中总价最低方案（23259.62 CNY）。"}, "recommended_option_id": "opt-flight-rental", "schema_version": "cost_comparison.v2", "settlement_currency": "CNY", "weights": {"cost": 40, "driving_comfort": 15, "duration": 30, "transfers": 15}}, "cost_inputs": {"by_option": {"opt-flight-rail-degraded": {"local_transit_per_day": {"amount": "28", "currency": "USD"}}, "opt-flight-rental": {"parking_per_day": {"amount": "35", "currency": "USD"}, "toll_per_km": {"amount": "0.06", "currency": "USD"}}}, "meals_per_person_per_day": {"amount": "65", "currency": "USD"}}, "daily_plan_option_id": "opt-flight-rental", "daily_plans": [{"base_place": {"jurisdiction": "CN", "local_name": "Shanghai", "name_zh": "上海", "timezone": "Asia/Shanghai"}, "date": "2026-11-10", "day_index": 1, "food_recommendations": [], "leg_ids": ["leg-out-pvg-lax"], "lodging": {"leg_id": "leg-out-pvg-lax", "name": "东行跨国际日期变更线航班 MU583 机上", "source_id": "src-kiwi-us", "type": "in_transit"}, "notes": ["东行跨太平洋跨越国际日期变更线，抵达洛杉矶当地时间仍为 11 月 10 日上午（重复当地日期）。"], "timeline": [{"activity": "浦东机场 T1 国际航班值机、托运、EVUS 核验与边检安检", "kind": "buffer", "leg_id": "leg-out-pvg-lax", "source_id": "src-kiwi-us", "time": "10:45-13:30"}, {"activity": "航班 MU583 上海浦东 -> 洛杉矶（东行跨越国际日期变更线，同日清晨抵达）", "end_day_offset": 0, "end_timezone": "America/Los_Angeles", "kind": "transport", "leg_id": "leg-out-pvg-lax", "source_id": "src-kiwi-us", "ticket_id": "tkt-pvg-lax-eb", "time": "13:30-09:30"}], "timezone": "Asia/Shanghai", "weather": {"coverage_status": "historical_climate", "forecast_date": "2026-11-10", "source_id": "src-openmeteo-us-era5", "summary": "历史同期气候参考：多云，12-19°C"}}, {"base_place": {"jurisdiction": "US", "local_name": "Santa Barbara", "name_zh": "圣巴巴拉", "timezone": "America/Los_Angeles"}, "date": "2026-11-10", "date_repeat_reason": "date_line_crossing", "day_index": 2, "driving": {"route_id": "route-lax-sb-ors", "summary": "LAX 机场取车 -> 太平洋海岸公路驶抵圣巴巴拉（155 km，约 2h）"}, "energy": {"conclusion": "满油取车（安全续航 480 km），本日 155 km 无需途中加油。", "source_ids": ["src-ors-us"]}, "food_recommendations": [{"area_or_address": "230 Stearns Wharf, Santa Barbara, CA 93101", "category": "海滨海鲜", "local_name": "Santa Barbara Shellfish Company", "name": "圣巴巴拉贝壳海鲜餐厅", "price_hint": {"currency": "USD", "max": "52", "min": "30"}, "reason": "木栈道尽头现煮珍宝蟹与蛤蜊浓汤", "source_id": "src-bundled-us"}, {"area_or_address": "119 Harbor Way, Santa Barbara, CA 93109", "category": "加州海鲜", "local_name": "Brophy Bros. Restaurant & Clam Bar", "name": "布罗菲兄弟海港餐厅", "price_hint": {"currency": "USD", "max": "48", "min": "28"}, "reason": "俯瞰游艇港口的经典炸鱼薯条与生蚝", "source_id": "src-bundled-us"}, {"area_or_address": "622 N Milpas St, Santa Barbara, CA 93103", "category": "墨西哥卷饼", "local_name": "La Super-Rica Taqueria", "name": "拉苏佩里卡塔可老店", "price_hint": {"currency": "USD", "max": "22", "min": "14"}, "reason": "手工玉米饼现烤芝士牛肉塔可", "source_id": "src-bundled-us"}], "leg_ids": ["leg-drive-lax-sb"], "lodging": {"coords": {"lat": 34.409, "lon": -119.693}, "hotel_id": "hotel-sb-coast", "name": "圣巴巴拉海滨旅馆", "source_id": "src-tripcom-us-hotel", "type": "hotel"}, "notes": ["与第 1 天相同当地日期（东行跨日界线重复日）；无境外地图 Key 降级条件下请出发前在离线地图二次核对酒店停车入口。"], "timeline": [{"activity": "LAX TBIT 入境边检、提取行李与海关通关", "kind": "buffer", "leg_id": "leg-out-pvg-lax", "source_id": "src-kiwi-us", "time": "09:30-10:45"}, {"activity": "LAX 租车中心核验驾照翻译件、满油取车并设置避开无感收费道", "kind": "buffer", "leg_id": "leg-drive-lax-sb", "source_id": "src-tripcom-us-rental", "time": "10:55-11:40"}, {"activity": "沿 US-101 海岸公路自驾北上圣巴巴拉海滨旅馆", "kind": "transport", "leg_id": "leg-drive-lax-sb", "source_id": "src-ors-us", "time": "11:40-13:45"}, {"activity": "斯特恩斯码头日落漫步与西班牙风格州街步行游览", "area": "圣巴巴拉海岸与州街", "coords": {"lat": 34.41, "lon": -119.686}, "kind": "sightseeing", "source_id": "src-bundled-us", "time": "15:00-17:45"}], "timezone": "America/Los_Angeles", "weather": {"coverage_status": "historical_climate", "forecast_date": "2026-11-10", "source_id": "src-openmeteo-us-era5", "summary": "历史同期气候参考：晴朗，11-22°C"}}, {"base_place": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "date": "2026-11-11", "day_index": 3, "driving": {"route_id": "route-sb-la-ors", "summary": "圣巴巴拉 -> 马里布海岸 -> 洛杉矶市中心（160 km，约 2h10m）"}, "energy": {"conclusion": "两日累计 315 km 仍在单箱安全续航（480 km）内。", "source_ids": ["src-ors-us"]}, "food_recommendations": [{"area_or_address": "317 S Broadway, Los Angeles, CA 90013", "category": "综合市集", "local_name": "Grand Central Market", "name": "中央市场美食广场", "price_hint": {"currency": "USD", "max": "32", "min": "18"}, "reason": "洛杉矶百年多元餐饮市集（Eggslut 与墨式烤肉）", "source_id": "src-bundled-us"}, {"area_or_address": "327 E 1st St, Los Angeles, CA 90012", "category": "日式拉面", "local_name": "Daikokuya Little Tokyo", "name": "小东京大黑家拉面", "price_hint": {"currency": "USD", "max": "28", "min": "18"}, "reason": "洛杉矶小东京人气浓汤豚骨拉面", "source_id": "src-bundled-us"}, {"area_or_address": "700 S Grand Ave, Los Angeles, CA 90017", "category": "意式餐酒与马卡龙", "local_name": "Bottega Louie", "name": "博特加路易意式烘焙餐馆", "price_hint": {"currency": "USD", "max": "55", "min": "32"}, "reason": "挑高大厅窑烤披萨与招牌法式马卡龙", "source_id": "src-bundled-us"}], "leg_ids": ["leg-drive-sb-la"], "lodging": {"coords": {"lat": 34.052, "lon": -118.256}, "hotel_id": "hotel-la-downtown", "name": "洛杉矶市中心大酒店", "source_id": "src-tripcom-us-hotel", "type": "hotel"}, "notes": ["洛杉矶市中心酒店代客泊车 USD 45/晚，市区景点步行与地铁衔接更省心。"], "timeline": [{"activity": "沿太平洋海岸公路经马里布南下返回洛杉矶市中心酒店停入车库", "kind": "transport", "leg_id": "leg-drive-sb-la", "source_id": "src-ors-us", "time": "09:30-11:40"}, {"activity": "华特迪士尼音乐厅、布罗德现代美术馆与天使铁路缆车漫步", "area": "洛杉矶市中心", "coords": {"lat": 34.055, "lon": -118.25}, "kind": "sightseeing", "source_id": "src-bundled-us", "time": "13:30-17:30"}], "timezone": "America/Los_Angeles", "weather": {"coverage_status": "historical_climate", "forecast_date": "2026-11-11", "source_id": "src-openmeteo-us-era5", "summary": "历史同期气候参考：晴间多云，12-23°C"}}, {"base_place": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "date": "2026-11-12", "day_index": 4, "driving": {"route_id": "route-la-lax-ors", "summary": "洛杉矶市区 -> LAX 机场满油还车（35 km，约 45 min）"}, "energy": {"conclusion": "全程累计 350 km，还车前 5 km 内加满燃油并保留小票。", "source_ids": ["src-ors-us"]}, "food_recommendations": [{"area_or_address": "9149 S Sepulveda Blvd, Los Angeles, CA 90045", "category": "美式现做汉堡", "local_name": "In-N-Out Burger LAX", "name": "In-N-Out 洛杉矶机场店", "price_hint": {"currency": "USD", "max": "18", "min": "12"}, "reason": "飞机起降景观位旁的加州招牌双层汉堡", "source_id": "src-bundled-us"}, {"area_or_address": "1000 Wilshire Blvd, Santa Monica, CA 90401", "category": "加州海鲜", "local_name": "Santa Monica Seafood Market & Cafe", "name": "圣莫尼卡海鲜市场餐厅", "price_hint": {"currency": "USD", "max": "48", "min": "28"}, "reason": "新鲜牡蛎吧与太平洋烤三文鱼", "source_id": "src-bundled-us"}, {"area_or_address": "1929 Hillhurst Ave, Los Angeles, CA 90027", "category": "加州早午餐", "local_name": "Alcove Cafe & Bakery", "name": "好莱坞复古美式餐车馆", "price_hint": {"currency": "USD", "max": "34", "min": "20"}, "reason": "格里菲斯山脚花园庭院轻食与咖啡", "source_id": "src-bundled-us"}], "leg_ids": ["leg-drive-la-lax", "leg-ret-lax-pvg"], "lodging": {"leg_id": "leg-ret-lax-pvg", "name": "西行跨国际日期变更线返程夜航 MU586 机上", "source_id": "src-kiwi-us", "type": "in_transit"}, "notes": ["还车前在 LAX 外围加油站满油归还并保留收据；夜间西行飞越国际日期变更线，跳过当地 11 月 13 日。"], "timeline": [{"activity": "格里菲斯天文台俯瞰洛杉矶盆地与好莱坞标志", "area": "格里菲斯公园", "coords": {"lat": 34.118, "lon": -118.3}, "kind": "sightseeing", "source_id": "src-bundled-us", "time": "10:00-13:00"}, {"activity": "66 号公路终点栈桥与太平洋日落", "area": "圣莫尼卡海滩", "coords": {"lat": 34.009, "lon": -118.497}, "kind": "sightseeing", "source_id": "src-bundled-us", "time": "14:30-17:30"}, {"activity": "机场外围加油站加满油并驾车前往 LAX 租车中心还车", "kind": "transport", "leg_id": "leg-drive-la-lax", "source_id": "src-ors-us", "time": "19:15-20:00"}, {"activity": "还车验车交接并乘免费摆渡车前往 TBIT 航站楼", "kind": "buffer", "leg_id": "leg-drive-la-lax", "source_id": "src-tripcom-us-rental", "time": "20:00-20:30"}, {"activity": "LAX 国际航班值机、行李托运与 TSA 安检（预留 170 分钟）", "kind": "buffer", "leg_id": "leg-ret-lax-pvg", "source_id": "src-kiwi-us", "time": "20:40-23:30"}, {"activity": "航班 MU586 洛杉矶 -> 上海浦东（西行跨越国际日期变更线 +2 日）", "end_day_offset": 2, "end_timezone": "Asia/Shanghai", "kind": "transport", "leg_id": "leg-ret-lax-pvg", "source_id": "src-kiwi-us", "ticket_id": "tkt-lax-pvg-wb", "time": "23:30-05:30"}], "timezone": "America/Los_Angeles", "weather": {"coverage_status": "historical_climate", "forecast_date": "2026-11-12", "source_id": "src-openmeteo-us-era5", "summary": "历史同期气候参考：晴，12-23°C"}}, {"base_place": {"jurisdiction": "CN", "local_name": "Shanghai", "name_zh": "上海", "timezone": "Asia/Shanghai"}, "date": "2026-11-14", "date_gap_reason": "date_line_crossing", "day_index": 5, "food_recommendations": [], "leg_ids": [], "lodging": {"leg_id": "leg-ret-lax-pvg", "name": "清晨抵沪返家休息", "source_id": "src-kiwi-us", "type": "return_home"}, "notes": ["西行跨国际日期变更线落地日（由洛杉矶 2026-11-12 起飞，跳过 2026-11-13，于 2026-11-14 清晨抵沪）。"], "timeline": [{"activity": "上海浦东机场 T1 入境边检、提取行李后乘车返家", "kind": "buffer", "leg_id": "leg-ret-lax-pvg", "source_id": "src-kiwi-us", "time": "05:30-06:35"}], "timezone": "Asia/Shanghai", "weather": {"coverage_status": "historical_climate", "forecast_date": "2026-11-14", "source_id": "src-openmeteo-us-era5", "summary": "历史同期气候参考：多云，11-18°C"}}], "energy_plan": {"options": [{"mandatory_stop_count": 0, "option_id": "opt-flight-rental", "option_name": "直飞 + 洛杉矶机场租车海岸自驾", "template": "flight_rental", "total_distance_km": 350.0, "vehicles": [{"applied_defaults": [], "assumptions": [], "energy_bucket": "gasoline", "energy_type": "gasoline", "kind": "gas_station", "legs": [{"conclusion": "No mandatory energy stop based on range reserve.", "cumulative_km_after": 155.0, "cumulative_km_before": 0.0, "date": "2026-11-10", "day_index": 2, "distance_km": 155.0, "kind": "gas_station", "leg_id": "leg-drive-lax-sb", "mandatory_stop_count": 0, "mode": "rental_car", "overnight_charging_reset": false, "planned_stop_reset": false, "practical_range_km": 480.0, "return_refuel_note": null, "return_refuel_reminder": false, "role": "intercity", "route_id": "route-lax-sb-ors", "stop_trigger": null, "stops": []}, {"conclusion": "No mandatory energy stop based on range reserve.", "cumulative_km_after": 315.0, "cumulative_km_before": 155.0, "date": "2026-11-11", "day_index": 3, "distance_km": 160.0, "kind": "gas_station", "leg_id": "leg-drive-sb-la", "mandatory_stop_count": 0, "mode": "rental_car", "overnight_charging_reset": false, "planned_stop_reset": false, "practical_range_km": 480.0, "return_refuel_note": null, "return_refuel_reminder": false, "role": "intercity", "route_id": "route-sb-la-ors", "stop_trigger": null, "stops": []}, {"conclusion": "No mandatory energy stop based on range reserve. Return-full energy check required before rental drop-off.", "cumulative_km_after": 350.0, "cumulative_km_before": 315.0, "date": "2026-11-12", "day_index": 4, "distance_km": 35.0, "kind": "gas_station", "leg_id": "leg-drive-la-lax", "mandatory_stop_count": 0, "mode": "rental_car", "overnight_charging_reset": false, "planned_stop_reset": false, "practical_range_km": 480.0, "return_refuel_note": "Rental vehicle final leg: verify full-to-full fuel policy and refuel before drop-off.", "return_refuel_reminder": true, "role": "airport_transfer", "route_id": "route-la-lax-ors", "stop_trigger": null, "stops": []}], "mandatory_stop_count": 0, "model": "Toyota Camry (Midsize Sedan)", "needs_rental_vehicle_assumed_risk": false, "ownership": "rental", "practical_range_km": 480.0, "reserve_ratio": 0.2, "spec_source": "explicit", "total_distance_km": 350.0, "usable_range_km": 600.0, "vehicle_class": "compact", "vehicle_id": "veh-us-rental"}]}], "primary_option_id": "opt-flight-rental", "schema_version": "energy_plan.v2", "scope": "primary_option"}, "fx_rates": [{"base": "USD", "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。", "quote": "CNY", "rate": "7.1000", "rate_date": "2026-10-01", "rate_type": "reference_mid", "retrieved_at": "2026-10-01T08:00:00+08:00", "source_id": "src-fx-frankfurter-us"}], "generated_at": "2026-10-01T08:00:00+08:00", "hotels": [{"address": "28 W Cabrillo Blvd, Santa Barbara, CA 93101", "check_in": "2026-11-10", "check_out": "2026-11-11", "city": "圣巴巴拉", "coords": {"lat": 34.409, "lon": -119.693}, "extra_taxes_per_night": {"amount": "34", "currency": "USD"}, "id": "hotel-sb-coast", "jurisdiction": "US", "local_name": "Santa Barbara Harbor View Inn", "name": "圣巴巴拉海滨旅馆", "nightly_rate": {"amount": "240", "currency": "USD"}, "nights": 1, "parking_note": "住客室外停车场 USD 25/晚（出入口清晰）", "rating": "4.6", "rooms": 1, "source_id": "src-tripcom-us-hotel", "taxes_included": false}, {"address": "400 S Figueroa St, Los Angeles, CA 90071", "check_in": "2026-11-11", "check_out": "2026-11-12", "city": "洛杉矶", "coords": {"lat": 34.052, "lon": -118.256}, "extra_taxes_per_night": {"amount": "35", "currency": "USD"}, "id": "hotel-la-downtown", "jurisdiction": "US", "local_name": "Downtown LA Grand Hotel", "name": "洛杉矶市中心大酒店", "nightly_rate": {"amount": "215", "currency": "USD"}, "nights": 1, "parking_note": "地下代客泊车 USD 45/晚（离店前预留 15 分钟取车）", "rating": "4.5", "rooms": 1, "source_id": "src-tripcom-us-hotel", "taxes_included": false}], "risks": [{"code": "overseas_poi_unverified", "details": "未配置商业境外地图 POI Key，圣巴巴拉酒店位置依据 Trip.com 离线快照坐标记录，出发前请核对导航地址与停车入口。", "hotel_id": "hotel-sb-coast", "severity": "medium", "title": "无境外地图 Key 降级：圣巴巴拉酒店 POI 依赖预订快照"}, {"code": "overseas_poi_unverified", "details": "未配置商业境外地图 POI Key，洛杉矶酒店位置依据 Trip.com 离线快照坐标记录，出发前请核对导航地址与代客泊车入口。", "hotel_id": "hotel-la-downtown", "severity": "medium", "title": "无境外地图 Key 降级：洛杉矶酒店 POI 依赖预订快照"}, {"code": "toll_estimate_unverified", "details": "OpenRouteService 仅识别含收费/快速车道（has_tolls=true）而不返回精确过路费，已按 missing_estimate + 保守费率降级留痕。", "route_id": "route-lax-sb-ors", "severity": "medium", "title": "非计费地图源过路费估算降级（LAX -> 圣巴巴拉）"}, {"code": "toll_estimate_unverified", "details": "OpenRouteService 仅识别含收费/快速车道（has_tolls=true）而不返回精确过路费，已按 missing_estimate + 保守费率降级留痕。", "route_id": "route-sb-la-ors", "severity": "medium", "title": "非计费地图源过路费估算降级（圣巴巴拉 -> 洛杉矶）"}], "routes": [{"destination": {"jurisdiction": "US", "local_name": "Santa Barbara", "name_zh": "圣巴巴拉", "timezone": "America/Los_Angeles"}, "distance_km": 155.0, "duration_min": 125, "has_tolls": true, "id": "route-lax-sb-ors", "mode": "rental_car", "origin": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "source_id": "src-ors-us", "toll_status": "missing_estimate", "travel_regions": ["overseas"]}, {"destination": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "distance_km": 160.0, "duration_min": 130, "has_tolls": true, "id": "route-sb-la-ors", "mode": "rental_car", "origin": {"jurisdiction": "US", "local_name": "Santa Barbara", "name_zh": "圣巴巴拉", "timezone": "America/Los_Angeles"}, "source_id": "src-ors-us", "toll_status": "missing_estimate", "travel_regions": ["overseas"]}, {"destination": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "distance_km": 35.0, "duration_min": 45, "has_tolls": false, "id": "route-la-lax-ors", "mode": "rental_car", "origin": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "source_id": "src-ors-us", "toll": {"amount": "0", "currency": "USD"}, "toll_status": "confirmed_zero", "travel_regions": ["overseas"]}, {"destination": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "distance_km": 28.0, "duration_min": 45, "fare": {"amount": "10", "currency": "USD"}, "id": "route-lax-union-flyaway", "mode": "public_transit", "origin": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "source_id": "src-transitous-us", "travel_regions": ["overseas"]}], "schema_version": "trip_bundle.v2", "sources": [{"details": "MU583/MU586 与特价对比班次 PS801/PS802（含税含托运行李）", "id": "src-kiwi-us", "label": "Kiwi 跨太平洋中美往返航班报价", "provider": "Kiwi.com MCP", "provider_id": "kiwi_flights", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"attribution": "Routing by Transitous / MOTIS (public GTFS feeds)", "details": "LAX FlyAway 巴士 USD 10；Amtrak Pacific Surfliner 仅提供时刻表无实价（unavailable_schedule_only），Routing by Transitous / MOTIS (public GTFS feeds)", "id": "src-transitous-us", "label": "Transitous 加州 Amtrak 时刻表与机场巴士", "provider": "Transitous / MOTIS", "provider_id": "transitous", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"attribution": "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors", "details": "LAX<->圣巴巴拉<->洛杉矶距离与耗时，标注含收费路段（tollways），© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors", "id": "src-ors-us", "label": "OpenRouteService 美西驾车路网（含 tollways 检测）", "provider": "OpenRouteService", "provider_id": "openrouteservice", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"details": "2026-10-01 参考中间汇率：USD/CNY=7.1000", "id": "src-fx-frankfurter-us", "label": "Frankfurter v2 美元汇率快照", "provider": "Frankfurter (ECB)", "provider_id": "frankfurter", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"details": "圣巴巴拉海滨旅馆 USD 240/晚 + USD 34 税；洛杉矶市中心大酒店 USD 215/晚 + USD 35 税", "id": "src-tripcom-us-hotel", "label": "Trip.com 圣巴巴拉与洛杉矶酒店离线快照", "provider": "Trip.com snapshot", "provider_id": "tripcom_snapshot", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"details": "Toyota Camry 中型轿车 LAX 机场 3 天 USD 68/天", "id": "src-tripcom-us-rental", "label": "Trip.com 洛杉矶机场租车离线快照", "provider": "Trip.com snapshot", "provider_id": "tripcom_snapshot", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"attribution": "Weather data by Open-Meteo.com (CC BY 4.0)", "covered_dates": ["2026-11-10", "2026-11-11", "2026-11-12", "2026-11-14"], "details": "超 16 天预报窗口切换 ERA5 历史同期气候参考，Weather data by Open-Meteo.com (CC BY 4.0)", "id": "src-openmeteo-us-era5", "label": "Open-Meteo ERA5 5 年历史同期气候基线", "provider": "Open-Meteo", "provider_id": "open_meteo", "retrieved_at": "2026-10-01T08:00:00+08:00"}, {"details": "中国大陆护照赴美 B1/B2 签证与 EVUS 登记说明", "id": "src-official-us-state", "label": "美国国务院签证与 EVUS 官方入口", "provider": "Official Government / Carrier Portal", "provider_id": "official_portal", "retrieved_at": "2026-10-01T08:00:00+08:00", "url": "https://travel.state.gov/content/travel/en/us-visas.html"}, {"details": "加州游客自驾证件、mph 限速与 FasTrak 收费说明", "id": "src-official-us-drive", "label": "美国政府非公民自驾官方说明", "provider": "Official Government / Carrier Portal", "provider_id": "official_portal", "retrieved_at": "2026-10-01T08:00:00+08:00", "url": "https://www.usa.gov/non-citizen-driving"}, {"details": "支付、通讯、Type A/B 120V、911 急救、加州参考油价 USD 1.18/L 与无 Key 降级景点参考", "id": "src-bundled-us", "label": "美国加州实用出行与参考油价基线", "provider": "Bundled reference", "provider_id": "bundled_reference", "retrieved_at": "2026-10-01T08:00:00+08:00"}], "tickets": [{"arrive_at": "2026-11-10T09:30:00-08:00", "carrier": "中国东方航空", "count": 2, "depart_at": "2026-11-10T13:30:00+08:00", "destination_hub": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "duration_min": 720, "fare": {"amount": "4200", "currency": "CNY"}, "fare_status": "live_exact", "flight_details": {"checked_baggage": {"allowance": "2x23kg", "extra_fee": null, "included": true}, "is_self_transfer": false, "refund_change_policy": {"status": "verified", "summary": "起飞前可改签补差价"}, "stops": 0}, "id": "tkt-pvg-lax-eb", "origin_hub": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T1", "timezone": "Asia/Shanghai"}, "provider": "Kiwi.com MCP", "service_no": "MU583", "source_id": "src-kiwi-us", "taxes_included": true, "transport_type": "flight"}, {"arrive_at": "2026-11-14T05:30:00+08:00", "carrier": "中国东方航空", "count": 2, "depart_at": "2026-11-12T23:30:00-08:00", "destination_hub": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T1", "timezone": "Asia/Shanghai"}, "duration_min": 840, "fare": {"amount": "4300", "currency": "CNY"}, "fare_status": "live_exact", "flight_details": {"checked_baggage": {"allowance": "2x23kg", "extra_fee": null, "included": true}, "is_self_transfer": false, "refund_change_policy": {"status": "verified", "summary": "起飞前可改签补差价"}, "stops": 0}, "id": "tkt-lax-pvg-wb", "origin_hub": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "provider": "Kiwi.com MCP", "service_no": "MU586", "source_id": "src-kiwi-us", "taxes_included": true, "transport_type": "flight"}, {"arrive_at": "2026-11-10T10:00:00-08:00", "carrier": "Pacific Saver", "count": 2, "depart_at": "2026-11-10T14:00:00+08:00", "destination_hub": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "duration_min": 720, "fare": {"amount": "2950", "currency": "CNY"}, "fare_status": "live_exact", "flight_details": {"checked_baggage": {"allowance": "23kg", "extra_fee": null, "included": true}, "is_self_transfer": false, "refund_change_policy": {"status": "verified", "summary": "起飞前可改签补差价"}, "stops": 0}, "id": "tkt-pvg-lax-promo-out", "origin_hub": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T1", "timezone": "Asia/Shanghai"}, "provider": "Kiwi.com MCP", "service_no": "PS801", "source_id": "src-kiwi-us", "taxes_included": true, "transport_type": "flight"}, {"arrive_at": "2026-11-14T05:00:00+08:00", "carrier": "Pacific Saver", "count": 2, "depart_at": "2026-11-12T23:00:00-08:00", "destination_hub": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T1", "timezone": "Asia/Shanghai"}, "duration_min": 840, "fare": {"amount": "3050", "currency": "CNY"}, "fare_status": "live_exact", "flight_details": {"checked_baggage": {"allowance": "23kg", "extra_fee": null, "included": true}, "is_self_transfer": false, "refund_change_policy": {"status": "verified", "summary": "起飞前可改签补差价"}, "stops": 0}, "id": "tkt-lax-pvg-promo-ret", "origin_hub": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "provider": "Kiwi.com MCP", "service_no": "PS802", "source_id": "src-kiwi-us", "taxes_included": true, "transport_type": "flight"}, {"arrive_at": "2026-11-10T15:55:00-08:00", "booking_url": "https://www.amtrak.com/", "carrier": "Amtrak Pacific Surfliner", "count": 2, "depart_at": "2026-11-10T13:10:00-08:00", "destination_hub": {"jurisdiction": "US", "local_name": "Santa Barbara", "name_zh": "圣巴巴拉", "timezone": "America/Los_Angeles"}, "duration_min": 165, "fare": null, "fare_status": "unavailable_schedule_only", "id": "tkt-amtrak-la-sb-sched", "origin_hub": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "provider": "Transitous / MOTIS", "service_no": "Amtrak 777", "source_id": "src-transitous-us", "transport_type": "rail"}, {"arrive_at": "2026-11-11T14:15:00-08:00", "booking_url": "https://www.amtrak.com/", "carrier": "Amtrak Pacific Surfliner", "count": 2, "depart_at": "2026-11-11T11:25:00-08:00", "destination_hub": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "duration_min": 170, "fare": null, "fare_status": "unavailable_schedule_only", "id": "tkt-amtrak-sb-la-sched", "origin_hub": {"jurisdiction": "US", "local_name": "Santa Barbara", "name_zh": "圣巴巴拉", "timezone": "America/Los_Angeles"}, "provider": "Transitous / MOTIS", "service_no": "Amtrak 784", "source_id": "src-transitous-us", "transport_type": "rail"}], "transport_options": [{"applicability": "applicable", "id": "opt-flight-rental", "legs": [{"border_crossing": {"from_jurisdiction": "CN", "to_jurisdiction": "US", "type": "international"}, "day_index": 1, "destination": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "id": "leg-out-pvg-lax", "mode": "flight", "origin": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T1", "timezone": "Asia/Shanghai"}, "role": "outbound", "ticket_id": "tkt-pvg-lax-eb"}, {"border_crossing": {"from_jurisdiction": "US", "to_jurisdiction": "US", "type": "none"}, "day_index": 2, "destination": {"jurisdiction": "US", "local_name": "Santa Barbara", "name_zh": "圣巴巴拉", "timezone": "America/Los_Angeles"}, "id": "leg-drive-lax-sb", "mode": "rental_car", "origin": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "role": "intercity", "route_id": "route-lax-sb-ors", "vehicle_id": "veh-us-rental"}, {"border_crossing": {"from_jurisdiction": "US", "to_jurisdiction": "US", "type": "none"}, "day_index": 3, "destination": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "id": "leg-drive-sb-la", "mode": "rental_car", "origin": {"jurisdiction": "US", "local_name": "Santa Barbara", "name_zh": "圣巴巴拉", "timezone": "America/Los_Angeles"}, "role": "intercity", "route_id": "route-sb-la-ors", "vehicle_id": "veh-us-rental"}, {"border_crossing": {"from_jurisdiction": "US", "to_jurisdiction": "US", "type": "none"}, "day_index": 4, "destination": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "id": "leg-drive-la-lax", "mode": "rental_car", "origin": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "role": "airport_transfer", "route_id": "route-la-lax-ors", "vehicle_id": "veh-us-rental"}, {"border_crossing": {"from_jurisdiction": "US", "to_jurisdiction": "CN", "type": "international"}, "day_index": 4, "destination": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T1", "timezone": "Asia/Shanghai"}, "id": "leg-ret-lax-pvg", "mode": "flight", "origin": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "role": "return", "ticket_id": "tkt-lax-pvg-wb"}], "name": "直飞 + 洛杉矶机场租车海岸自驾", "template": "flight_rental"}, {"applicability": "applicable", "id": "opt-flight-rail-degraded", "legs": [{"border_crossing": {"from_jurisdiction": "CN", "to_jurisdiction": "US", "type": "international"}, "day_index": 1, "destination": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "id": "leg-bc-out", "mode": "flight", "origin": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T1", "timezone": "Asia/Shanghai"}, "role": "outbound", "ticket_id": "tkt-pvg-lax-promo-out"}, {"border_crossing": {"from_jurisdiction": "US", "to_jurisdiction": "US", "type": "none"}, "day_index": 2, "destination": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "id": "leg-bc-flyaway", "mode": "public_transit", "origin": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "role": "airport_transfer", "route_id": "route-lax-union-flyaway"}, {"border_crossing": {"from_jurisdiction": "US", "to_jurisdiction": "US", "type": "none"}, "day_index": 2, "destination": {"jurisdiction": "US", "local_name": "Santa Barbara", "name_zh": "圣巴巴拉", "timezone": "America/Los_Angeles"}, "id": "leg-bc-amtrak-out", "mode": "rail", "origin": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "role": "intercity", "ticket_id": "tkt-amtrak-la-sb-sched"}, {"border_crossing": {"from_jurisdiction": "US", "to_jurisdiction": "US", "type": "none"}, "day_index": 3, "destination": {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}, "id": "leg-bc-amtrak-ret", "mode": "rail", "origin": {"jurisdiction": "US", "local_name": "Santa Barbara", "name_zh": "圣巴巴拉", "timezone": "America/Los_Angeles"}, "role": "intercity", "ticket_id": "tkt-amtrak-sb-la-sched"}, {"border_crossing": {"from_jurisdiction": "US", "to_jurisdiction": "CN", "type": "international"}, "day_index": 4, "destination": {"code": "PVG", "jurisdiction": "CN", "local_name": "Shanghai Pudong Intl", "name_zh": "上海浦东国际机场", "terminal": "T1", "timezone": "Asia/Shanghai"}, "id": "leg-bc-ret", "mode": "flight", "origin": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "role": "return", "ticket_id": "tkt-lax-pvg-promo-ret"}], "name": "特价直飞 + Amtrak 海岸铁路（缺实价票面）", "template": "flight_transit"}], "travel_prep": {"disclaimer": "以上美国入境签证、EVUS 电子登记与加州自驾交规仅供参考，出发前请务必通过美国国务院/CBP 官网、加州交通官网及承运航司复核最新规定。", "driving_advisories": [{"eligibility_status": "unilateral_conditional", "jurisdiction": "US", "jurisdiction_name": "美国（加州）", "license_basis": "CN", "official_portal_url": "https://www.usa.gov/non-citizen-driving", "parking_rules_summary": "红线严禁停放，路边咪表留意街道清扫禁停时段，景区与酒店优先入库停放。", "recheck_before_departure": true, "required_documents": ["中国大陆驾照原件", "英文翻译件/公证件", "护照原件", "主驾实体国际信用卡"], "restricted_zones": {"has_zones": false, "summary": "洛杉矶与圣巴巴拉无欧洲式 ZTL，但须留意 HOV 拼车车道人数标识与单行道。"}, "source_id": "src-official-us-drive", "speed_unit": "mph", "toll_system": {"payment_guidance": "取车确认是否开通租车公司 TollPass 或设置导航避开 ExpressLanes。", "schemes": ["electronic_toll"], "summary": "加州部分快速车道（ExpressLanes）与跨湾桥梁采用 FasTrak 无感电子收费。"}, "traffic_side": "RHT"}], "entry_advisories": [{"jurisdictions": ["US"], "official_portal_url": "https://travel.state.gov/content/travel/en/us-visas.html", "passport_basis": "CN", "policy_summary": "中国大陆护照持有效十年 B1/B2 签证赴美，起飞前须确认 EVUS 电子更新状态为 Enrolled 且护照有效期满足入境要求。", "recheck_before_departure": true, "scope": "destination", "source_id": "src-official-us-state", "title": "美国 B1/B2 签证与 EVUS 登记核验", "verification_status": "official_source_checked"}], "practical_essentials": {"connectivity": "购买美国 5 日高速 eSIM 或开通运营商北美漫游流量包。", "emergency_and_local_rules": "紧急报警/急救电话 911；餐厅堂食通常需支付 15%-20% 小费，停车后车内切勿遗留可见贵重物品。", "payments": "Visa/Mastercard/Apple Pay 全程通用，备少量 USD 现金用于代客泊车或行李小费。", "power_and_plugs": "美标 Type A/B 插头，电压 120V/60Hz（两脚扁插与内地一致，三脚须带美标转换头）。", "source_id": "src-bundled-us"}}, "trip": {"border_crossing": {"from_jurisdiction": "CN", "override_reason": null, "to_jurisdiction": "US", "type": "international"}, "currency": "CNY", "days": 5, "destination": "圣巴巴拉、洛杉矶", "destinations": [{"jurisdiction": "US", "local_name": "Santa Barbara", "name_zh": "圣巴巴拉", "timezone": "America/Los_Angeles"}, {"jurisdiction": "US", "local_name": "Los Angeles", "name_zh": "洛杉矶", "timezone": "America/Los_Angeles"}], "end_date": "2026-11-14", "origin": {"jurisdiction": "CN", "local_name": "Shanghai", "name_zh": "上海", "timezone": "Asia/Shanghai"}, "preferences": {"budget_tier": "comfort", "compare_modes": ["flight_rental", "flight_transit"], "priority": "balanced"}, "rooms": 1, "start_date": "2026-11-10", "title": "上海至美西（圣巴巴拉/洛杉矶）5日跨日界线无Key降级游", "travel_regions": ["mainland_china", "overseas"], "traveler_documents": {"driver_license_jurisdictions": ["CN"], "passport_jurisdictions": ["CN"]}, "travelers": 2}, "vehicles": [{"energy_type": "gasoline", "fuel_consumption_l_per_100km": 7.2, "fuel_price_per_l": {"amount": "1.18", "currency": "USD"}, "fuel_price_source_id": "src-bundled-us", "id": "veh-us-rental", "model": "Toyota Camry (Midsize Sedan)", "ownership": "rental", "rental_terms": {"daily_rate": {"amount": "68", "currency": "USD"}, "dropoff_place": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "pickup_place": {"code": "LAX", "jurisdiction": "US", "local_name": "Los Angeles Intl", "name_zh": "洛杉矶国际机场", "terminal": "TBIT", "timezone": "America/Los_Angeles"}, "rental_days": 3, "source_id": "src-tripcom-us-rental"}, "reserve_ratio": 0.2, "spec_source": "explicit", "usable_range_km": 600, "vehicle_class": "compact"}]}
+{
+  "cost_comparison": {
+    "blocked_contenders": [
+      {
+        "door_to_door_min": 2440,
+        "known_lower_bound": "16856.40",
+        "missing_required": [
+          "opt-flight-rail-degraded ticket tkt-amtrak-la-sb-sched fare (unavailable_schedule_only)",
+          "opt-flight-rail-degraded ticket tkt-amtrak-sb-la-sched fare (unavailable_schedule_only)"
+        ],
+        "name": "特价直飞 + Amtrak 海岸铁路（缺实价票面）",
+        "option_id": "opt-flight-rail-degraded",
+        "reason": "已知下界成本（16856.40 CNY）不高于主推方案（23259.62 CNY）；缺失：opt-flight-rail-degraded ticket tkt-amtrak-la-sb-sched fare (unavailable_schedule_only)、opt-flight-rail-degraded ticket tkt-amtrak-sb-la-sched fare (unavailable_schedule_only)。",
+        "triggers": [
+          "lower_bound_cost"
+        ]
+      }
+    ],
+    "fx_rates_used": [
+      {
+        "base": "USD",
+        "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。",
+        "quote": "CNY",
+        "rate": "7.1000",
+        "rate_date": "2026-10-01",
+        "rate_type": "reference_mid",
+        "retrieved_at": "2026-10-01T08:00:00+08:00",
+        "source_id": "src-fx-frankfurter-us"
+      }
+    ],
+    "options": [
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "缺失精确过路费路段按 0.06 USD/km 估算。",
+          "燃油费用按 7.2 L/100km、油价 1.18 USD/L 估算。",
+          "租车按 68 USD/天 × 3 天计入。",
+          "停车按 35 USD/天 × 3 个用车日估算。"
+        ],
+        "components": {
+          "driving_energy": "211.13",
+          "hotels": "3720.40",
+          "parking": "745.50",
+          "rental": "1448.40",
+          "tickets": "17000.00",
+          "tolls": "134.19"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 2325,
+          "driving_fatigue": "low",
+          "in_destination_driving_min": 0,
+          "max_daily_driving_min": 130,
+          "self_transfer_count": 0,
+          "total_driving_km": 350.0,
+          "total_driving_min": 300,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "直飞 + 洛杉矶机场租车海岸自驾",
+        "not_applicable_reason": null,
+        "option_id": "opt-flight-rental",
+        "original_currency_components": {
+          "driving_energy": {
+            "USD": "29.74"
+          },
+          "hotels": {
+            "USD": "524.00"
+          },
+          "parking": {
+            "USD": "105.00"
+          },
+          "rental": {
+            "USD": "204.00"
+          },
+          "tickets": {
+            "CNY": "17000.00"
+          },
+          "tolls": {
+            "USD": "18.90"
+          }
+        },
+        "original_currency_totals": {
+          "CNY": "17000.00",
+          "USD": "881.64"
+        },
+        "scores": {
+          "badges": [
+            "条件推荐",
+            "最低总价",
+            "最快门到门",
+            "零中转"
+          ],
+          "cost": 100.0,
+          "driving_comfort": 88.8,
+          "duration": 100.0,
+          "total": 98.3,
+          "transfers": 100.0
+        },
+        "status": "complete",
+        "template": "flight_rental",
+        "total": "23259.62",
+        "total_range": null
+      },
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "市内交通按 28 USD/天 × 5 天估算。"
+        ],
+        "components": {
+          "hotels": "3720.40",
+          "hub_transfers": "142.00",
+          "local_transit": "994.00",
+          "tickets": "12000.00"
+        },
+        "is_blocked_contender": true,
+        "metrics": {
+          "door_to_door_min": 2440,
+          "driving_fatigue": "none",
+          "in_destination_driving_min": 0,
+          "max_daily_driving_min": 0,
+          "self_transfer_count": 0,
+          "total_driving_km": 0.0,
+          "total_driving_min": 0,
+          "transfer_count": 0
+        },
+        "missing_required": [
+          "opt-flight-rail-degraded ticket tkt-amtrak-la-sb-sched fare (unavailable_schedule_only)",
+          "opt-flight-rail-degraded ticket tkt-amtrak-sb-la-sched fare (unavailable_schedule_only)"
+        ],
+        "name": "特价直飞 + Amtrak 海岸铁路（缺实价票面）",
+        "not_applicable_reason": null,
+        "option_id": "opt-flight-rail-degraded",
+        "original_currency_components": {
+          "hotels": {
+            "USD": "524.00"
+          },
+          "hub_transfers": {
+            "USD": "20.00"
+          },
+          "local_transit": {
+            "USD": "140.00"
+          },
+          "tickets": {
+            "CNY": "12000.00"
+          }
+        },
+        "original_currency_totals": {
+          "CNY": "12000.00",
+          "USD": "684.00"
+        },
+        "scores": null,
+        "status": "incomplete",
+        "template": "flight_transit",
+        "total": "16856.40",
+        "total_range": null
+      }
+    ],
+    "priority_profile": "balanced",
+    "recommendation_status": "conditional",
+    "recommendation_summary": {
+      "headline_zh": "条件推荐「直飞 + 洛杉矶机场租车海岸自驾」（均衡优先，综合分 98.3，估算总额 23259.62 CNY）；存在 1 个未补全潜在竞争方案（特价直飞 + Amtrak 海岸铁路（缺实价票面））。",
+      "reasons_zh": [
+        "在「均衡优先」权重下综合得分 98.3（成本 100.0 / 耗时 100.0 / 中转 100.0 / 驾驶轻松度 88.8）。",
+        "门到门耗时约 38小时45分钟，中转 0 次（自助中转 0 次），驾驶疲劳等级为低疲劳。",
+        "条件提醒：潜在竞争方案「特价直飞 + Amtrak 海岸铁路（缺实价票面）」已知下界成本（16856.40 CNY）不高于主推方案（23259.62 CNY）；缺失：opt-flight-rail-degraded ticket tkt-amtrak-la-sb-sched fare (unavailable_schedule_only)、opt-flight-rail-degraded ticket tkt-amtrak-sb-la-sched fare (unavailable_schedule_only)。"
+      ],
+      "vs_fastest": "为当前全部可比方案中门到门耗时最短方案（38小时45分钟）。",
+      "vs_lowest_cost": "为当前全部可比方案中总价最低方案（23259.62 CNY）。"
+    },
+    "recommended_option_id": "opt-flight-rental",
+    "schema_version": "cost_comparison.v2",
+    "settlement_currency": "CNY",
+    "weights": {
+      "cost": 40,
+      "driving_comfort": 15,
+      "duration": 30,
+      "transfers": 15
+    }
+  },
+  "cost_inputs": {
+    "by_option": {
+      "opt-flight-rail-degraded": {
+        "local_transit_per_day": {
+          "amount": "28",
+          "currency": "USD"
+        }
+      },
+      "opt-flight-rental": {
+        "parking_per_day": {
+          "amount": "35",
+          "currency": "USD"
+        },
+        "toll_per_km": {
+          "amount": "0.06",
+          "currency": "USD"
+        }
+      }
+    },
+    "meals_per_person_per_day": {
+      "amount": "65",
+      "currency": "USD"
+    }
+  },
+  "daily_plan_option_id": "opt-flight-rental",
+  "daily_plans": [
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "local_name": "Shanghai",
+        "name_zh": "上海",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-11-10",
+      "day_index": 1,
+      "food_recommendations": [],
+      "leg_ids": [
+        "leg-out-pvg-lax"
+      ],
+      "lodging": {
+        "leg_id": "leg-out-pvg-lax",
+        "name": "东行跨国际日期变更线航班 MU583 机上",
+        "source_id": "src-kiwi-us",
+        "type": "in_transit"
+      },
+      "notes": [
+        "东行跨太平洋跨越国际日期变更线，抵达洛杉矶当地时间仍为 11 月 10 日上午（重复当地日期）。"
+      ],
+      "timeline": [
+        {
+          "activity": "浦东机场 T1 国际航班值机、托运、EVUS 核验与边检安检",
+          "kind": "buffer",
+          "leg_id": "leg-out-pvg-lax",
+          "source_id": "src-kiwi-us",
+          "time": "10:45-13:30"
+        },
+        {
+          "activity": "航班 MU583 上海浦东 -> 洛杉矶（东行跨越国际日期变更线，同日清晨抵达）",
+          "end_day_offset": 0,
+          "end_timezone": "America/Los_Angeles",
+          "kind": "transport",
+          "leg_id": "leg-out-pvg-lax",
+          "source_id": "src-kiwi-us",
+          "ticket_id": "tkt-pvg-lax-eb",
+          "time": "13:30-09:30"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "historical_climate",
+        "forecast_date": "2026-11-10",
+        "source_id": "src-openmeteo-us-era5",
+        "summary": "历史同期气候参考：多云，12-19°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "US",
+        "local_name": "Santa Barbara",
+        "name_zh": "圣巴巴拉",
+        "timezone": "America/Los_Angeles"
+      },
+      "date": "2026-11-10",
+      "date_repeat_reason": "date_line_crossing",
+      "day_index": 2,
+      "driving": {
+        "route_id": "route-lax-sb-ors",
+        "summary": "LAX 机场取车 -> 太平洋海岸公路驶抵圣巴巴拉（155 km，约 2h）"
+      },
+      "energy": {
+        "conclusion": "满油取车（安全续航 480 km），本日 155 km 无需途中加油。",
+        "source_ids": [
+          "src-ors-us"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "230 Stearns Wharf, Santa Barbara, CA 93101",
+          "category": "海滨海鲜",
+          "local_name": "Santa Barbara Shellfish Company",
+          "name": "圣巴巴拉贝壳海鲜餐厅",
+          "price_hint": {
+            "currency": "USD",
+            "max": "52",
+            "min": "30"
+          },
+          "reason": "木栈道尽头现煮珍宝蟹与蛤蜊浓汤",
+          "source_id": "src-bundled-us"
+        },
+        {
+          "area_or_address": "119 Harbor Way, Santa Barbara, CA 93109",
+          "category": "加州海鲜",
+          "local_name": "Brophy Bros. Restaurant & Clam Bar",
+          "name": "布罗菲兄弟海港餐厅",
+          "price_hint": {
+            "currency": "USD",
+            "max": "48",
+            "min": "28"
+          },
+          "reason": "俯瞰游艇港口的经典炸鱼薯条与生蚝",
+          "source_id": "src-bundled-us"
+        },
+        {
+          "area_or_address": "622 N Milpas St, Santa Barbara, CA 93103",
+          "category": "墨西哥卷饼",
+          "local_name": "La Super-Rica Taqueria",
+          "name": "拉苏佩里卡塔可老店",
+          "price_hint": {
+            "currency": "USD",
+            "max": "22",
+            "min": "14"
+          },
+          "reason": "手工玉米饼现烤芝士牛肉塔可",
+          "source_id": "src-bundled-us"
+        }
+      ],
+      "leg_ids": [
+        "leg-drive-lax-sb"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 34.409,
+          "lon": -119.693
+        },
+        "hotel_id": "hotel-sb-coast",
+        "name": "圣巴巴拉海滨旅馆",
+        "source_id": "src-tripcom-us-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "与第 1 天相同当地日期（东行跨日界线重复日）；无境外地图 Key 降级条件下请出发前在离线地图二次核对酒店停车入口。"
+      ],
+      "timeline": [
+        {
+          "activity": "LAX TBIT 入境边检、提取行李与海关通关",
+          "kind": "buffer",
+          "leg_id": "leg-out-pvg-lax",
+          "source_id": "src-kiwi-us",
+          "time": "09:30-10:45"
+        },
+        {
+          "activity": "LAX 租车中心核验驾照翻译件、满油取车并设置避开无感收费道",
+          "kind": "buffer",
+          "leg_id": "leg-drive-lax-sb",
+          "source_id": "src-tripcom-us-rental",
+          "time": "10:55-11:40"
+        },
+        {
+          "activity": "沿 US-101 海岸公路自驾北上圣巴巴拉海滨旅馆",
+          "kind": "transport",
+          "leg_id": "leg-drive-lax-sb",
+          "source_id": "src-ors-us",
+          "time": "11:40-13:45"
+        },
+        {
+          "activity": "斯特恩斯码头日落漫步与西班牙风格州街步行游览",
+          "area": "圣巴巴拉海岸与州街",
+          "coords": {
+            "lat": 34.41,
+            "lon": -119.686
+          },
+          "kind": "sightseeing",
+          "source_id": "src-bundled-us",
+          "time": "15:00-17:45"
+        }
+      ],
+      "timezone": "America/Los_Angeles",
+      "weather": {
+        "coverage_status": "historical_climate",
+        "forecast_date": "2026-11-10",
+        "source_id": "src-openmeteo-us-era5",
+        "summary": "历史同期气候参考：晴朗，11-22°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "US",
+        "local_name": "Los Angeles",
+        "name_zh": "洛杉矶",
+        "timezone": "America/Los_Angeles"
+      },
+      "date": "2026-11-11",
+      "day_index": 3,
+      "driving": {
+        "route_id": "route-sb-la-ors",
+        "summary": "圣巴巴拉 -> 马里布海岸 -> 洛杉矶市中心（160 km，约 2h10m）"
+      },
+      "energy": {
+        "conclusion": "两日累计 315 km 仍在单箱安全续航（480 km）内。",
+        "source_ids": [
+          "src-ors-us"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "317 S Broadway, Los Angeles, CA 90013",
+          "category": "综合市集",
+          "local_name": "Grand Central Market",
+          "name": "中央市场美食广场",
+          "price_hint": {
+            "currency": "USD",
+            "max": "32",
+            "min": "18"
+          },
+          "reason": "洛杉矶百年多元餐饮市集（Eggslut 与墨式烤肉）",
+          "source_id": "src-bundled-us"
+        },
+        {
+          "area_or_address": "327 E 1st St, Los Angeles, CA 90012",
+          "category": "日式拉面",
+          "local_name": "Daikokuya Little Tokyo",
+          "name": "小东京大黑家拉面",
+          "price_hint": {
+            "currency": "USD",
+            "max": "28",
+            "min": "18"
+          },
+          "reason": "洛杉矶小东京人气浓汤豚骨拉面",
+          "source_id": "src-bundled-us"
+        },
+        {
+          "area_or_address": "700 S Grand Ave, Los Angeles, CA 90017",
+          "category": "意式餐酒与马卡龙",
+          "local_name": "Bottega Louie",
+          "name": "博特加路易意式烘焙餐馆",
+          "price_hint": {
+            "currency": "USD",
+            "max": "55",
+            "min": "32"
+          },
+          "reason": "挑高大厅窑烤披萨与招牌法式马卡龙",
+          "source_id": "src-bundled-us"
+        }
+      ],
+      "leg_ids": [
+        "leg-drive-sb-la"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 34.052,
+          "lon": -118.256
+        },
+        "hotel_id": "hotel-la-downtown",
+        "name": "洛杉矶市中心大酒店",
+        "source_id": "src-tripcom-us-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "洛杉矶市中心酒店代客泊车 USD 45/晚，市区景点步行与地铁衔接更省心。"
+      ],
+      "timeline": [
+        {
+          "activity": "沿太平洋海岸公路经马里布南下返回洛杉矶市中心酒店停入车库",
+          "kind": "transport",
+          "leg_id": "leg-drive-sb-la",
+          "source_id": "src-ors-us",
+          "time": "09:30-11:40"
+        },
+        {
+          "activity": "华特迪士尼音乐厅、布罗德现代美术馆与天使铁路缆车漫步",
+          "area": "洛杉矶市中心",
+          "coords": {
+            "lat": 34.055,
+            "lon": -118.25
+          },
+          "kind": "sightseeing",
+          "source_id": "src-bundled-us",
+          "time": "13:30-17:30"
+        }
+      ],
+      "timezone": "America/Los_Angeles",
+      "weather": {
+        "coverage_status": "historical_climate",
+        "forecast_date": "2026-11-11",
+        "source_id": "src-openmeteo-us-era5",
+        "summary": "历史同期气候参考：晴间多云，12-23°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "US",
+        "local_name": "Los Angeles",
+        "name_zh": "洛杉矶",
+        "timezone": "America/Los_Angeles"
+      },
+      "date": "2026-11-12",
+      "day_index": 4,
+      "driving": {
+        "route_id": "route-la-lax-ors",
+        "summary": "洛杉矶市区 -> LAX 机场满油还车（35 km，约 45 min）"
+      },
+      "energy": {
+        "conclusion": "全程累计 350 km，还车前 5 km 内加满燃油并保留小票。",
+        "source_ids": [
+          "src-ors-us"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "9149 S Sepulveda Blvd, Los Angeles, CA 90045",
+          "category": "美式现做汉堡",
+          "local_name": "In-N-Out Burger LAX",
+          "name": "In-N-Out 洛杉矶机场店",
+          "price_hint": {
+            "currency": "USD",
+            "max": "18",
+            "min": "12"
+          },
+          "reason": "飞机起降景观位旁的加州招牌双层汉堡",
+          "source_id": "src-bundled-us"
+        },
+        {
+          "area_or_address": "1000 Wilshire Blvd, Santa Monica, CA 90401",
+          "category": "加州海鲜",
+          "local_name": "Santa Monica Seafood Market & Cafe",
+          "name": "圣莫尼卡海鲜市场餐厅",
+          "price_hint": {
+            "currency": "USD",
+            "max": "48",
+            "min": "28"
+          },
+          "reason": "新鲜牡蛎吧与太平洋烤三文鱼",
+          "source_id": "src-bundled-us"
+        },
+        {
+          "area_or_address": "1929 Hillhurst Ave, Los Angeles, CA 90027",
+          "category": "加州早午餐",
+          "local_name": "Alcove Cafe & Bakery",
+          "name": "好莱坞复古美式餐车馆",
+          "price_hint": {
+            "currency": "USD",
+            "max": "34",
+            "min": "20"
+          },
+          "reason": "格里菲斯山脚花园庭院轻食与咖啡",
+          "source_id": "src-bundled-us"
+        }
+      ],
+      "leg_ids": [
+        "leg-drive-la-lax",
+        "leg-ret-lax-pvg"
+      ],
+      "lodging": {
+        "leg_id": "leg-ret-lax-pvg",
+        "name": "西行跨国际日期变更线返程夜航 MU586 机上",
+        "source_id": "src-kiwi-us",
+        "type": "in_transit"
+      },
+      "notes": [
+        "还车前在 LAX 外围加油站满油归还并保留收据；夜间西行飞越国际日期变更线，跳过当地 11 月 13 日。"
+      ],
+      "timeline": [
+        {
+          "activity": "格里菲斯天文台俯瞰洛杉矶盆地与好莱坞标志",
+          "area": "格里菲斯公园",
+          "coords": {
+            "lat": 34.118,
+            "lon": -118.3
+          },
+          "kind": "sightseeing",
+          "source_id": "src-bundled-us",
+          "time": "10:00-13:00"
+        },
+        {
+          "activity": "66 号公路终点栈桥与太平洋日落",
+          "area": "圣莫尼卡海滩",
+          "coords": {
+            "lat": 34.009,
+            "lon": -118.497
+          },
+          "kind": "sightseeing",
+          "source_id": "src-bundled-us",
+          "time": "14:30-17:30"
+        },
+        {
+          "activity": "机场外围加油站加满油并驾车前往 LAX 租车中心还车",
+          "kind": "transport",
+          "leg_id": "leg-drive-la-lax",
+          "source_id": "src-ors-us",
+          "time": "19:15-20:00"
+        },
+        {
+          "activity": "还车验车交接并乘免费摆渡车前往 TBIT 航站楼",
+          "kind": "buffer",
+          "leg_id": "leg-drive-la-lax",
+          "source_id": "src-tripcom-us-rental",
+          "time": "20:00-20:30"
+        },
+        {
+          "activity": "LAX 国际航班值机、行李托运与 TSA 安检（预留 170 分钟）",
+          "kind": "buffer",
+          "leg_id": "leg-ret-lax-pvg",
+          "source_id": "src-kiwi-us",
+          "time": "20:40-23:30"
+        },
+        {
+          "activity": "航班 MU586 洛杉矶 -> 上海浦东（西行跨越国际日期变更线 +2 日）",
+          "end_day_offset": 2,
+          "end_timezone": "Asia/Shanghai",
+          "kind": "transport",
+          "leg_id": "leg-ret-lax-pvg",
+          "source_id": "src-kiwi-us",
+          "ticket_id": "tkt-lax-pvg-wb",
+          "time": "23:30-05:30"
+        }
+      ],
+      "timezone": "America/Los_Angeles",
+      "weather": {
+        "coverage_status": "historical_climate",
+        "forecast_date": "2026-11-12",
+        "source_id": "src-openmeteo-us-era5",
+        "summary": "历史同期气候参考：晴，12-23°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "local_name": "Shanghai",
+        "name_zh": "上海",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-11-14",
+      "date_gap_reason": "date_line_crossing",
+      "day_index": 5,
+      "food_recommendations": [],
+      "leg_ids": [],
+      "lodging": {
+        "leg_id": "leg-ret-lax-pvg",
+        "name": "清晨抵沪返家休息",
+        "source_id": "src-kiwi-us",
+        "type": "return_home"
+      },
+      "notes": [
+        "西行跨国际日期变更线落地日（由洛杉矶 2026-11-12 起飞，跳过 2026-11-13，于 2026-11-14 清晨抵沪）。"
+      ],
+      "timeline": [
+        {
+          "activity": "上海浦东机场 T1 入境边检、提取行李后乘车返家",
+          "kind": "buffer",
+          "leg_id": "leg-ret-lax-pvg",
+          "source_id": "src-kiwi-us",
+          "time": "05:30-06:35"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "historical_climate",
+        "forecast_date": "2026-11-14",
+        "source_id": "src-openmeteo-us-era5",
+        "summary": "历史同期气候参考：多云，11-18°C"
+      }
+    }
+  ],
+  "energy_plan": {
+    "options": [
+      {
+        "mandatory_stop_count": 0,
+        "option_id": "opt-flight-rental",
+        "option_name": "直飞 + 洛杉矶机场租车海岸自驾",
+        "template": "flight_rental",
+        "total_distance_km": 350.0,
+        "vehicles": [
+          {
+            "applied_defaults": [],
+            "assumptions": [],
+            "energy_bucket": "gasoline",
+            "energy_type": "gasoline",
+            "kind": "gas_station",
+            "legs": [
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 155.0,
+                "cumulative_km_before": 0.0,
+                "date": "2026-11-10",
+                "day_index": 2,
+                "distance_km": 155.0,
+                "kind": "gas_station",
+                "leg_id": "leg-drive-lax-sb",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 480.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "intercity",
+                "route_id": "route-lax-sb-ors",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 315.0,
+                "cumulative_km_before": 155.0,
+                "date": "2026-11-11",
+                "day_index": 3,
+                "distance_km": 160.0,
+                "kind": "gas_station",
+                "leg_id": "leg-drive-sb-la",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 480.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "intercity",
+                "route_id": "route-sb-la-ors",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve. Return-full energy check required before rental drop-off.",
+                "cumulative_km_after": 350.0,
+                "cumulative_km_before": 315.0,
+                "date": "2026-11-12",
+                "day_index": 4,
+                "distance_km": 35.0,
+                "kind": "gas_station",
+                "leg_id": "leg-drive-la-lax",
+                "mandatory_stop_count": 0,
+                "mode": "rental_car",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 480.0,
+                "return_refuel_note": "Rental vehicle final leg: verify full-to-full fuel policy and refuel before drop-off.",
+                "return_refuel_reminder": true,
+                "role": "airport_transfer",
+                "route_id": "route-la-lax-ors",
+                "stop_trigger": null,
+                "stops": []
+              }
+            ],
+            "mandatory_stop_count": 0,
+            "model": "Toyota Camry (Midsize Sedan)",
+            "needs_rental_vehicle_assumed_risk": false,
+            "ownership": "rental",
+            "practical_range_km": 480.0,
+            "reserve_ratio": 0.2,
+            "spec_source": "explicit",
+            "total_distance_km": 350.0,
+            "usable_range_km": 600.0,
+            "vehicle_class": "compact",
+            "vehicle_id": "veh-us-rental"
+          }
+        ]
+      }
+    ],
+    "primary_option_id": "opt-flight-rental",
+    "schema_version": "energy_plan.v2",
+    "scope": "primary_option"
+  },
+  "fx_rates": [
+    {
+      "base": "USD",
+      "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。",
+      "quote": "CNY",
+      "rate": "7.1000",
+      "rate_date": "2026-10-01",
+      "rate_type": "reference_mid",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "source_id": "src-fx-frankfurter-us"
+    }
+  ],
+  "generated_at": "2026-10-01T08:00:00+08:00",
+  "hotels": [
+    {
+      "address": "28 W Cabrillo Blvd, Santa Barbara, CA 93101",
+      "check_in": "2026-11-10",
+      "check_out": "2026-11-11",
+      "city": "圣巴巴拉",
+      "coords": {
+        "lat": 34.409,
+        "lon": -119.693
+      },
+      "extra_taxes_per_night": {
+        "amount": "34",
+        "currency": "USD"
+      },
+      "id": "hotel-sb-coast",
+      "jurisdiction": "US",
+      "local_name": "Santa Barbara Harbor View Inn",
+      "name": "圣巴巴拉海滨旅馆",
+      "nightly_rate": {
+        "amount": "240",
+        "currency": "USD"
+      },
+      "nights": 1,
+      "parking_note": "住客室外停车场 USD 25/晚（出入口清晰）",
+      "rating": "4.6",
+      "rooms": 1,
+      "source_id": "src-tripcom-us-hotel",
+      "taxes_included": false
+    },
+    {
+      "address": "400 S Figueroa St, Los Angeles, CA 90071",
+      "check_in": "2026-11-11",
+      "check_out": "2026-11-12",
+      "city": "洛杉矶",
+      "coords": {
+        "lat": 34.052,
+        "lon": -118.256
+      },
+      "extra_taxes_per_night": {
+        "amount": "35",
+        "currency": "USD"
+      },
+      "id": "hotel-la-downtown",
+      "jurisdiction": "US",
+      "local_name": "Downtown LA Grand Hotel",
+      "name": "洛杉矶市中心大酒店",
+      "nightly_rate": {
+        "amount": "215",
+        "currency": "USD"
+      },
+      "nights": 1,
+      "parking_note": "地下代客泊车 USD 45/晚（离店前预留 15 分钟取车）",
+      "rating": "4.5",
+      "rooms": 1,
+      "source_id": "src-tripcom-us-hotel",
+      "taxes_included": false
+    }
+  ],
+  "risks": [
+    {
+      "code": "overseas_poi_unverified",
+      "details": "未配置商业境外地图 POI Key，圣巴巴拉酒店位置依据 Trip.com 离线快照坐标记录，出发前请核对导航地址与停车入口。",
+      "hotel_id": "hotel-sb-coast",
+      "severity": "medium",
+      "title": "无境外地图 Key 降级：圣巴巴拉酒店 POI 依赖预订快照"
+    },
+    {
+      "code": "overseas_poi_unverified",
+      "details": "未配置商业境外地图 POI Key，洛杉矶酒店位置依据 Trip.com 离线快照坐标记录，出发前请核对导航地址与代客泊车入口。",
+      "hotel_id": "hotel-la-downtown",
+      "severity": "medium",
+      "title": "无境外地图 Key 降级：洛杉矶酒店 POI 依赖预订快照"
+    },
+    {
+      "code": "toll_estimate_unverified",
+      "details": "OpenRouteService 仅识别含收费/快速车道（has_tolls=true）而不返回精确过路费，已按 missing_estimate + 保守费率降级留痕。",
+      "route_id": "route-lax-sb-ors",
+      "severity": "medium",
+      "title": "非计费地图源过路费估算降级（LAX -> 圣巴巴拉）"
+    },
+    {
+      "code": "toll_estimate_unverified",
+      "details": "OpenRouteService 仅识别含收费/快速车道（has_tolls=true）而不返回精确过路费，已按 missing_estimate + 保守费率降级留痕。",
+      "route_id": "route-sb-la-ors",
+      "severity": "medium",
+      "title": "非计费地图源过路费估算降级（圣巴巴拉 -> 洛杉矶）"
+    }
+  ],
+  "routes": [
+    {
+      "destination": {
+        "jurisdiction": "US",
+        "local_name": "Santa Barbara",
+        "name_zh": "圣巴巴拉",
+        "timezone": "America/Los_Angeles"
+      },
+      "distance_km": 155.0,
+      "duration_min": 125,
+      "has_tolls": true,
+      "id": "route-lax-sb-ors",
+      "mode": "rental_car",
+      "origin": {
+        "code": "LAX",
+        "jurisdiction": "US",
+        "local_name": "Los Angeles Intl",
+        "name_zh": "洛杉矶国际机场",
+        "terminal": "TBIT",
+        "timezone": "America/Los_Angeles"
+      },
+      "source_id": "src-ors-us",
+      "toll_status": "missing_estimate",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "US",
+        "local_name": "Los Angeles",
+        "name_zh": "洛杉矶",
+        "timezone": "America/Los_Angeles"
+      },
+      "distance_km": 160.0,
+      "duration_min": 130,
+      "has_tolls": true,
+      "id": "route-sb-la-ors",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "US",
+        "local_name": "Santa Barbara",
+        "name_zh": "圣巴巴拉",
+        "timezone": "America/Los_Angeles"
+      },
+      "source_id": "src-ors-us",
+      "toll_status": "missing_estimate",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "code": "LAX",
+        "jurisdiction": "US",
+        "local_name": "Los Angeles Intl",
+        "name_zh": "洛杉矶国际机场",
+        "terminal": "TBIT",
+        "timezone": "America/Los_Angeles"
+      },
+      "distance_km": 35.0,
+      "duration_min": 45,
+      "has_tolls": false,
+      "id": "route-la-lax-ors",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "US",
+        "local_name": "Los Angeles",
+        "name_zh": "洛杉矶",
+        "timezone": "America/Los_Angeles"
+      },
+      "source_id": "src-ors-us",
+      "toll": {
+        "amount": "0",
+        "currency": "USD"
+      },
+      "toll_status": "confirmed_zero",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "US",
+        "local_name": "Los Angeles",
+        "name_zh": "洛杉矶",
+        "timezone": "America/Los_Angeles"
+      },
+      "distance_km": 28.0,
+      "duration_min": 45,
+      "fare": {
+        "amount": "10",
+        "currency": "USD"
+      },
+      "id": "route-lax-union-flyaway",
+      "mode": "public_transit",
+      "origin": {
+        "code": "LAX",
+        "jurisdiction": "US",
+        "local_name": "Los Angeles Intl",
+        "name_zh": "洛杉矶国际机场",
+        "terminal": "TBIT",
+        "timezone": "America/Los_Angeles"
+      },
+      "source_id": "src-transitous-us",
+      "travel_regions": [
+        "overseas"
+      ]
+    }
+  ],
+  "schema_version": "trip_bundle.v2",
+  "sources": [
+    {
+      "details": "MU583/MU586 与特价对比班次 PS801/PS802（含税含托运行李）",
+      "id": "src-kiwi-us",
+      "label": "Kiwi 跨太平洋中美往返航班报价",
+      "provider": "Kiwi.com MCP",
+      "provider_id": "kiwi_flights",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "attribution": "Routing by Transitous / MOTIS (public GTFS feeds)",
+      "details": "LAX FlyAway 巴士 USD 10；Amtrak Pacific Surfliner 仅提供时刻表无实价（unavailable_schedule_only），Routing by Transitous / MOTIS (public GTFS feeds)",
+      "id": "src-transitous-us",
+      "label": "Transitous 加州 Amtrak 时刻表与机场巴士",
+      "provider": "Transitous / MOTIS",
+      "provider_id": "transitous",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "attribution": "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors",
+      "details": "LAX<->圣巴巴拉<->洛杉矶距离与耗时，标注含收费路段（tollways），© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors",
+      "id": "src-ors-us",
+      "label": "OpenRouteService 美西驾车路网（含 tollways 检测）",
+      "provider": "OpenRouteService",
+      "provider_id": "openrouteservice",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "details": "2026-10-01 参考中间汇率：USD/CNY=7.1000",
+      "id": "src-fx-frankfurter-us",
+      "label": "Frankfurter v2 美元汇率快照",
+      "provider": "Frankfurter (ECB)",
+      "provider_id": "frankfurter",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "details": "圣巴巴拉海滨旅馆 USD 240/晚 + USD 34 税；洛杉矶市中心大酒店 USD 215/晚 + USD 35 税",
+      "id": "src-tripcom-us-hotel",
+      "label": "Trip.com 圣巴巴拉与洛杉矶酒店离线快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "details": "Toyota Camry 中型轿车 LAX 机场 3 天 USD 68/天",
+      "id": "src-tripcom-us-rental",
+      "label": "Trip.com 洛杉矶机场租车离线快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)",
+      "covered_dates": [
+        "2026-11-10",
+        "2026-11-11",
+        "2026-11-12",
+        "2026-11-14"
+      ],
+      "details": "超 16 天预报窗口切换 ERA5 历史同期气候参考，Weather data by Open-Meteo.com (CC BY 4.0)",
+      "id": "src-openmeteo-us-era5",
+      "label": "Open-Meteo ERA5 5 年历史同期气候基线",
+      "provider": "Open-Meteo",
+      "provider_id": "open_meteo",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    },
+    {
+      "details": "中国大陆护照赴美 B1/B2 签证与 EVUS 登记说明",
+      "id": "src-official-us-state",
+      "label": "美国国务院签证与 EVUS 官方入口",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "url": "https://travel.state.gov/content/travel/en/us-visas.html"
+    },
+    {
+      "details": "加州游客自驾证件、mph 限速与 FasTrak 收费说明",
+      "id": "src-official-us-drive",
+      "label": "美国政府非公民自驾官方说明",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-01T08:00:00+08:00",
+      "url": "https://www.usa.gov/non-citizen-driving"
+    },
+    {
+      "details": "支付、通讯、Type A/B 120V、911 急救、加州参考油价 USD 1.18/L 与无 Key 降级景点参考",
+      "id": "src-bundled-us",
+      "label": "美国加州实用出行与参考油价基线",
+      "provider": "Bundled reference",
+      "provider_id": "bundled_reference",
+      "retrieved_at": "2026-10-01T08:00:00+08:00"
+    }
+  ],
+  "tickets": [
+    {
+      "arrive_at": "2026-11-10T09:30:00-08:00",
+      "carrier": "中国东方航空",
+      "count": 2,
+      "depart_at": "2026-11-10T13:30:00+08:00",
+      "destination_hub": {
+        "code": "LAX",
+        "jurisdiction": "US",
+        "local_name": "Los Angeles Intl",
+        "name_zh": "洛杉矶国际机场",
+        "terminal": "TBIT",
+        "timezone": "America/Los_Angeles"
+      },
+      "duration_min": 720,
+      "fare": {
+        "amount": "4200",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "2x23kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前可改签补差价"
+        },
+        "stops": 0
+      },
+      "id": "tkt-pvg-lax-eb",
+      "origin_hub": {
+        "code": "PVG",
+        "jurisdiction": "CN",
+        "local_name": "Shanghai Pudong Intl",
+        "name_zh": "上海浦东国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "Kiwi.com MCP",
+      "service_no": "MU583",
+      "source_id": "src-kiwi-us",
+      "taxes_included": true,
+      "transport_type": "flight"
+    },
+    {
+      "arrive_at": "2026-11-14T05:30:00+08:00",
+      "carrier": "中国东方航空",
+      "count": 2,
+      "depart_at": "2026-11-12T23:30:00-08:00",
+      "destination_hub": {
+        "code": "PVG",
+        "jurisdiction": "CN",
+        "local_name": "Shanghai Pudong Intl",
+        "name_zh": "上海浦东国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 840,
+      "fare": {
+        "amount": "4300",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "2x23kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前可改签补差价"
+        },
+        "stops": 0
+      },
+      "id": "tkt-lax-pvg-wb",
+      "origin_hub": {
+        "code": "LAX",
+        "jurisdiction": "US",
+        "local_name": "Los Angeles Intl",
+        "name_zh": "洛杉矶国际机场",
+        "terminal": "TBIT",
+        "timezone": "America/Los_Angeles"
+      },
+      "provider": "Kiwi.com MCP",
+      "service_no": "MU586",
+      "source_id": "src-kiwi-us",
+      "taxes_included": true,
+      "transport_type": "flight"
+    },
+    {
+      "arrive_at": "2026-11-10T10:00:00-08:00",
+      "carrier": "Pacific Saver",
+      "count": 2,
+      "depart_at": "2026-11-10T14:00:00+08:00",
+      "destination_hub": {
+        "code": "LAX",
+        "jurisdiction": "US",
+        "local_name": "Los Angeles Intl",
+        "name_zh": "洛杉矶国际机场",
+        "terminal": "TBIT",
+        "timezone": "America/Los_Angeles"
+      },
+      "duration_min": 720,
+      "fare": {
+        "amount": "2950",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "23kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前可改签补差价"
+        },
+        "stops": 0
+      },
+      "id": "tkt-pvg-lax-promo-out",
+      "origin_hub": {
+        "code": "PVG",
+        "jurisdiction": "CN",
+        "local_name": "Shanghai Pudong Intl",
+        "name_zh": "上海浦东国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "Kiwi.com MCP",
+      "service_no": "PS801",
+      "source_id": "src-kiwi-us",
+      "taxes_included": true,
+      "transport_type": "flight"
+    },
+    {
+      "arrive_at": "2026-11-14T05:00:00+08:00",
+      "carrier": "Pacific Saver",
+      "count": 2,
+      "depart_at": "2026-11-12T23:00:00-08:00",
+      "destination_hub": {
+        "code": "PVG",
+        "jurisdiction": "CN",
+        "local_name": "Shanghai Pudong Intl",
+        "name_zh": "上海浦东国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 840,
+      "fare": {
+        "amount": "3050",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "23kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前可改签补差价"
+        },
+        "stops": 0
+      },
+      "id": "tkt-lax-pvg-promo-ret",
+      "origin_hub": {
+        "code": "LAX",
+        "jurisdiction": "US",
+        "local_name": "Los Angeles Intl",
+        "name_zh": "洛杉矶国际机场",
+        "terminal": "TBIT",
+        "timezone": "America/Los_Angeles"
+      },
+      "provider": "Kiwi.com MCP",
+      "service_no": "PS802",
+      "source_id": "src-kiwi-us",
+      "taxes_included": true,
+      "transport_type": "flight"
+    },
+    {
+      "arrive_at": "2026-11-10T15:55:00-08:00",
+      "booking_url": "https://www.amtrak.com/",
+      "carrier": "Amtrak Pacific Surfliner",
+      "count": 2,
+      "depart_at": "2026-11-10T13:10:00-08:00",
+      "destination_hub": {
+        "jurisdiction": "US",
+        "local_name": "Santa Barbara",
+        "name_zh": "圣巴巴拉",
+        "timezone": "America/Los_Angeles"
+      },
+      "duration_min": 165,
+      "fare": null,
+      "fare_status": "unavailable_schedule_only",
+      "id": "tkt-amtrak-la-sb-sched",
+      "origin_hub": {
+        "jurisdiction": "US",
+        "local_name": "Los Angeles",
+        "name_zh": "洛杉矶",
+        "timezone": "America/Los_Angeles"
+      },
+      "provider": "Transitous / MOTIS",
+      "service_no": "Amtrak 777",
+      "source_id": "src-transitous-us",
+      "transport_type": "rail"
+    },
+    {
+      "arrive_at": "2026-11-11T14:15:00-08:00",
+      "booking_url": "https://www.amtrak.com/",
+      "carrier": "Amtrak Pacific Surfliner",
+      "count": 2,
+      "depart_at": "2026-11-11T11:25:00-08:00",
+      "destination_hub": {
+        "jurisdiction": "US",
+        "local_name": "Los Angeles",
+        "name_zh": "洛杉矶",
+        "timezone": "America/Los_Angeles"
+      },
+      "duration_min": 170,
+      "fare": null,
+      "fare_status": "unavailable_schedule_only",
+      "id": "tkt-amtrak-sb-la-sched",
+      "origin_hub": {
+        "jurisdiction": "US",
+        "local_name": "Santa Barbara",
+        "name_zh": "圣巴巴拉",
+        "timezone": "America/Los_Angeles"
+      },
+      "provider": "Transitous / MOTIS",
+      "service_no": "Amtrak 784",
+      "source_id": "src-transitous-us",
+      "transport_type": "rail"
+    }
+  ],
+  "transport_options": [
+    {
+      "applicability": "applicable",
+      "id": "opt-flight-rental",
+      "legs": [
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CN",
+            "to_jurisdiction": "US",
+            "type": "international"
+          },
+          "day_index": 1,
+          "destination": {
+            "code": "LAX",
+            "jurisdiction": "US",
+            "local_name": "Los Angeles Intl",
+            "name_zh": "洛杉矶国际机场",
+            "terminal": "TBIT",
+            "timezone": "America/Los_Angeles"
+          },
+          "id": "leg-out-pvg-lax",
+          "mode": "flight",
+          "origin": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "tkt-pvg-lax-eb"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "US",
+            "to_jurisdiction": "US",
+            "type": "none"
+          },
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "US",
+            "local_name": "Santa Barbara",
+            "name_zh": "圣巴巴拉",
+            "timezone": "America/Los_Angeles"
+          },
+          "id": "leg-drive-lax-sb",
+          "mode": "rental_car",
+          "origin": {
+            "code": "LAX",
+            "jurisdiction": "US",
+            "local_name": "Los Angeles Intl",
+            "name_zh": "洛杉矶国际机场",
+            "terminal": "TBIT",
+            "timezone": "America/Los_Angeles"
+          },
+          "role": "intercity",
+          "route_id": "route-lax-sb-ors",
+          "vehicle_id": "veh-us-rental"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "US",
+            "to_jurisdiction": "US",
+            "type": "none"
+          },
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "US",
+            "local_name": "Los Angeles",
+            "name_zh": "洛杉矶",
+            "timezone": "America/Los_Angeles"
+          },
+          "id": "leg-drive-sb-la",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "US",
+            "local_name": "Santa Barbara",
+            "name_zh": "圣巴巴拉",
+            "timezone": "America/Los_Angeles"
+          },
+          "role": "intercity",
+          "route_id": "route-sb-la-ors",
+          "vehicle_id": "veh-us-rental"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "US",
+            "to_jurisdiction": "US",
+            "type": "none"
+          },
+          "day_index": 4,
+          "destination": {
+            "code": "LAX",
+            "jurisdiction": "US",
+            "local_name": "Los Angeles Intl",
+            "name_zh": "洛杉矶国际机场",
+            "terminal": "TBIT",
+            "timezone": "America/Los_Angeles"
+          },
+          "id": "leg-drive-la-lax",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "US",
+            "local_name": "Los Angeles",
+            "name_zh": "洛杉矶",
+            "timezone": "America/Los_Angeles"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-la-lax-ors",
+          "vehicle_id": "veh-us-rental"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "US",
+            "to_jurisdiction": "CN",
+            "type": "international"
+          },
+          "day_index": 4,
+          "destination": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-ret-lax-pvg",
+          "mode": "flight",
+          "origin": {
+            "code": "LAX",
+            "jurisdiction": "US",
+            "local_name": "Los Angeles Intl",
+            "name_zh": "洛杉矶国际机场",
+            "terminal": "TBIT",
+            "timezone": "America/Los_Angeles"
+          },
+          "role": "return",
+          "ticket_id": "tkt-lax-pvg-wb"
+        }
+      ],
+      "name": "直飞 + 洛杉矶机场租车海岸自驾",
+      "template": "flight_rental"
+    },
+    {
+      "applicability": "applicable",
+      "id": "opt-flight-rail-degraded",
+      "legs": [
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CN",
+            "to_jurisdiction": "US",
+            "type": "international"
+          },
+          "day_index": 1,
+          "destination": {
+            "code": "LAX",
+            "jurisdiction": "US",
+            "local_name": "Los Angeles Intl",
+            "name_zh": "洛杉矶国际机场",
+            "terminal": "TBIT",
+            "timezone": "America/Los_Angeles"
+          },
+          "id": "leg-bc-out",
+          "mode": "flight",
+          "origin": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "tkt-pvg-lax-promo-out"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "US",
+            "to_jurisdiction": "US",
+            "type": "none"
+          },
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "US",
+            "local_name": "Los Angeles",
+            "name_zh": "洛杉矶",
+            "timezone": "America/Los_Angeles"
+          },
+          "id": "leg-bc-flyaway",
+          "mode": "public_transit",
+          "origin": {
+            "code": "LAX",
+            "jurisdiction": "US",
+            "local_name": "Los Angeles Intl",
+            "name_zh": "洛杉矶国际机场",
+            "terminal": "TBIT",
+            "timezone": "America/Los_Angeles"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-lax-union-flyaway"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "US",
+            "to_jurisdiction": "US",
+            "type": "none"
+          },
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "US",
+            "local_name": "Santa Barbara",
+            "name_zh": "圣巴巴拉",
+            "timezone": "America/Los_Angeles"
+          },
+          "id": "leg-bc-amtrak-out",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "US",
+            "local_name": "Los Angeles",
+            "name_zh": "洛杉矶",
+            "timezone": "America/Los_Angeles"
+          },
+          "role": "intercity",
+          "ticket_id": "tkt-amtrak-la-sb-sched"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "US",
+            "to_jurisdiction": "US",
+            "type": "none"
+          },
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "US",
+            "local_name": "Los Angeles",
+            "name_zh": "洛杉矶",
+            "timezone": "America/Los_Angeles"
+          },
+          "id": "leg-bc-amtrak-ret",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "US",
+            "local_name": "Santa Barbara",
+            "name_zh": "圣巴巴拉",
+            "timezone": "America/Los_Angeles"
+          },
+          "role": "intercity",
+          "ticket_id": "tkt-amtrak-sb-la-sched"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "US",
+            "to_jurisdiction": "CN",
+            "type": "international"
+          },
+          "day_index": 4,
+          "destination": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-bc-ret",
+          "mode": "flight",
+          "origin": {
+            "code": "LAX",
+            "jurisdiction": "US",
+            "local_name": "Los Angeles Intl",
+            "name_zh": "洛杉矶国际机场",
+            "terminal": "TBIT",
+            "timezone": "America/Los_Angeles"
+          },
+          "role": "return",
+          "ticket_id": "tkt-lax-pvg-promo-ret"
+        }
+      ],
+      "name": "特价直飞 + Amtrak 海岸铁路（缺实价票面）",
+      "template": "flight_transit"
+    }
+  ],
+  "travel_prep": {
+    "disclaimer": "以上美国入境签证、EVUS 电子登记与加州自驾交规仅供参考，出发前请务必通过美国国务院/CBP 官网、加州交通官网及承运航司复核最新规定。",
+    "driving_advisories": [
+      {
+        "eligibility_status": "unilateral_conditional",
+        "jurisdiction": "US",
+        "jurisdiction_name": "美国（加州）",
+        "license_basis": "CN",
+        "official_portal_url": "https://www.usa.gov/non-citizen-driving",
+        "parking_rules_summary": "红线严禁停放，路边咪表留意街道清扫禁停时段，景区与酒店优先入库停放。",
+        "recheck_before_departure": true,
+        "required_documents": [
+          "中国大陆驾照原件",
+          "英文翻译件/公证件",
+          "护照原件",
+          "主驾实体国际信用卡"
+        ],
+        "restricted_zones": {
+          "has_zones": false,
+          "summary": "洛杉矶与圣巴巴拉无欧洲式 ZTL，但须留意 HOV 拼车车道人数标识与单行道。"
+        },
+        "source_id": "src-official-us-drive",
+        "speed_unit": "mph",
+        "toll_system": {
+          "payment_guidance": "取车确认是否开通租车公司 TollPass 或设置导航避开 ExpressLanes。",
+          "schemes": [
+            "electronic_toll"
+          ],
+          "summary": "加州部分快速车道（ExpressLanes）与跨湾桥梁采用 FasTrak 无感电子收费。"
+        },
+        "traffic_side": "RHT"
+      }
+    ],
+    "entry_advisories": [
+      {
+        "jurisdictions": [
+          "US"
+        ],
+        "official_portal_url": "https://travel.state.gov/content/travel/en/us-visas.html",
+        "passport_basis": "CN",
+        "policy_summary": "中国大陆护照持有效十年 B1/B2 签证赴美，起飞前须确认 EVUS 电子更新状态为 Enrolled 且护照有效期满足入境要求。",
+        "recheck_before_departure": true,
+        "scope": "destination",
+        "source_id": "src-official-us-state",
+        "title": "美国 B1/B2 签证与 EVUS 登记核验",
+        "verification_status": "official_source_checked"
+      }
+    ],
+    "practical_essentials": {
+      "connectivity": "购买美国 5 日高速 eSIM 或开通运营商北美漫游流量包。",
+      "emergency_and_local_rules": "紧急报警/急救电话 911；餐厅堂食通常需支付 15%-20% 小费，停车后车内切勿遗留可见贵重物品。",
+      "payments": "Visa/Mastercard/Apple Pay 全程通用，备少量 USD 现金用于代客泊车或行李小费。",
+      "power_and_plugs": "美标 Type A/B 插头，电压 120V/60Hz（两脚扁插与内地一致，三脚须带美标转换头）。",
+      "source_id": "src-bundled-us"
+    }
+  },
+  "trip": {
+    "border_crossing": {
+      "from_jurisdiction": "CN",
+      "override_reason": null,
+      "to_jurisdiction": "US",
+      "type": "international"
+    },
+    "currency": "CNY",
+    "days": 5,
+    "destination": "圣巴巴拉、洛杉矶",
+    "destinations": [
+      {
+        "jurisdiction": "US",
+        "local_name": "Santa Barbara",
+        "name_zh": "圣巴巴拉",
+        "timezone": "America/Los_Angeles"
+      },
+      {
+        "jurisdiction": "US",
+        "local_name": "Los Angeles",
+        "name_zh": "洛杉矶",
+        "timezone": "America/Los_Angeles"
+      }
+    ],
+    "end_date": "2026-11-14",
+    "origin": {
+      "jurisdiction": "CN",
+      "local_name": "Shanghai",
+      "name_zh": "上海",
+      "timezone": "Asia/Shanghai"
+    },
+    "preferences": {
+      "budget_tier": "comfort",
+      "compare_modes": [
+        "flight_rental",
+        "flight_transit"
+      ],
+      "priority": "balanced"
+    },
+    "rooms": 1,
+    "start_date": "2026-11-10",
+    "title": "上海至美西（圣巴巴拉/洛杉矶）5日跨日界线无Key降级游",
+    "travel_regions": [
+      "mainland_china",
+      "overseas"
+    ],
+    "traveler_documents": {
+      "driver_license_jurisdictions": [
+        "CN"
+      ],
+      "passport_jurisdictions": [
+        "CN"
+      ]
+    },
+    "travelers": 2
+  },
+  "vehicles": [
+    {
+      "energy_type": "gasoline",
+      "fuel_consumption_l_per_100km": 7.2,
+      "fuel_price_per_l": {
+        "amount": "1.18",
+        "currency": "USD"
+      },
+      "fuel_price_source_id": "src-bundled-us",
+      "id": "veh-us-rental",
+      "model": "Toyota Camry (Midsize Sedan)",
+      "ownership": "rental",
+      "rental_terms": {
+        "daily_rate": {
+          "amount": "68",
+          "currency": "USD"
+        },
+        "dropoff_place": {
+          "code": "LAX",
+          "jurisdiction": "US",
+          "local_name": "Los Angeles Intl",
+          "name_zh": "洛杉矶国际机场",
+          "terminal": "TBIT",
+          "timezone": "America/Los_Angeles"
+        },
+        "pickup_place": {
+          "code": "LAX",
+          "jurisdiction": "US",
+          "local_name": "Los Angeles Intl",
+          "name_zh": "洛杉矶国际机场",
+          "terminal": "TBIT",
+          "timezone": "America/Los_Angeles"
+        },
+        "rental_days": 3,
+        "source_id": "src-tripcom-us-rental"
+      },
+      "reserve_ratio": 0.2,
+      "spec_source": "explicit",
+      "usable_range_km": 600,
+      "vehicle_class": "compact"
+    }
+  ]
+}
