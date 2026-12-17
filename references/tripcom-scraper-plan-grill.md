@@ -1,46 +1,49 @@
-# Trip.com Scraper Plan And Grill
+# Trip.com Snapshot Parsing, Live-Capture Grill & Safety Gate
 
-Use this file before creating or changing live Trip.com scraping behavior.
+Use this file before parsing Trip.com hotel/flight snapshots or discussing any live capture.
 
-## Planner Result
+## Core Policy: Offline Snapshot First, Zero Anti-Bot Bypass
 
-The scraper should be deterministic first:
+`scripts/tripcom_scraper.py` is deterministic and **offline-snapshot-first**:
 
-- Parse saved Trip.com hotel or flight HTML snapshots.
-- Extract embedded JSON-LD, Next.js data, Apollo state, or visible price-like blocks when present.
-- Output canonical JSON with fields that can feed the cost model and source index.
-- Preserve uncertainty instead of forcing a price.
+- **Snapshot parsing is always allowed**: parse user-saved Trip.com hotel or flight HTML/JSON snapshots (`__NEXT_DATA__`, JSON-LD, embedded script JSON, or visible `HOTEL:` / `FLIGHT:` lines).
+- **v2 Domestic Flight Completeness Support**: when invoked with `--kind flight_search --include-flights` (or `--kind flight_detail --include-flights`), the parser extracts the v2 fields required by `cost_comparison.v2` without inventing missing values:
+  - `taxes_included` (`true` / `false` / `null`) and `taxes_and_fees` (`Money` or `null`)
+  - `checked_baggage` (`{included, allowance, extra_fee}`)
+  - `refund_change_policy` (`{status: "verified" | "unverified", summary}`)
+- **Zero-Bypass Hard Redline (`blocked_page_detected`)**:
+  - If a snapshot contains captcha, slide verification, human/robot check, login, or sign-in gates (`BLOCKED_RE`), the script immediately emits a `blocked_page_detected` warning and refuses to fabricate prices.
+  - **NEVER** bypass, solve, click through, or evade a captcha, login, or anti-bot gate. `capture-playwright` is intentionally a disabled stub returning exit code `1`.
 
-Live capture is optional and requires a separate user approval because it may require network access, browser automation, rate-limit handling, and captcha or login decisions.
+## Grill Checklist Before Any Live Capture
 
-## Grill Checklist Before Live Capture
+Live capture is disabled by default and requires explicit user approval after answering:
 
-Ask and resolve these decisions before live scraping:
+1. Is live capture permitted, or should only user-saved snapshots be parsed? (Recommended default: snapshot parsing only.)
+2. Which page types are in scope (`hotel_search`, `hotel_detail`, `flight_search`, `flight_detail`)?
+3. What rate limit and stop-on-block policy applies? (Mandatory: stop immediately on `blocked_page_detected` / captcha / login.)
+4. Where will raw snapshots be stored outside the skill package?
+5. Which fields are mandatory for the plan (`fare`, `taxes_included`, `taxes_and_fees`, `checked_baggage`, `refund_change_policy`, hotel `nightly_rate`, `cancellation`, `rating`, `address`)?
 
-- Is live scraping permitted for this trip, or should the script only parse user-provided snapshots?
-- What pages are allowed: hotel search, hotel detail, flight search, or all?
-- What rate limit should be used?
-- Should the script stop on captcha or login rather than attempting bypass?
-- Where should raw snapshots be saved?
-- Which fields are mandatory for the plan: price, taxes, room type, cancellation, rating, address, flight number, baggage, or refund policy?
-
-Recommended defaults:
-
-- Snapshot parsing is always allowed.
-- Live capture requires explicit approval.
-- Stop on captcha or login.
-- Save snapshots under a user-provided output directory, outside the skill package for real trips.
-- Treat prices as stale unless they have a retrieval timestamp and source URL.
-
-## Script Contract
-
-`scripts/tripcom_scraper.py` supports:
+## Script Commands
 
 ```bash
-python scripts/tripcom_scraper.py parse --input snapshot.html --kind hotel_search --output tripcom.json
-python scripts/tripcom_scraper.py parse --input snapshot.html --kind flight_search --include-flights --output tripcom.json
-python scripts/tripcom_scraper.py live-plan --kind hotel --city "Guilin" --check-in 2026-10-02 --check-out 2026-10-03
-```
+# Parse saved hotel snapshot
+python3 scripts/tripcom_scraper.py parse \
+  --input fixtures/tripcom/sample_hotel.html \
+  --kind hotel_search --pretty -o tripcom_hotels.json
 
-The `live-plan` command prints an execution plan and does not scrape.
-It must also emit the grill checklist and mark that an approval artifact is required before any live scraper behavior is added.
+# Parse saved v2 flight snapshot (taxes, checked baggage, refund/change rules)
+python3 scripts/tripcom_scraper.py parse \
+  --input fixtures/tripcom/sample_flight_v2.html \
+  --kind flight_search --include-flights \
+  --retrieved-at "2026-09-25T10:00:00+08:00" \
+  --pretty -o tripcom_flights.json
+
+# Validate normalized snapshot JSON
+python3 scripts/tripcom_scraper.py validate --input tripcom_flights.json --json
+
+# Print safe live-capture plan (never scrapes)
+python3 scripts/tripcom_scraper.py live-plan \
+  --kind flight --city "Sanya" --check-in 2026-10-01 --check-out 2026-10-06 --pretty
+```

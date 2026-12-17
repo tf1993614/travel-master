@@ -1,17 +1,17 @@
 interface:
   display_name: "Travel Master"
-  short_description: "PDF travel itinerary and cost planner"
-  default_prompt: "Use $travel-master to create a source-indexed PDF travel plan."
+  short_description: "Source-indexed domestic flight, HSR, and self-drive multi-option PDF travel planner"
+  default_prompt: "Use $travel-master to compare multi-option Transport Options (flights, HSR, self-drive, rentals) and create a source-indexed PDF travel plan."
 dependencies:
   tools:
     - type: "mcp"
       value: "amap-maps"
-      description: "Amap MCP for geocoding, routes, POI search, weather, gas stations, and charging stations"
+      description: "Amap MCP for Mainland China geocoding, routes, POI search, weather, gas stations, and charging stations"
       transport: "stdio"
       proxy_env: "TRAVEL_MASTER_AMAP_MCP_URL"
     - type: "mcp"
       value: "12306"
-      description: "drfccv/mcp-server-12306 MCP for high-speed-rail ticket and train queries"
+      description: "drfccv/mcp-server-12306 MCP for high-speed-rail ticket, schedule, and transfer queries"
       transport: "stdio"
 policy:
   allow_implicit_invocation: true

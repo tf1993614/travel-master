@@ -1,0 +1,25 @@
+{
+  "trip": {
+    "title": "北京至三亚6日亲子海岛旅行方案",
+    "origin": {
+      "name_zh": "北京",
+      "jurisdiction": "CN",
+      "code": "BJS"
+    },
+    "destinations": [
+      {
+        "name_zh": "三亚",
+        "jurisdiction": "CN",
+        "code": "SYX"
+      }
+    ],
+    "start_date": "2026-10-01",
+    "end_date": "2026-10-06",
+    "travelers": 4,
+    "currency": "CNY",
+    "preferences": {
+      "budget_tier": "comfort",
+      "compare_modes": ["flight_rental", "flight_transit", "self_drive"]
+    }
+  }
+}

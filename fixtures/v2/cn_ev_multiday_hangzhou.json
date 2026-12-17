@@ -1,0 +1,1821 @@
+{
+  "cost_comparison": {
+    "blocked_contenders": [],
+    "fx_rates_used": [],
+    "options": [
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "纯电补能按 15.5 kWh/100km、电价 1.35 CNY/kWh 估算。",
+          "停车按 40 CNY/天 × 3 个用车日估算。",
+          "餐饮按 150 CNY/人/天 × 2 人 × 3 天估算。"
+        ],
+        "components": {
+          "driving_energy": "116.13",
+          "hotels": "1560.00",
+          "meals": "900.00",
+          "parking": "120.00",
+          "tolls": "211.00"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 365,
+          "driving_fatigue": "moderate",
+          "in_destination_driving_min": 150,
+          "max_daily_driving_min": 200,
+          "self_transfer_count": 0,
+          "total_driving_km": 555.0,
+          "total_driving_min": 515,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "自有纯电全程自驾（Model Y）",
+        "not_applicable_reason": null,
+        "option_id": "self_drive",
+        "original_currency_components": {
+          "driving_energy": {
+            "CNY": "116.13"
+          },
+          "hotels": {
+            "CNY": "1560.00"
+          },
+          "meals": {
+            "CNY": "900.00"
+          },
+          "parking": {
+            "CNY": "120.00"
+          },
+          "tolls": {
+            "CNY": "211.00"
+          }
+        },
+        "original_currency_totals": {
+          "CNY": "2907.13"
+        },
+        "scores": {
+          "badges": [
+            "综合推荐",
+            "最低总价",
+            "零中转"
+          ],
+          "cost": 100.0,
+          "driving_comfort": 77.4,
+          "duration": 60.5,
+          "total": 91.8,
+          "transfers": 100.0
+        },
+        "status": "complete",
+        "template": "self_drive",
+        "total": "2907.13",
+        "total_range": null
+      },
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "餐饮按 150 CNY/人/天 × 2 人 × 3 天估算。"
+        ],
+        "components": {
+          "hotels": "1560.00",
+          "hub_transfers": "101.00",
+          "local_transit": "210.00",
+          "meals": "900.00",
+          "tickets": "378.00"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 263,
+          "driving_fatigue": "none",
+          "in_destination_driving_min": 0,
+          "max_daily_driving_min": 0,
+          "self_transfer_count": 0,
+          "total_driving_km": 0.0,
+          "total_driving_min": 0,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "高铁往返 + 浙北打车接驳",
+        "not_applicable_reason": null,
+        "option_id": "hsr",
+        "original_currency_components": {
+          "hotels": {
+            "CNY": "1560.00"
+          },
+          "hub_transfers": {
+            "CNY": "101.00"
+          },
+          "local_transit": {
+            "CNY": "210.00"
+          },
+          "meals": {
+            "CNY": "900.00"
+          },
+          "tickets": {
+            "CNY": "378.00"
+          }
+        },
+        "original_currency_totals": {
+          "CNY": "3149.00"
+        },
+        "scores": {
+          "badges": [
+            "免驾车",
+            "零中转"
+          ],
+          "cost": 92.3,
+          "driving_comfort": 100.0,
+          "duration": 84.0,
+          "total": 92.6,
+          "transfers": 100.0
+        },
+        "status": "complete",
+        "template": "hsr",
+        "total": "3149.00",
+        "total_range": null
+      },
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "燃油费用按 6.5 L/100km、油价 7.85 CNY/L 估算。",
+          "租车按 220 CNY/天 × 3 天计入。",
+          "停车按 40 CNY/天 × 3 个用车日估算。",
+          "餐饮按 150 CNY/人/天 × 2 人 × 3 天估算。"
+        ],
+        "components": {
+          "driving_energy": "125.01",
+          "hotels": "1560.00",
+          "meals": "900.00",
+          "parking": "120.00",
+          "rental": "660.00",
+          "tickets": "292.00",
+          "tolls": "73.00"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 221,
+          "driving_fatigue": "low",
+          "in_destination_driving_min": 270,
+          "max_daily_driving_min": 150,
+          "self_transfer_count": 0,
+          "total_driving_km": 245.0,
+          "total_driving_min": 270,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "高铁至杭州东 + 站内租车环游",
+        "not_applicable_reason": null,
+        "option_id": "hsr_rental",
+        "original_currency_components": {
+          "driving_energy": {
+            "CNY": "125.01"
+          },
+          "hotels": {
+            "CNY": "1560.00"
+          },
+          "meals": {
+            "CNY": "900.00"
+          },
+          "parking": {
+            "CNY": "120.00"
+          },
+          "rental": {
+            "CNY": "660.00"
+          },
+          "tickets": {
+            "CNY": "292.00"
+          },
+          "tolls": {
+            "CNY": "73.00"
+          }
+        },
+        "original_currency_totals": {
+          "CNY": "3730.01"
+        },
+        "scores": {
+          "badges": [
+            "最快门到门",
+            "零中转"
+          ],
+          "cost": 77.9,
+          "driving_comfort": 86.3,
+          "duration": 100.0,
+          "total": 84.3,
+          "transfers": 100.0
+        },
+        "status": "complete",
+        "template": "hsr_rental",
+        "total": "3730.01",
+        "total_range": null
+      }
+    ],
+    "priority_profile": "budget_first",
+    "recommendation_status": "recommended",
+    "recommendation_summary": {
+      "headline_zh": "综合推荐「自有纯电全程自驾（Model Y）」（省钱优先，综合分 91.8，估算总额 2907.13 CNY）。",
+      "reasons_zh": [
+        "在「省钱优先」权重下综合得分 91.8（成本 100.0 / 耗时 60.5 / 中转 100.0 / 驾驶轻松度 77.4）。",
+        "门到门耗时约 6小时5分钟，中转 0 次（自助中转 0 次），驾驶疲劳等级为中等疲劳。",
+        "前 2 名分差在 2.0 分以内，按「完整优先 > 更低总成本 > 更短门到门耗时 > 字典序」确定胜出。"
+      ],
+      "vs_fastest": "比最快门到门方案「高铁至杭州东 + 站内租车环游」（3小时41分钟）多耗时 2小时24分钟。",
+      "vs_lowest_cost": "为当前全部可比方案中总价最低方案（2907.13 CNY）。"
+    },
+    "recommended_option_id": "self_drive",
+    "schema_version": "cost_comparison.v2",
+    "settlement_currency": "CNY",
+    "weights": {
+      "cost": 65,
+      "driving_comfort": 10,
+      "duration": 15,
+      "transfers": 10
+    }
+  },
+  "cost_inputs": {
+    "local_transit_per_day": {
+      "amount": "160",
+      "currency": "CNY"
+    },
+    "meal_per_person_day": {
+      "amount": "150",
+      "currency": "CNY"
+    },
+    "parking_per_day": {
+      "amount": "40",
+      "currency": "CNY"
+    }
+  },
+  "daily_plan_option_id": "self_drive",
+  "daily_plans": [
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州西湖片区",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-16",
+      "day_index": 1,
+      "driving": {
+        "route_id": "route-sh-hz-d1",
+        "summary": "上海出发经沪昆高速直达杭州西湖湖滨，175 km，约 2 小时 45 分钟，过路费 75 元。"
+      },
+      "energy": {
+        "conclusion": "满电出发行驶 175 km，低于安全续航 270 km（360 km × 75%），当日无需中途补能；但西湖老城区酒店无专属过夜慢充桩，次日进山前须累计追踪续航。",
+        "source_ids": [
+          "src-amap-route-sh-hz"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "上城区河坊街35号",
+          "category": "老杭州杭帮菜",
+          "name": "福缘居酒楼（河坊街店）",
+          "poi_source_id": "src-amap-food-hz-1",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "125",
+            "min": "85"
+          },
+          "reason": "招牌脆皮大肠与油淋鸡口碑稳定，距湖滨步行可达。",
+          "source_id": "src-food-hz-anji"
+        },
+        {
+          "area_or_address": "上城区江城路629号",
+          "category": "杭州拌川面",
+          "name": "方老大面馆（江城路总店）",
+          "poi_source_id": "src-amap-food-hz-2",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "50",
+            "min": "32"
+          },
+          "reason": "现炒茄汁拌川与腰花片儿川，适合抵达杭州后的第一顿午饭。",
+          "source_id": "src-food-hz-anji"
+        },
+        {
+          "area_or_address": "上城区仁和路83号",
+          "category": "杭式点心小吃",
+          "name": "知味观（湖滨总店）",
+          "poi_source_id": "src-amap-food-hz-3",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "60",
+            "min": "35"
+          },
+          "reason": "西湖夜游后顺路吃猫耳朵与鲜肉小笼。",
+          "source_id": "src-food-hz-anji"
+        }
+      ],
+      "leg_ids": [
+        "leg-sd-out"
+      ],
+      "lodging": {
+        "hotel_id": "hotel-hz-xihu-01",
+        "name": "杭州西湖湖滨精品酒店",
+        "source_id": "src-tripcom-hotel-xihu",
+        "type": "hotel"
+      },
+      "notes": [
+        "周末西湖景区实施单双号限行与预约停车，建议车停湖滨酒店后全程步行或地铁游览西湖。"
+      ],
+      "timeline": [
+        {
+          "activity": "上海满电出发经沪昆高速自驾前往杭州西湖湖滨（175 km）",
+          "kind": "transport",
+          "leg_id": "leg-sd-out",
+          "source_id": "src-amap-route-sh-hz",
+          "time": "08:30-11:15"
+        },
+        {
+          "activity": "湖滨精品酒店停车寄放行李（确认无专属过夜慢充桩）",
+          "hotel_id": "hotel-hz-xihu-01",
+          "kind": "lodging",
+          "source_id": "src-amap-hotel-xihu",
+          "time": "11:30-12:15"
+        },
+        {
+          "activity": "上城区品尝老杭州拌川与片儿川午餐",
+          "area": "湖滨商圈",
+          "coords": {
+            "lat": 30.2465,
+            "lon": 120.174
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-hz-2",
+          "time": "12:20-13:30"
+        },
+        {
+          "activity": "漫步苏堤与孤山秋色，顺路乘手摇船游西湖里湖",
+          "area": "西湖景区",
+          "coords": {
+            "lat": 30.2512,
+            "lon": 120.1398
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-hz",
+          "time": "14:00-17:30"
+        },
+        {
+          "activity": "河坊街福缘居享用杭帮菜晚餐",
+          "area": "河坊街",
+          "coords": {
+            "lat": 30.242,
+            "lon": 120.1715
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-hz-1",
+          "time": "18:00-19:30"
+        },
+        {
+          "activity": "湖滨步行街夜景与音乐喷泉散步后回酒店休息",
+          "area": "湖滨",
+          "coords": {
+            "lat": 30.258,
+            "lon": 120.1635
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-hz",
+          "time": "19:45-21:00"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-16",
+        "source_id": "src-amap-weather-hz-1016",
+        "summary": "晴间多云，15-23°C，东北风 3 级，适宜秋游"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "name_zh": "安吉余村与浙北竹海",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-17",
+      "day_index": 2,
+      "driving": {
+        "route_id": "route-hz-anji-d2",
+        "summary": "杭州西湖经长深/杭长高速前往安吉余村与浙北竹海环线，145 km，约 2 小时 30 分钟，过路费 38 元。"
+      },
+      "energy": {
+        "conclusion": "因首晚未过夜充电，跨日累计里程达 175 + 145 = 320 km（超 270 km 安全续航），触发 1 次必停快充：推荐于安吉北高速口「特来电安吉递铺高速出口超充站」（120 kW 直流快充，约 92 km 处）补电 25 分钟；次晚入住余村度假酒店已确认支持过夜充电重置。",
+        "source_ids": [
+          "src-amap-route-hz-anji",
+          "src-amap-ev-anji"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "安吉县递铺街道云鸿西路",
+          "category": "安吉农家土菜",
+          "name": "阿露佳土菜馆（安吉递铺店）",
+          "poi_source_id": "src-amap-food-anji-1",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "105",
+            "min": "70"
+          },
+          "reason": "快充补电后顺路午餐，本鸡笋干煲与清炒小溪鱼地道。",
+          "source_id": "src-food-hz-anji"
+        },
+        {
+          "area_or_address": "天荒坪镇余村景区内",
+          "category": "山野咖啡轻食",
+          "name": "余村青来集瀑布咖啡馆",
+          "poi_source_id": "src-amap-food-anji-2",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "60",
+            "min": "35"
+          },
+          "reason": "午后竹海徒步歇脚，白茶特调与现烤松饼。",
+          "source_id": "src-food-hz-anji"
+        },
+        {
+          "area_or_address": "天荒坪镇余村路口",
+          "category": "浙北山野土菜",
+          "name": "老李家竹林土鸡煲（天荒坪店）",
+          "poi_source_id": "src-amap-food-anji-3",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "120",
+            "min": "80"
+          },
+          "reason": "距度假酒店仅 2 km，晚间热腾腾竹林老母鸡汤暖身。",
+          "source_id": "src-food-hz-anji"
+        }
+      ],
+      "leg_ids": [
+        "leg-sd-d2"
+      ],
+      "lodging": {
+        "hotel_id": "hotel-anji-resort-02",
+        "name": "安吉余村竹海温泉度假酒店",
+        "source_id": "src-tripcom-hotel-anji",
+        "type": "hotel"
+      },
+      "notes": [
+        "入住安吉余村度假酒店时请向前台登记车牌并连接停车场过夜慢充桩，次日满电出发可直达上海无需中途再停充。"
+      ],
+      "timeline": [
+        {
+          "activity": "杭州出发经杭长高速驶往安吉（92 km 处抵达安吉北高速口）",
+          "kind": "transport",
+          "leg_id": "leg-sd-d2",
+          "source_id": "src-amap-route-hz-anji",
+          "time": "08:45-10:15"
+        },
+        {
+          "activity": "必停快充补能：特来电安吉递铺高速出口超充站（120 kW 快充补至 85%+）",
+          "area": "安吉递铺",
+          "coords": {
+            "lat": 30.638,
+            "lon": 119.678
+          },
+          "kind": "practical",
+          "source_id": "src-amap-ev-anji",
+          "time": "10:15-10:45"
+        },
+        {
+          "activity": "递铺享用安吉本鸡笋干煲午餐",
+          "area": "安吉递铺",
+          "coords": {
+            "lat": 30.632,
+            "lon": 119.681
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-anji-1",
+          "time": "11:15-12:30"
+        },
+        {
+          "activity": "游览安吉中国大竹海风景区（竹林步道与观竹楼）",
+          "area": "大竹海",
+          "coords": {
+            "lat": 30.531,
+            "lon": 119.662
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-anji",
+          "time": "13:00-15:15"
+        },
+        {
+          "activity": "游览余村绿道与竹海田园下午茶",
+          "area": "余村",
+          "coords": {
+            "lat": 30.576,
+            "lon": 119.644
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-anji",
+          "time": "15:30-17:30"
+        },
+        {
+          "activity": "入住安吉余村竹海温泉度假酒店并接入酒店专属过夜充电桩",
+          "hotel_id": "hotel-anji-resort-02",
+          "kind": "lodging",
+          "source_id": "src-amap-hotel-anji",
+          "time": "17:45-18:15"
+        },
+        {
+          "activity": "天荒坪老李家竹林土鸡煲晚餐，饭后体验酒店温泉",
+          "area": "余村",
+          "coords": {
+            "lat": 30.5795,
+            "lon": 119.649
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-anji-3",
+          "time": "18:30-20:00"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-17",
+        "source_id": "src-amap-weather-anji-1017",
+        "summary": "多云，13-22°C，山区早晚偏凉"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "name_zh": "安吉余村与浙北竹海",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-18",
+      "day_index": 3,
+      "driving": {
+        "route_id": "route-anji-sh-d3",
+        "summary": "安吉余村经申嘉湖高速直达上海返程，235 km，约 3 小时 20 分钟，过路费 98 元。"
+      },
+      "energy": {
+        "conclusion": "因第2晚度假酒店过夜满电重置（累计里程清零为 0 km），返程 235 km 低于 270 km 安全续航，可一站直达上海无需中途必停快充。",
+        "source_ids": [
+          "src-amap-route-anji-sh",
+          "src-amap-hotel-anji"
+        ]
+      },
+      "food_recommendations": [
+        {
+          "area_or_address": "天荒坪镇余村竹海路",
+          "category": "安吉茶餐",
+          "name": "天荒坪白茶茶室与竹筒饭简餐",
+          "poi_source_id": "src-amap-food-anji-2",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "85",
+            "min": "55"
+          },
+          "reason": "返程前品尝安吉明前白茶与腊肉竹筒饭。",
+          "source_id": "src-food-hz-anji"
+        },
+        {
+          "area_or_address": "天荒坪镇集镇主街",
+          "category": "沿途小吃",
+          "name": "安吉老街梅干菜烧饼铺",
+          "poi_source_id": "src-amap-food-anji-3",
+          "price_hint": {
+            "currency": "CNY",
+            "max": "30",
+            "min": "15"
+          },
+          "reason": "现烤梅干菜烧饼与安吉笋干手信，方便返程车内垫饥。",
+          "source_id": "src-food-hz-anji"
+        }
+      ],
+      "leg_ids": [
+        "leg-sd-ret"
+      ],
+      "lodging": {
+        "leg_id": "leg-sd-ret",
+        "name": "当日返程抵沪",
+        "route_id": "route-anji-sh-d3",
+        "source_id": "src-amap-route-anji-sh",
+        "type": "return_home"
+      },
+      "notes": [
+        "周日下午 17:00 后申嘉湖高速入沪段易拥堵，建议 13:30 前从安吉启程以确保平顺返沪。"
+      ],
+      "timeline": [
+        {
+          "activity": "天荒坪江南天池观景台或安吉白茶山谷晨间轻游",
+          "area": "天荒坪",
+          "coords": {
+            "lat": 30.492,
+            "lon": 119.596
+          },
+          "kind": "sightseeing",
+          "source_id": "src-amap-poi-anji",
+          "time": "09:00-11:00"
+        },
+        {
+          "activity": "返回酒店拔枪确认 100% 满电并办理退房",
+          "hotel_id": "hotel-anji-resort-02",
+          "kind": "lodging",
+          "source_id": "src-tripcom-hotel-anji",
+          "time": "11:15-11:45"
+        },
+        {
+          "activity": "余村白茶茶室享用竹筒饭午餐并采买安吉白茶伴手礼",
+          "area": "余村",
+          "coords": {
+            "lat": 30.578,
+            "lon": 119.647
+          },
+          "kind": "meal",
+          "source_id": "src-amap-food-anji-2",
+          "time": "11:50-13:00"
+        },
+        {
+          "activity": "经申嘉湖高速满电一站直驾返回上海（235 km，建议避开17:00后沪浙省界高峰）",
+          "kind": "transport",
+          "leg_id": "leg-sd-ret",
+          "source_id": "src-amap-route-anji-sh",
+          "time": "13:30-16:50"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-18",
+        "source_id": "src-amap-weather-anji-1018",
+        "summary": "晴，14-24°C，能见度良好，适宜高速返程"
+      }
+    }
+  ],
+  "energy_plan": {
+    "options": [
+      {
+        "mandatory_stop_count": 1,
+        "option_id": "self_drive",
+        "option_name": "自有纯电全程自驾（Model Y）",
+        "template": "self_drive",
+        "total_distance_km": 555.0,
+        "vehicles": [
+          {
+            "applied_defaults": [],
+            "assumptions": [],
+            "energy_bucket": "ev",
+            "energy_type": "ev",
+            "kind": "charging_station",
+            "legs": [
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 175.0,
+                "cumulative_km_before": 0.0,
+                "date": "2026-10-16",
+                "day_index": 1,
+                "distance_km": 175.0,
+                "kind": "charging_station",
+                "leg_id": "leg-sd-out",
+                "mandatory_stop_count": 0,
+                "mode": "driving",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": false,
+                "practical_range_km": 270.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "outbound",
+                "route_id": "route-sh-hz-d1",
+                "stop_trigger": null,
+                "stops": []
+              },
+              {
+                "conclusion": "1 mandatory energy stop(s) recommended (cumulative range limit).",
+                "cumulative_km_after": 50.0,
+                "cumulative_km_before": 175.0,
+                "date": "2026-10-17",
+                "day_index": 2,
+                "distance_km": 145.0,
+                "kind": "charging_station",
+                "leg_id": "leg-sd-d2",
+                "mandatory_stop_count": 1,
+                "mode": "driving",
+                "overnight_charging_reset": false,
+                "planned_stop_reset": true,
+                "practical_range_km": 270.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "in_destination",
+                "route_id": "route-hz-anji-d2",
+                "stop_trigger": "cumulative",
+                "stops": [
+                  {
+                    "cumulative_km_at_stop": 270.0,
+                    "poi": {
+                      "availability_note": "12 枪直流快充，24 小时开放，紧邻安吉北高速口",
+                      "connector_types": [
+                        "GB/T DC"
+                      ],
+                      "coords": {
+                        "lat": 30.638,
+                        "lon": 119.678
+                      },
+                      "kind": "charging_station",
+                      "km_marker": 92.0,
+                      "max_power_kw": 120,
+                      "name_zh": "特来电安吉递铺高速出口超充站",
+                      "network": "特来电",
+                      "route_id": "route-hz-anji-d2",
+                      "source_id": "src-amap-ev-anji"
+                    },
+                    "status": "poi_selected",
+                    "stop_index": 1,
+                    "stop_trigger": "cumulative",
+                    "target_km": 95.0
+                  }
+                ]
+              },
+              {
+                "conclusion": "No mandatory energy stop based on range reserve.",
+                "cumulative_km_after": 235.0,
+                "cumulative_km_before": 0.0,
+                "date": "2026-10-18",
+                "day_index": 3,
+                "distance_km": 235.0,
+                "kind": "charging_station",
+                "leg_id": "leg-sd-ret",
+                "mandatory_stop_count": 0,
+                "mode": "driving",
+                "overnight_charging_reset": true,
+                "planned_stop_reset": false,
+                "practical_range_km": 270.0,
+                "return_refuel_note": null,
+                "return_refuel_reminder": false,
+                "role": "return",
+                "route_id": "route-anji-sh-d3",
+                "stop_trigger": null,
+                "stops": []
+              }
+            ],
+            "mandatory_stop_count": 1,
+            "model": "特斯拉 Model Y 后轮驱动版",
+            "needs_rental_vehicle_assumed_risk": false,
+            "ownership": "owned",
+            "practical_range_km": 270.0,
+            "reserve_ratio": 0.25,
+            "spec_source": "explicit",
+            "total_distance_km": 555.0,
+            "usable_range_km": 360.0,
+            "vehicle_class": null,
+            "vehicle_id": "veh-owned-ev"
+          }
+        ]
+      }
+    ],
+    "primary_option_id": "self_drive",
+    "schema_version": "energy_plan.v2",
+    "scope": "primary_option"
+  },
+  "energy_pois": [
+    {
+      "availability_note": "12 枪直流快充，24 小时开放，紧邻安吉北高速口",
+      "connector_types": [
+        "GB/T DC"
+      ],
+      "coords": {
+        "lat": 30.638,
+        "lon": 119.678
+      },
+      "kind": "charging_station",
+      "km_marker": 92.0,
+      "max_power_kw": 120,
+      "name_zh": "特来电安吉递铺高速出口超充站",
+      "network": "特来电",
+      "route_id": "route-hz-anji-d2",
+      "source_id": "src-amap-ev-anji"
+    }
+  ],
+  "fx_rates": [],
+  "generated_at": "2026-10-14T09:30:00+08:00",
+  "hotels": [
+    {
+      "address": "杭州市上城区湖滨路28号",
+      "check_in": "2026-10-16",
+      "check_out": "2026-10-17",
+      "city": "杭州",
+      "coords": {
+        "lat": 30.2586,
+        "lon": 120.165
+      },
+      "id": "hotel-hz-xihu-01",
+      "name": "杭州西湖湖滨精品酒店",
+      "nightly_rate": {
+        "amount": "720",
+        "currency": "CNY"
+      },
+      "nights": 1,
+      "overnight_charging_confirmed": false,
+      "poi_source_id": "src-amap-hotel-xihu",
+      "rating": 4.7,
+      "rooms": 1,
+      "source_id": "src-tripcom-hotel-xihu"
+    },
+    {
+      "address": "湖州市安吉县天荒坪镇余村竹海路18号",
+      "check_in": "2026-10-17",
+      "check_out": "2026-10-18",
+      "city": "安吉",
+      "coords": {
+        "lat": 30.579,
+        "lon": 119.648
+      },
+      "id": "hotel-anji-resort-02",
+      "name": "安吉余村竹海温泉度假酒店",
+      "nightly_rate": {
+        "amount": "840",
+        "currency": "CNY"
+      },
+      "nights": 1,
+      "overnight_charging_confirmed": true,
+      "poi_source_id": "src-amap-hotel-anji",
+      "rating": 4.8,
+      "rooms": 1,
+      "source_id": "src-tripcom-hotel-anji"
+    }
+  ],
+  "risks": [
+    {
+      "code": "ev_multiday_charging_dependency",
+      "details": "西湖首晚酒店无专属慢充桩，第2日累计里程 320 km 超过 Model Y 保守安全续航 270 km，务必于安吉北高速口特来电超充站完成快充；若第2晚酒店充电桩临时排队，返沪前可于申嘉湖高速练市服务区补电 15 分钟。",
+      "option_id": "self_drive",
+      "severity": "medium",
+      "title": "第2日跨日累计补能与酒店过夜充电依赖",
+      "vehicle_id": "veh-owned-ev"
+    },
+    {
+      "code": "weekend_traffic_congestion",
+      "details": "杭州西湖景区周末实行单双号限行；若更看重零驾驶疲劳或更短门到门耗时，可切换高铁或高铁+租车方案。",
+      "severity": "low",
+      "title": "周末西湖限行与周日入沪高速晚高峰拥堵"
+    }
+  ],
+  "routes": [
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州西湖片区",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 175,
+      "duration_min": 165,
+      "id": "route-sh-hz-d1",
+      "mode": "driving",
+      "origin": {
+        "code": "SHA",
+        "jurisdiction": "CN",
+        "name_zh": "上海",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-sh-hz",
+      "toll": {
+        "amount": "75",
+        "currency": "CNY"
+      },
+      "toll_status": "provided",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "安吉余村与浙北竹海",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 145,
+      "duration_min": 150,
+      "id": "route-hz-anji-d2",
+      "mode": "driving",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州西湖片区",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-hz-anji",
+      "toll": {
+        "amount": "38",
+        "currency": "CNY"
+      },
+      "toll_status": "provided",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "code": "SHA",
+        "jurisdiction": "CN",
+        "name_zh": "上海",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 235,
+      "duration_min": 200,
+      "id": "route-anji-sh-d3",
+      "mode": "driving",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "安吉余村与浙北竹海",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-anji-sh",
+      "toll": {
+        "amount": "98",
+        "currency": "CNY"
+      },
+      "toll_status": "provided",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州西湖片区",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 12,
+      "duration_min": 25,
+      "id": "route-hze-xihu-rental",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州东站",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-hze-xihu",
+      "toll": {
+        "amount": "0",
+        "currency": "CNY"
+      },
+      "toll_status": "confirmed_zero",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "安吉余村与浙北竹海",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 145,
+      "duration_min": 150,
+      "id": "route-hz-anji-rental",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州西湖片区",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-hz-anji",
+      "toll": {
+        "amount": "38",
+        "currency": "CNY"
+      },
+      "toll_status": "provided",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州东站",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 88,
+      "duration_min": 95,
+      "id": "route-anji-hze-rental",
+      "mode": "rental_car",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "安吉余村与浙北竹海",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-anji-hze",
+      "toll": {
+        "amount": "35",
+        "currency": "CNY"
+      },
+      "toll_status": "provided",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州西湖片区",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 12,
+      "duration_min": 22,
+      "fare": {
+        "amount": "36",
+        "currency": "CNY"
+      },
+      "id": "route-hze-xihu-taxi",
+      "mode": "taxi_rideshare",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州东站",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-hze-xihu",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "安吉余村与浙北竹海",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 74,
+      "duration_min": 80,
+      "fare": {
+        "amount": "210",
+        "currency": "CNY"
+      },
+      "id": "route-xihu-anji-taxi",
+      "mode": "taxi_rideshare",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州西湖片区",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-hz-anji",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "CN",
+        "name_zh": "安吉站",
+        "timezone": "Asia/Shanghai"
+      },
+      "distance_km": 22,
+      "duration_min": 28,
+      "fare": {
+        "amount": "65",
+        "currency": "CNY"
+      },
+      "id": "route-anji-st-taxi",
+      "mode": "taxi_rideshare",
+      "origin": {
+        "jurisdiction": "CN",
+        "name_zh": "安吉余村与浙北竹海",
+        "timezone": "Asia/Shanghai"
+      },
+      "source_id": "src-amap-route-anji-st",
+      "travel_regions": [
+        "mainland_china"
+      ]
+    }
+  ],
+  "schema_version": "trip_bundle.v2",
+  "sources": [
+    {
+      "covered_dates": [
+        "2026-10-16"
+      ],
+      "details": "杭州 2026-10-16 晴间多云 15-23°C，东北风 3 级。",
+      "id": "src-amap-weather-hz-1016",
+      "label": "高德天气预报：杭州 2026-10-16",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:00:00+08:00"
+    },
+    {
+      "covered_dates": [
+        "2026-10-17"
+      ],
+      "details": "安吉 2026-10-17 多云 13-22°C。",
+      "id": "src-amap-weather-anji-1017",
+      "label": "高德天气预报：安吉 2026-10-17",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:01:00+08:00"
+    },
+    {
+      "covered_dates": [
+        "2026-10-18"
+      ],
+      "details": "安吉 2026-10-18 晴 14-24°C。",
+      "id": "src-amap-weather-anji-1018",
+      "label": "高德天气预报：安吉 2026-10-18",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:02:00+08:00"
+    },
+    {
+      "details": "175 km，约 165 分钟，沪昆高速过路费 75 CNY。",
+      "id": "src-amap-route-sh-hz",
+      "label": "高德驾车路线：上海 -> 杭州西湖",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:05:00+08:00"
+    },
+    {
+      "details": "145 km（含大竹海与余村环线），约 150 分钟，高速过路费 38 CNY。",
+      "id": "src-amap-route-hz-anji",
+      "label": "高德驾车路线：杭州西湖 -> 安吉余村竹海环线",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:06:00+08:00"
+    },
+    {
+      "details": "235 km，约 200 分钟，申嘉湖高速过路费 98 CNY。",
+      "id": "src-amap-route-anji-sh",
+      "label": "高德驾车路线：安吉余村 -> 上海",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:07:00+08:00"
+    },
+    {
+      "details": "12 km，驾车约 25 分钟/打车约 22 分钟，无高速费。",
+      "id": "src-amap-route-hze-xihu",
+      "label": "高德路线：杭州东站 -> 西湖湖滨",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:08:00+08:00"
+    },
+    {
+      "details": "88 km，约 95 分钟，过路费 35 CNY。",
+      "id": "src-amap-route-anji-hze",
+      "label": "高德路线：安吉余村 -> 杭州东站",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:09:00+08:00"
+    },
+    {
+      "details": "22 km，约 28 分钟，打车预估 65 CNY。",
+      "id": "src-amap-route-anji-st",
+      "label": "高德路线：安吉余村 -> 安吉高铁站",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:10:00+08:00"
+    },
+    {
+      "details": "12 枪 120 kW 直流快充（GB/T DC），位于安吉北高速口约 92 km 处，24 小时开放。",
+      "id": "src-amap-ev-anji",
+      "label": "高德充电站 POI：特来电安吉递铺高速出口超充站",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:11:00+08:00"
+    },
+    {
+      "details": "浙江省公共快充站平峰电价含服务费约 1.35 CNY/kWh。",
+      "id": "src-ev-price-zj",
+      "label": "浙北公共快充综合电价参考",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-14T09:12:00+08:00"
+    },
+    {
+      "details": "浙江省发改委成品油价格公示：92# 汽油 7.85 CNY/L。",
+      "id": "src-fuel-zj-92",
+      "label": "浙江省92号汽油指导价",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-14T09:12:00+08:00"
+    },
+    {
+      "details": "大众朗逸 1.5L 杭州东站同店取还，220 CNY/日 × 3 天。",
+      "id": "src-rental-hze",
+      "label": "杭州东站紧凑型轿车3日租车快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-10-14T09:14:00+08:00"
+    },
+    {
+      "details": "2026-10-16 08:15-09:03，二等座 73 CNY/人，余票充足。",
+      "id": "src-12306-sh-hz",
+      "label": "12306 高铁车次：G7505（上海虹桥 -> 杭州东）",
+      "provider": "12306 MCP",
+      "provider_id": "12306",
+      "retrieved_at": "2026-10-14T09:15:00+08:00"
+    },
+    {
+      "details": "2026-10-18 16:10-17:35，二等座 116 CNY/人，余票充足。",
+      "id": "src-12306-anji-sh",
+      "label": "12306 高铁车次：G7642（安吉 -> 上海虹桥）",
+      "provider": "12306 MCP",
+      "provider_id": "12306",
+      "retrieved_at": "2026-10-14T09:16:00+08:00"
+    },
+    {
+      "details": "2026-10-18 17:20-18:08，二等座 73 CNY/人，余票充足。",
+      "id": "src-12306-hz-sh",
+      "label": "12306 高铁车次：G7526（杭州东 -> 上海虹桥）",
+      "provider": "12306 MCP",
+      "provider_id": "12306",
+      "retrieved_at": "2026-10-14T09:16:00+08:00"
+    },
+    {
+      "details": "2026-10-16 入住 1 晚 × 1 间，720 CNY/晚含双早。",
+      "id": "src-tripcom-hotel-xihu",
+      "label": "杭州西湖湖滨精品酒店1晚房价快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-10-14T09:18:00+08:00"
+    },
+    {
+      "details": "杭州市上城区湖滨路28号，坐标 30.2586,120.1650，老城区酒店无专属过夜充电桩。",
+      "id": "src-amap-hotel-xihu",
+      "label": "高德 POI 核验：杭州西湖湖滨精品酒店",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:19:00+08:00"
+    },
+    {
+      "details": "2026-10-17 入住 1 晚 × 1 间，840 CNY/晚含双早及温泉。",
+      "id": "src-tripcom-hotel-anji",
+      "label": "安吉余村竹海温泉度假酒店1晚房价快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-10-14T09:20:00+08:00"
+    },
+    {
+      "details": "安吉县天荒坪镇余村竹海路18号，坐标 30.5790,119.6480，停车场配 8 个住客过夜慢充桩（已核验）。",
+      "id": "src-amap-hotel-anji",
+      "label": "高德 POI 核验：安吉余村竹海温泉度假酒店",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:21:00+08:00"
+    },
+    {
+      "details": "核验西湖核心步行路线与游船码头坐标。",
+      "id": "src-amap-poi-hz",
+      "label": "高德景区 POI 核验：西湖苏堤/孤山/湖滨",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:22:00+08:00"
+    },
+    {
+      "details": "核验浙北竹海景点停车场入口与营业时间。",
+      "id": "src-amap-poi-anji",
+      "label": "高德景区 POI 核验：安吉大竹海/余村/天荒坪",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:23:00+08:00"
+    },
+    {
+      "details": "综合筛选老杭州拌川、杭帮菜及安吉笋干土鸡煲推荐理由。",
+      "id": "src-food-hz-anji",
+      "label": "杭州及安吉本地餐饮参考榜单",
+      "provider": "Bundled reference",
+      "provider_id": "bundled_reference",
+      "retrieved_at": "2026-10-14T09:24:00+08:00"
+    },
+    {
+      "details": "核验河坊街35号位置与晚市营业时段。",
+      "id": "src-amap-food-hz-1",
+      "label": "高德餐饮 POI：福缘居酒楼（河坊街店）",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:25:00+08:00"
+    },
+    {
+      "details": "核验江城路629号门店地址与营业时段。",
+      "id": "src-amap-food-hz-2",
+      "label": "高德餐饮 POI：方老大面馆（江城路总店）",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:25:00+08:00"
+    },
+    {
+      "details": "核验仁和路83号位置。",
+      "id": "src-amap-food-hz-3",
+      "label": "高德餐饮 POI：知味观（湖滨总店）",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:25:00+08:00"
+    },
+    {
+      "details": "核验递铺云鸿西路门店坐标与停车位。",
+      "id": "src-amap-food-anji-1",
+      "label": "高德餐饮 POI：阿露佳土菜馆（递铺店）",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:26:00+08:00"
+    },
+    {
+      "details": "核验余村内轻食茶室坐标。",
+      "id": "src-amap-food-anji-2",
+      "label": "高德餐饮 POI：余村青来集与白茶茶室",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:26:00+08:00"
+    },
+    {
+      "details": "核验天荒坪镇余村路口餐馆与烧饼铺坐标。",
+      "id": "src-amap-food-anji-3",
+      "label": "高德餐饮 POI：老李家竹林土鸡煲（天荒坪店）",
+      "provider": "Amap MCP",
+      "provider_id": "amap",
+      "retrieved_at": "2026-10-14T09:26:00+08:00"
+    }
+  ],
+  "tickets": [
+    {
+      "arrive_at": "2026-10-16T09:03:00+08:00",
+      "cabin_or_class": "二等座",
+      "carrier": "中国铁路",
+      "count": 2,
+      "depart_at": "2026-10-16T08:15:00+08:00",
+      "destination_hub": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州东站",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 48,
+      "fare": {
+        "amount": "73",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "id": "ticket-sh-hz-out",
+      "origin_hub": {
+        "jurisdiction": "CN",
+        "name_zh": "上海虹桥站",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "12306 MCP",
+      "service_no": "G7505",
+      "source_id": "src-12306-sh-hz",
+      "taxes_and_fees": null,
+      "taxes_included": true,
+      "transport_type": "rail"
+    },
+    {
+      "arrive_at": "2026-10-18T17:35:00+08:00",
+      "cabin_or_class": "二等座",
+      "carrier": "中国铁路",
+      "count": 2,
+      "depart_at": "2026-10-18T16:10:00+08:00",
+      "destination_hub": {
+        "jurisdiction": "CN",
+        "name_zh": "上海虹桥站",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 85,
+      "fare": {
+        "amount": "116",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "id": "ticket-anji-sh-ret",
+      "origin_hub": {
+        "jurisdiction": "CN",
+        "name_zh": "安吉站",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "12306 MCP",
+      "service_no": "G7642",
+      "source_id": "src-12306-anji-sh",
+      "taxes_and_fees": null,
+      "taxes_included": true,
+      "transport_type": "rail"
+    },
+    {
+      "arrive_at": "2026-10-18T18:08:00+08:00",
+      "cabin_or_class": "二等座",
+      "carrier": "中国铁路",
+      "count": 2,
+      "depart_at": "2026-10-18T17:20:00+08:00",
+      "destination_hub": {
+        "jurisdiction": "CN",
+        "name_zh": "上海虹桥站",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 48,
+      "fare": {
+        "amount": "73",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "id": "ticket-hz-sh-ret",
+      "origin_hub": {
+        "jurisdiction": "CN",
+        "name_zh": "杭州东站",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "12306 MCP",
+      "service_no": "G7526",
+      "source_id": "src-12306-hz-sh",
+      "taxes_and_fees": null,
+      "taxes_included": true,
+      "transport_type": "rail"
+    }
+  ],
+  "transport_options": [
+    {
+      "applicability": "applicable",
+      "id": "self_drive",
+      "legs": [
+        {
+          "date": "2026-10-16",
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州西湖片区",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-sd-out",
+          "mode": "driving",
+          "origin": {
+            "code": "SHA",
+            "jurisdiction": "CN",
+            "name_zh": "上海",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "route_id": "route-sh-hz-d1",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-owned-ev"
+        },
+        {
+          "date": "2026-10-17",
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "安吉余村与浙北竹海",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-sd-d2",
+          "mode": "driving",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州西湖片区",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-hz-anji-d2",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-owned-ev"
+        },
+        {
+          "date": "2026-10-18",
+          "day_index": 3,
+          "destination": {
+            "code": "SHA",
+            "jurisdiction": "CN",
+            "name_zh": "上海",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-sd-ret",
+          "mode": "driving",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "安吉余村与浙北竹海",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "return",
+          "route_id": "route-anji-sh-d3",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-owned-ev"
+        }
+      ],
+      "name": "自有纯电全程自驾（Model Y）",
+      "template": "self_drive"
+    },
+    {
+      "applicability": "applicable",
+      "id": "hsr",
+      "legs": [
+        {
+          "date": "2026-10-16",
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州东站",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-hsr-out",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "上海虹桥站",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "ticket-sh-hz-out",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        },
+        {
+          "date": "2026-10-16",
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州西湖片区",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-hsr-xfer-d1",
+          "mode": "taxi_rideshare",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州东站",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "station_transfer",
+          "route_id": "route-hze-xihu-taxi",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        },
+        {
+          "date": "2026-10-17",
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "安吉余村与浙北竹海",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-hsr-local-d2",
+          "mode": "taxi_rideshare",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州西湖片区",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-xihu-anji-taxi",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        },
+        {
+          "date": "2026-10-18",
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "安吉站",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-hsr-xfer-d3",
+          "mode": "taxi_rideshare",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "安吉余村与浙北竹海",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "station_transfer",
+          "route_id": "route-anji-st-taxi",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        },
+        {
+          "date": "2026-10-18",
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "上海虹桥站",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-hsr-ret",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "安吉站",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "return",
+          "ticket_id": "ticket-anji-sh-ret",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        }
+      ],
+      "name": "高铁往返 + 浙北打车接驳",
+      "template": "hsr"
+    },
+    {
+      "applicability": "applicable",
+      "id": "hsr_rental",
+      "legs": [
+        {
+          "date": "2026-10-16",
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州东站",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-hr-out",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "上海虹桥站",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "ticket-sh-hz-out",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        },
+        {
+          "date": "2026-10-16",
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州西湖片区",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-hr-drive-d1",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州东站",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-hze-xihu-rental",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-hz-rental"
+        },
+        {
+          "date": "2026-10-17",
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "安吉余村与浙北竹海",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-hr-drive-d2",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州西湖片区",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-hz-anji-rental",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-hz-rental"
+        },
+        {
+          "date": "2026-10-18",
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州东站",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-hr-drive-d3",
+          "mode": "rental_car",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "安吉余村与浙北竹海",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "in_destination",
+          "route_id": "route-anji-hze-rental",
+          "travel_regions": [
+            "mainland_china"
+          ],
+          "vehicle_id": "veh-hz-rental"
+        },
+        {
+          "date": "2026-10-18",
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "CN",
+            "name_zh": "上海虹桥站",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-hr-ret",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "CN",
+            "name_zh": "杭州东站",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "return",
+          "ticket_id": "ticket-hz-sh-ret",
+          "travel_regions": [
+            "mainland_china"
+          ]
+        }
+      ],
+      "name": "高铁至杭州东 + 站内租车环游",
+      "template": "hsr_rental"
+    }
+  ],
+  "trip": {
+    "border_crossing": {
+      "from_jurisdiction": "CN",
+      "override_reason": null,
+      "to_jurisdiction": "CN",
+      "type": "none"
+    },
+    "currency": "CNY",
+    "days": 3,
+    "destination": "杭州 / 安吉",
+    "destinations": [
+      {
+        "code": "HGH",
+        "jurisdiction": "CN",
+        "name_zh": "杭州",
+        "timezone": "Asia/Shanghai"
+      },
+      {
+        "jurisdiction": "CN",
+        "name_zh": "安吉",
+        "timezone": "Asia/Shanghai"
+      }
+    ],
+    "end_date": "2026-10-18",
+    "origin": {
+      "code": "SHA",
+      "jurisdiction": "CN",
+      "name_zh": "上海",
+      "timezone": "Asia/Shanghai"
+    },
+    "preferences": {
+      "budget_tier": "comfort",
+      "compare_modes": [
+        "self_drive",
+        "hsr",
+        "hsr_rental"
+      ],
+      "needs_checked_baggage": false,
+      "priority": "budget_first",
+      "rental_vehicle_class": "compact"
+    },
+    "rooms": 1,
+    "start_date": "2026-10-16",
+    "title": "上海至杭州及安吉3日纯电自驾与高铁对比方案",
+    "travel_regions": [
+      "mainland_china"
+    ],
+    "travelers": 2
+  },
+  "vehicles": [
+    {
+      "charge_consumption_kwh_per_100km": 15.5,
+      "charge_price_per_kwh": {
+        "amount": "1.35",
+        "currency": "CNY"
+      },
+      "charge_price_source_id": "src-ev-price-zj",
+      "energy_type": "ev",
+      "id": "veh-owned-ev",
+      "model": "特斯拉 Model Y 后轮驱动版",
+      "ownership": "owned",
+      "reserve_ratio": 0.25,
+      "usable_range_km": 360
+    },
+    {
+      "energy_type": "gasoline",
+      "fuel_consumption_l_per_100km": 6.5,
+      "fuel_price_per_l": {
+        "amount": "7.85",
+        "currency": "CNY"
+      },
+      "fuel_price_source_id": "src-fuel-zj-92",
+      "id": "veh-hz-rental",
+      "model": "大众朗逸 1.5L",
+      "ownership": "rental",
+      "rental_terms": {
+        "daily_rate": {
+          "amount": "220",
+          "currency": "CNY"
+        },
+        "dropoff_place": {
+          "jurisdiction": "CN",
+          "name_zh": "杭州东站",
+          "timezone": "Asia/Shanghai"
+        },
+        "one_way_fee": null,
+        "pickup_place": {
+          "jurisdiction": "CN",
+          "name_zh": "杭州东站",
+          "timezone": "Asia/Shanghai"
+        },
+        "rental_days": 3,
+        "source_id": "src-rental-hze"
+      },
+      "reserve_ratio": 0.2,
+      "spec_source": "explicit",
+      "usable_range_km": 600,
+      "vehicle_class": "compact"
+    }
+  ]
+}
