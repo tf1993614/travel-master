@@ -139,6 +139,13 @@ RISK_DRIVER_LICENSE_INELIGIBLE = "driver_license_ineligible"
 RISK_UNVERIFIED_FARE_RULES = "unverified_fare_rules"
 RISK_OVERSEAS_POI_UNVERIFIED = "overseas_poi_unverified"
 RISK_TOLL_ESTIMATE_UNVERIFIED = "toll_estimate_unverified"
+RISK_PASSPORT_JURISDICTION_ASSUMED = "passport_jurisdiction_assumed"
+RISK_DRIVER_LICENSE_JURISDICTION_ASSUMED = "driver_license_jurisdiction_assumed"
+RISK_TRANSIT_VISA_REQUIRED = "transit_visa_required"
+RISK_VIGNETTE_REQUIRED = "vignette_required"
+RISK_RESTRICTED_DRIVING_ZONE = "restricted_driving_zone"
+RISK_TRAFFIC_SIDE_SWITCH = "traffic_side_switch"
+RISK_CROSS_BORDER_RENTAL_AUTHORIZATION = "cross_border_rental_authorization"
 
 RISK_CODES_SELF_TRANSFER = frozenset(
     {
@@ -167,11 +174,18 @@ RISK_CODE_SEVERITY: dict[str, str] = {
     "self_transfer_tight_connection": "high",
     RISK_DRIVER_LICENSE_INELIGIBLE: "high",
     "license_redline": "high",
+    RISK_TRANSIT_VISA_REQUIRED: "high",
+    RISK_VIGNETTE_REQUIRED: "high",
+    RISK_RESTRICTED_DRIVING_ZONE: "high",
+    RISK_TRAFFIC_SIDE_SWITCH: "high",
+    RISK_CROSS_BORDER_RENTAL_AUTHORIZATION: "high",
     RISK_ENERGY_POI_UNAVAILABLE: "medium",
     RISK_WEATHER_WEB_FALLBACK: "medium",
     RISK_UNVERIFIED_FARE_RULES: "medium",
     RISK_OVERSEAS_POI_UNVERIFIED: "medium",
     RISK_TOLL_ESTIMATE_UNVERIFIED: "medium",
+    RISK_PASSPORT_JURISDICTION_ASSUMED: "medium",
+    RISK_DRIVER_LICENSE_JURISDICTION_ASSUMED: "medium",
     RISK_OPTION_NOT_APPLICABLE: "info",
     "transport_option_not_applicable": "info",
     RISK_RENTAL_VEHICLE_ASSUMED: "info",

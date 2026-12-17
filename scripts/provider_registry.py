@@ -238,6 +238,16 @@ PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
         "attribution_tokens": [["here"]],
         "blocked_jurisdictions": {},
     },
+    "mapbox": {
+        "provider_id": "mapbox",
+        "display_name": "Mapbox",
+        "aliases": ["mapbox", "mapbox maps", "mapbox directions", "mapbox api"],
+        "regions": ["overseas"],
+        "capabilities": ["maps_routing", "poi"],
+        "attribution_required": "© Mapbox | © OpenStreetMap contributors",
+        "attribution_tokens": [["mapbox"], ["openstreetmap", "osm"]],
+        "blocked_jurisdictions": {},
+    },
     "frankfurter": {
         "provider_id": "frankfurter",
         "display_name": "Frankfurter (ECB)",
