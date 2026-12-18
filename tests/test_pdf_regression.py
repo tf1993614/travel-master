@@ -43,8 +43,6 @@ def _render_simple(
     *,
     skip_validation: bool = False,
 ) -> tuple[str, Path, int]:
-    import render_pdf
-
     html_path = tmpdir / f"{prefix}.html"
     simple_pdf = tmpdir / f"{prefix}_simple.pdf"
     extra = ["--skip-validation"] if skip_validation else []
@@ -65,7 +63,6 @@ def _render_simple(
     simple_bytes = simple_pdf.read_bytes()
     assert simple_bytes.startswith(b"%PDF")
     simple_pages = count_pdf_pages(simple_bytes)
-    assert render_pdf.count_pdf_pages(simple_bytes) == simple_pages
     return html_text, simple_pdf, simple_pages
 
 
@@ -303,6 +300,8 @@ class TestPdfV2DomesticAndV1AutoFold(unittest.TestCase):
 
 class TestPdfV2Page2bLedgerAndBlockedIncomplete(unittest.TestCase):
     def test_gt_6_components_domestic_triggers_page_2b_and_reconciles_exact_sum(self) -> None:
+        import render_pdf
+
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
             bundle = make_clean_v2_bundle()  # > 6 non-zero components
@@ -312,33 +311,28 @@ class TestPdfV2Page2bLedgerAndBlockedIncomplete(unittest.TestCase):
             reco_opt = next(o for o in merged["cost_comparison"]["options"] if o["option_id"] == reco_id)
             self.assertGreater(len(reco_opt["components"]), 6)
 
+            doc = render_pdf.plan_document(merged)
+            self.assertTrue(doc.gates.need_ledger)
+            self.assertFalse(doc.gates.has_fx)
+            self.assertEqual([p.page_id for p in doc.pages_of("ledger")], ["costs-ledger"])
+            self.assertIsNotNone(doc.ledger)
+            assert doc.ledger is not None
+            self.assertEqual(len(doc.ledger.rows), len(reco_opt["components"]))
+            self.assertEqual(sum((r.amount for r in doc.ledger.rows), Decimal("0")), doc.ledger.components_sum)
+            self.assertEqual(doc.ledger.components_sum, doc.ledger.total)
+            self.assertEqual(doc.ledger.total, Decimal(reco_opt["total"]))
+
             html_text, _pdf, total_pages = _render_simple(full_path, tmpdir, "gt6")
             sections = _extract_sections(html_text)
+            self.assertEqual(total_pages, doc.total_pages)
             self.assertEqual(total_pages, len(sections))
             self.assertIn("costs-ledger", [pid for pid, _, _ in sections])
 
             ledger_html = next(body for pid, _, body in sections if pid == "costs-ledger")
             self.assertNotIn("FX Snapshot", ledger_html)
             self.assertNotIn("原始币种报价", ledger_html)
-
-            first_tbody = re.search(r"<tbody>(.*?)</tbody>", ledger_html, re.S)
-            self.assertIsNotNone(first_tbody)
-            rows = re.findall(r"<tr([^>]*)>(.*?)</tr>", first_tbody.group(1), re.S)
-            comp_amounts: list[Decimal] = []
-            printed_total: Decimal | None = None
-            for attrs, row_inner in rows:
-                money_matches = re.findall(r"¥([\d,]+\.\d{2})", row_inner)
-                self.assertTrue(money_matches, f"missing printed CNY amount in ledger row: {row_inner}")
-                val = Decimal(money_matches[-1].replace(",", ""))
-                if "row-total" in attrs:
-                    printed_total = val
-                else:
-                    comp_amounts.append(val)
-
-            self.assertEqual(len(comp_amounts), len(reco_opt["components"]))
-            self.assertEqual(sum(comp_amounts, Decimal("0")), printed_total)
-            self.assertEqual(printed_total, Decimal(reco_opt["total"]))
-            self.assertEqual(_extract_footers(html_text), [f"第 {i} / {total_pages} 页" for i in range(1, total_pages + 1)])
+            self.assertIn(doc.ledger.formatted_total, ledger_html)
+            self.assertEqual(tuple(_extract_footers(html_text)), doc.footers())
 
     def test_fx_multicurrency_triggers_page_2b_with_original_currencies_even_when_le_6_components(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -391,6 +385,25 @@ class TestPdfV2Page2bLedgerAndBlockedIncomplete(unittest.TestCase):
             self.assertLessEqual(len(reco_opt["components"]), 6)
             self.assertTrue(merged["cost_comparison"]["fx_rates_used"])
 
+            import render_pdf
+
+            doc = render_pdf.plan_document(merged)
+            self.assertTrue(doc.gates.has_fx)
+            self.assertTrue(doc.gates.need_ledger)
+            self.assertIsNotNone(doc.ledger)
+            assert doc.ledger is not None
+            hotels_row = doc.ledger.row("hotels")
+            rental_row = doc.ledger.row("rental")
+            self.assertIsNotNone(hotels_row)
+            self.assertIsNotNone(rental_row)
+            assert hotels_row is not None and rental_row is not None
+            self.assertEqual(hotels_row.original_amounts, ((Decimal("600.00"), "EUR"),))
+            self.assertEqual(rental_row.original_amounts, ((Decimal("195.00"), "EUR"),))
+            self.assertTrue(all(r.original_display != "—" for r in doc.ledger.rows))
+            self.assertEqual(sum((r.amount for r in doc.ledger.rows), Decimal("0")), doc.ledger.components_sum)
+            self.assertEqual(doc.ledger.components_sum, doc.ledger.total)
+            self.assertEqual(doc.ledger.total, Decimal(reco_opt["total"]))
+
             html_text, _pdf, _pages = _render_simple(cost_path, tmpdir, "fx", skip_validation=True)
             sections = _extract_sections(html_text)
             self.assertIn("costs-ledger", [pid for pid, _, _ in sections])
@@ -398,27 +411,9 @@ class TestPdfV2Page2bLedgerAndBlockedIncomplete(unittest.TestCase):
             ledger_html = next(body for pid, _, body in sections if pid == "costs-ledger")
             self.assertIn("FX Snapshot", ledger_html)
             self.assertIn("1 EUR = 7.85 CNY", ledger_html)
-
-            first_tbody = re.search(r"<tbody>(.*?)</tbody>", ledger_html, re.S)
-            self.assertIsNotNone(first_tbody)
-            tbody_text = first_tbody.group(1)
-            self.assertIn("EUR 600.00", tbody_text)
-            self.assertIn("EUR 195.00", tbody_text)
-            self.assertNotIn("<td class='num'>—</td>", tbody_text)
-
-            rows = re.findall(r"<tr([^>]*)>(.*?)</tr>", tbody_text, re.S)
-            comp_sum = Decimal("0")
-            printed_total: Decimal | None = None
-            for attrs, row_inner in rows:
-                cny_vals = re.findall(r"¥([\d,]+\.\d{2})", row_inner)
-                self.assertTrue(cny_vals)
-                val = Decimal(cny_vals[-1].replace(",", ""))
-                if "row-total" in attrs:
-                    printed_total = val
-                else:
-                    comp_sum += val
-            self.assertEqual(comp_sum, printed_total)
-            self.assertEqual(printed_total, Decimal(reco_opt["total"]))
+            self.assertIn("EUR 600.00", ledger_html)
+            self.assertIn("EUR 195.00", ledger_html)
+            self.assertIn(doc.ledger.formatted_total, ledger_html)
 
     def test_blocked_incomplete_skips_page_2b_safely_and_displays_blocking_alert(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -530,6 +525,8 @@ class TestPdfV2BoardingPassFlightHeaderStrip(unittest.TestCase):
 
 class TestPdfV2DeterministicOverflowPagination(unittest.TestCase):
     def test_overflow_mutations_cards_hotels_dense_day_risks_sources_and_travel_prep_split(self) -> None:
+        import render_pdf
+
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
             bundle = _make_overflow_mutated_bundle()
@@ -537,61 +534,67 @@ class TestPdfV2DeterministicOverflowPagination(unittest.TestCase):
             cost_path = tmpdir / "overflow_cost.json"
             raw_path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             run_cli([PY, "scripts/cost_compare.py", str(raw_path), "--merge", "-o", str(cost_path)])
+            merged = json.loads(cost_path.read_text(encoding="utf-8"))
 
+            doc = render_pdf.plan_document(merged)
             html_text, _pdf, simple_pages = _render_simple(cost_path, tmpdir, "overflow", skip_validation=True)
             sections = _extract_sections(html_text)
+            section_by_id = {pid: (cls, body) for pid, cls, body in sections}
             total_pages = len(sections)
+            self.assertEqual(simple_pages, doc.total_pages)
             self.assertEqual(simple_pages, total_pages)
 
             # Cost cards: 6 applicable -> 2 pages (4 cards + 2 cards), not_applicable on last cost card page
-            cost_card_pages = [
-                (pid, body)
-                for pid, cls, body in sections
-                if pid.startswith("costs-") and pid != "costs-ledger" and not pid.startswith("costs-ledger-")
-            ]
-            self.assertEqual(len(cost_card_pages), 2)
-            self.assertEqual(cost_card_pages[0][1].count("b-opt-card"), 4)
-            self.assertEqual(cost_card_pages[1][1].count("b-opt-card"), 2)
-            self.assertNotIn("b-na-strip", cost_card_pages[0][1])
-            self.assertIn("b-na-strip", cost_card_pages[1][1])
+            cost_pages = doc.pages_of("costs")
+            self.assertEqual(len(cost_pages), 2)
+            self.assertEqual([p.item_count for p in cost_pages], [4, 2])
+            self.assertNotIn("b-na-strip", section_by_id[cost_pages[0].page_id][1])
+            self.assertIn("b-na-strip", section_by_id[cost_pages[1].page_id][1])
 
             # Hotels: 7 hotels -> >= 2 pages, each <= 5 rows
-            hotel_pages = [(pid, body) for pid, cls, body in sections if "hotels" in cls]
+            hotel_pages = doc.pages_of("hotels")
             self.assertGreaterEqual(len(hotel_pages), 2)
-            for _pid, h_body in hotel_pages:
-                tbody = re.search(r"<tbody>(.*?)</tbody>", h_body, re.S)
-                self.assertIsNotNone(tbody)
-                self.assertLessEqual(len(re.findall(r"<tr>", tbody.group(1))), 5)
+            self.assertEqual(sum(p.item_count for p in hotel_pages), 7)
+            for hp in hotel_pages:
+                self.assertLessEqual(hp.item_count, render_pdf.MAX_HOTELS_PER_PAGE)
 
             # Extreme-dense Day 2 -> splits into day-2 and day-2-cont-1 ("D2 (续)")
-            day2_pages = [(pid, cls, body) for pid, cls, body in sections if pid == "day-2" or pid.startswith("day-2-cont-")]
+            day2_pages = doc.day_pages(2)
             self.assertGreaterEqual(len(day2_pages), 2)
-            self.assertIn("daily-compact", day2_pages[0][1])
-            self.assertIn("D2 (续)", day2_pages[1][2])
+            self.assertTrue(day2_pages[0].compact)
+            self.assertFalse(day2_pages[0].is_continuation)
+            self.assertTrue(day2_pages[1].compact)
+            self.assertTrue(day2_pages[1].is_continuation)
+            self.assertIn("D2 (续)", section_by_id[day2_pages[1].page_id][1])
 
             # Travel Prep: 3 entry + 2 driving = 5 (>4) -> 2 pages (Entry+Practical, then Driving)
-            tp_pages = [(pid, body) for pid, cls, body in sections if "travel-prep" in cls]
+            tp_pages = doc.pages_of("travel_prep")
             self.assertEqual(len(tp_pages), 2)
-            self.assertIn("Entry Advisories", tp_pages[0][1])
-            self.assertIn("支付与货币", tp_pages[0][1])
-            self.assertNotIn("Driving Advisories", tp_pages[0][1])
-            self.assertIn("Driving Advisories", tp_pages[1][1])
+            self.assertEqual([p.subkind for p in tp_pages], ["entry_and_practical", "driving"])
+            tp1_html = section_by_id[tp_pages[0].page_id][1]
+            tp2_html = section_by_id[tp_pages[1].page_id][1]
+            self.assertIn("Entry Advisories", tp1_html)
+            self.assertIn("支付与货币", tp1_html)
+            self.assertNotIn("Driving Advisories", tp1_html)
+            self.assertIn("Driving Advisories", tp2_html)
 
             # Risks: >= 2 pages, preserves inspiration_notes & not_applicable rationale
-            risk_pages = [(pid, body) for pid, cls, body in sections if pid.startswith("risk-appendix-")]
+            risk_pages = doc.pages_of("risks")
             self.assertGreaterEqual(len(risk_pages), 2)
-            all_risks_html = "\n".join(b for _, b in risk_pages)
+            all_risks_html = "\n".join(section_by_id[p.page_id][1] for p in risk_pages)
             self.assertIn("热带海滨观景路线灵感", all_risks_html)
             self.assertIn("未采纳方案淘汰理由", all_risks_html)
 
             # Sources: >= 2 pages + required legal attributions (Open-Meteo CC BY 4.0 & Geoapify OSM)
-            src_pages = [(pid, body) for pid, cls, body in sections if "source-index" in cls]
+            src_pages = doc.pages_of("sources")
             self.assertGreaterEqual(len(src_pages), 2)
-            self.assertIn("Open-Meteo.com (CC BY 4.0)", src_pages[0][1])
-            self.assertIn("Powered by Geoapify", src_pages[0][1])
+            self.assertTrue(any("Open-Meteo.com (CC BY 4.0)" in a for a in doc.legal_attributions))
+            self.assertTrue(any("Powered by Geoapify" in a for a in doc.legal_attributions))
+            self.assertIn("Open-Meteo.com (CC BY 4.0)", section_by_id[src_pages[0].page_id][1])
+            self.assertIn("Powered by Geoapify", section_by_id[src_pages[0].page_id][1])
 
             # Unified sequential footer "第 X / Y 页" on every page
-            self.assertEqual(_extract_footers(html_text), [f"第 {i} / {total_pages} 页" for i in range(1, total_pages + 1)])
+            self.assertEqual(tuple(_extract_footers(html_text)), doc.footers())
 
     def test_travel_prep_le_4_advisories_stays_single_page_and_empty_hotels_renders_cleanly(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -675,7 +678,7 @@ class TestPdfV2DeterministicOverflowPagination(unittest.TestCase):
 
 class TestPdfV2SimpleEngineAndValidationIntegration(unittest.TestCase):
     def test_template_text_parser_flushes_block_containers_and_separates_inline_badges(self) -> None:
-        import render_pdf
+        import pdf_backend
 
         sample_html = """<!doctype html>
 <html lang="zh-CN">
@@ -690,7 +693,7 @@ class TestPdfV2SimpleEngineAndValidationIntegration(unittest.TestCase):
   </section>
 </body>
 </html>"""
-        pages = render_pdf.html_to_text_pages(sample_html)
+        pages = pdf_backend.html_to_text_pages(sample_html)
         self.assertEqual(len(pages), 1)
         lines = pages[0]
         joined = "\n".join(lines)
@@ -705,11 +708,11 @@ class TestPdfV2SimpleEngineAndValidationIntegration(unittest.TestCase):
         self.assertIn("页脚标题 第 1 / 1 页", lines)
 
     def test_write_simple_pdf_applies_adobe_gb1_2_symbol_fallbacks_in_valid_pdf_stream(self) -> None:
-        import render_pdf
+        import pdf_backend
 
         with tempfile.TemporaryDirectory() as tmp:
             out_pdf = Path(tmp) / "symbols.pdf"
-            render_pdf.write_simple_pdf(
+            pdf_backend.write_simple_pdf(
                 [
                     [
                         "PEK ───── ✈ ───── SYX",
@@ -720,7 +723,7 @@ class TestPdfV2SimpleEngineAndValidationIntegration(unittest.TestCase):
             )
             raw = out_pdf.read_bytes()
             self.assertTrue(raw.startswith(b"%PDF"))
-            self.assertEqual(render_pdf.count_pdf_pages(raw), 1)
+            self.assertEqual(pdf_backend.count_pdf_pages(raw), 1)
 
             hex_tokens = re.findall(rb"<([0-9A-F]+)>\s*Tj", raw)
             self.assertTrue(hex_tokens)
@@ -873,13 +876,23 @@ class TestPdfV2SimpleEngineAndValidationIntegration(unittest.TestCase):
                 {"code": "driver_license_ineligible", "title": "驾照红线测试", "details": "日本禁驾"},
             ]
         )
-        # Strip explicit severity on the newly appended risks to test _infer_risk_severity
+        # Strip explicit severity on the newly appended risks to verify PlannedDocument canonical resolution
         for r in b["risks"][-3:]:
             r.pop("severity", None)
 
-        html_out = render_pdf.render_html(b)
+        doc = render_pdf.plan_document(b)
+        html_out = render_pdf.render_html(doc)
 
         # Verify Page 2b displays exact USD 100.00 (25 * 4 travelers) and USD 80.00 (group pass), NOT "—"
+        self.assertIsNotNone(doc.ledger)
+        assert doc.ledger is not None
+        tax_row = doc.ledger.row("ticket_taxes_and_baggage")
+        pass_row = doc.ledger.row("passes")
+        self.assertIsNotNone(tax_row)
+        self.assertIsNotNone(pass_row)
+        assert tax_row is not None and pass_row is not None
+        self.assertEqual(tax_row.original_amounts, ((Decimal("480.00"), "CNY"), (Decimal("100.00"), "USD")))
+        self.assertEqual(pass_row.original_amounts, ((Decimal("80.00"), "USD"),))
         self.assertIn("USD 100.00", html_out)
         self.assertIn("USD 80.00", html_out)
         self.assertNotIn("<td><strong>税费与托运行李</strong></td><td class='num'>—</td>", html_out)
@@ -892,12 +905,15 @@ class TestPdfV2SimpleEngineAndValidationIntegration(unittest.TestCase):
         self.assertIn("双边互认", html_out)
         self.assertIn("国际驾照", html_out)
 
-        # Verify canonical risk codes infer correct severities
-        self.assertEqual(render_pdf._infer_risk_severity({"code": "option_not_applicable"}), "info")
-        self.assertEqual(render_pdf._infer_risk_severity({"code": "rental_vehicle_assumed"}), "info")
-        self.assertEqual(render_pdf._infer_risk_severity({"code": "self_transfer_tight"}), "high")
-        self.assertEqual(render_pdf._infer_risk_severity({"code": "self_transfer"}), "high")
-        self.assertEqual(render_pdf._infer_risk_severity({"code": "driver_license_ineligible"}), "high")
+        # Verify PlannedDocument resolves canonical Risk Entry severities without private helpers
+        from trip_bundle_v2 import normalize_risk_severity
+
+        risk_severities = {r.code: r.severity for r in doc.risks}
+        self.assertEqual(risk_severities["option_not_applicable"], "info")
+        self.assertEqual(risk_severities["self_transfer_tight"], "high")
+        self.assertEqual(risk_severities["driver_license_ineligible"], "high")
+        self.assertEqual(normalize_risk_severity({"code": "rental_vehicle_assumed"}), "info")
+        self.assertEqual(normalize_risk_severity({"code": "self_transfer"}), "high")
 
 
 class TestPdfV2ChromeSimpleParity(unittest.TestCase):
@@ -907,20 +923,21 @@ class TestPdfV2ChromeSimpleParity(unittest.TestCase):
     def _assert_parity(self, bundle: dict[str, Any], tmpdir: Path, prefix: str) -> int:
         import render_pdf
 
-        html_text = render_pdf.render_html(bundle)
+        doc = render_pdf.plan_document(bundle)
         html_path = tmpdir / f"{prefix}.html"
-        html_path.write_text(html_text, encoding="utf-8")
         simple_pdf = tmpdir / f"{prefix}_simple.pdf"
         chrome_pdf = tmpdir / f"{prefix}_chrome.pdf"
-        render_pdf.write_simple_pdf(render_pdf.html_to_text_pages(html_text), simple_pdf)
-        self.assertTrue(render_pdf.render_with_chrome(html_path, chrome_pdf))
+        render_pdf.publish_pdf(bundle, simple_pdf, html_output=html_path, engine="simple", skip_validation=True)
+        render_pdf.publish_pdf(bundle, chrome_pdf, html_output=html_path, engine="chrome", skip_validation=True)
 
+        html_text = html_path.read_text(encoding="utf-8")
         simple_bytes = simple_pdf.read_bytes()
         chrome_bytes = chrome_pdf.read_bytes()
         self.assertTrue(simple_bytes.startswith(b"%PDF"))
         self.assertTrue(chrome_bytes.startswith(b"%PDF"))
         simple_pages = count_pdf_pages(simple_bytes)
         chrome_pages = count_pdf_pages(chrome_bytes)
+        self.assertEqual(chrome_pages, doc.total_pages)
         self.assertEqual(chrome_pages, len(_extract_sections(html_text)))
         self.assertEqual(
             chrome_pages,

@@ -1,29 +1,32 @@
 #!/usr/bin/env python3
-"""Render a validated travel-master Trip Bundle (v1 or v2) to HTML and PDF.
+"""Publish a travel-master Trip Bundle (v1 or v2) via pure planning, HTML projection, and PDF engines.
 
-Implements the ADR-0006 hybrid v2 layout (Variant C editorial dual-column backbone
-+ Variant B 2x2 Transport Option comparison dashboard + compact boarding-pass
-flight strip + conditional Page 2b audit ledger + conditional Page 4.5 Travel Prep
-skeleton + height-chunked Risk Appendix & Source Index with legal attributions),
-with deterministic pre-pagination and 1:1 Chrome vs `simple` PDF page-count parity.
+Implements the ADR-0006 hybrid v2 layout in three explicit stages:
+1. Pure `in-process` `plan_document(bundle) -> PlannedDocument` (layout gates,
+   deterministic pagination, quantized ledger rows, canonical risk severities,
+   legal attributions; zero disk I/O and zero mid-render `cost_compare` calls).
+2. Pure `in-process` `render_html(source, *, template_text=None, css_text=None) -> str`
+   projecting either a `PlannedDocument` or raw Trip Bundle with optional overrides.
+3. Cross-seam `publish_pdf(bundle, output, *, html_output=None, engine="auto",
+   skip_validation=False)` validating before any disk write, hoisting fallback FX
+   reconciliation once on a working copy, projecting HTML, writing optional HTML
+   preview, and delegating PDF creation to a `PdfEnginePort` adapter from `pdf_backend`.
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
 import html
 import json
 import re
-import shlex
-import shutil
-import subprocess
 import sys
-import textwrap
-import zlib
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
-from html.parser import HTMLParser
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -31,23 +34,34 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-import cost_compare  # noqa: E402
+from pdf_backend import PdfEnginePort, resolve_pdf_engine  # noqa: E402
 from provider_registry import required_attribution  # noqa: E402
 from trip_bundle_v2 import (  # noqa: E402
+    CANONICAL_COMPONENTS,
+    COMPONENT_LABELS_ZH,
+    FATIGUE_SHORT_LABELS_ZH,
     PREFERENCE_WEIGHTS,
-    RISK_CODE_SEVERITY,
+    PROFILE_LABELS_ZH,
+    TRAVEL_REGION_MAINLAND,
     TRAVEL_REGION_OVERSEAS,
     FxRateMissingError,
-    adapt_bundle_v1_to_v2,
+    OptionView,
+    ResolvedDailyPlan,
+    ResolvedLeg,
+    ResolvedTicket,
+    TripBundle,
     convert_money,
     currency_decimals,
-    derive_travel_regions,
     format_money_amount,
+    is_v2_bundle,
+    load_trip_bundle,
+    normalize_risk_severity,
     parse_decimal,
     parse_money,
-    resolve_leg_border_crossing_type,
+    round_money_amount,
     validate_currency,
 )
+from v1_compat import adapt_bundle_v1_to_v2  # noqa: E402
 from validate_trip_bundle import validate_bundle  # noqa: E402
 
 
@@ -66,37 +80,41 @@ RISK_PAGE_MAX_MM = 232.0
 SOURCE_TABLE_MAX_LINES = 30
 HOTEL_TABLE_MAX_LINES = 26
 
-CANONICAL_COMPONENTS: tuple[str, ...] = (
-    "tickets",
-    "ticket_taxes_and_baggage",
-    "hub_transfers",
+PLANNED_SECTIONS: tuple[str, ...] = (
+    "overview",
+    "costs",
+    "ledger",
+    "daily",
     "hotels",
-    "rental",
-    "driving_energy",
-    "tolls",
-    "passes",
-    "parking",
-    "local_transit",
-    "entry_and_option_fees",
-    "meals",
-    "misc",
+    "travel_prep",
+    "risks",
+    "sources",
 )
 
-COMPONENT_LABELS: dict[str, str] = {
-    "tickets": "票务（机票/火车）",
-    "ticket_taxes_and_baggage": "税费与托运行李",
-    "hub_transfers": "枢纽接驳",
-    "hotels": "住宿",
-    "rental": "目的地租车",
-    "driving_energy": "燃油 / 补能",
-    "tolls": "高速 / 过路费",
-    "passes": "通票 / 高速贴",
-    "parking": "停车",
-    "local_transit": "市内交通",
-    "entry_and_option_fees": "签证与方案附加费",
-    "meals": "餐饮估算",
-    "misc": "杂项备用",
-}
+__all__ = [
+    "BundleValidationError",
+    "DAILY_COMPACT_PAGE_MM",
+    "DAILY_COMPACT_SCALE",
+    "DAILY_NORMAL_MAX_MM",
+    "HOTEL_TABLE_MAX_LINES",
+    "LayoutGates",
+    "MAX_APPLICABLE_CARDS_PER_PAGE",
+    "MAX_HOTELS_PER_PAGE",
+    "PLANNED_SECTIONS",
+    "PlannedDocument",
+    "PlannedLedger",
+    "PlannedLedgerRow",
+    "PlannedPage",
+    "PlannedRisk",
+    "RISK_PAGE_MAX_MM",
+    "SOURCE_TABLE_MAX_LINES",
+    "TRAVEL_PREP_SPLIT_THRESHOLD",
+    "main",
+    "plan_document",
+    "publish_pdf",
+    "render_html",
+    "render_pages",
+]
 
 STATUS_LABELS: dict[str, tuple[str, str]] = {
     "complete": ("完整", "st-complete"),
@@ -104,21 +122,6 @@ STATUS_LABELS: dict[str, tuple[str, str]] = {
     "incomplete": ("缺数据", "st-incomplete"),
     "not_applicable": ("不适用", "st-na"),
     "unavailable": ("不可用", "st-na"),
-}
-
-FATIGUE_LABELS: dict[str, str] = {
-    "none": "无驾驶",
-    "low": "低",
-    "moderate": "中",
-    "high": "高",
-    "extreme": "极高",
-}
-
-PROFILE_LABELS: dict[str, str] = {
-    "balanced": "均衡优先",
-    "budget_first": "省钱优先",
-    "time_first": "省时优先",
-    "low_fatigue": "低疲劳优先",
 }
 
 LODGING_TYPE_LABELS: dict[str, str] = {
@@ -164,54 +167,184 @@ TRAFFIC_SIDE_LABELS: dict[str, str] = {
     "RHT": "靠右行驶 (RHT)",
 }
 
-# Safe symbol fallbacks for Adobe-GB1-2 (/STSong-Light /UniGB-UCS2-H) in `simple` PDF mode
-SIMPLE_PDF_SYMBOL_FALLBACKS: dict[str, str] = {
-    "✈️": "[航班]",
-    "✈": "[航班]",
-    "⚠️": "[!]",
-    "⚠": "[!]",
-    "✓": "[x]",
-    "✔": "[x]",
-    "✗": "[!]",
-    "✘": "[!]",
-    "☑": "[x]",
-    "☐": "[ ]",
-    "≥": ">=",
-    "≤": "<=",
-    "≈": "~",
-    "≠": "!=",
-    "▪": "-",
-    "•": "-",
-    "–": "-",
-    "↔": "<->",
-    "➔": "->",
-    "➜": "->",
-    "⇒": "=>",
-    "★": "*",
-    "☆": "*",
-    "⚡": "[充]",
-    "©": "(c)",
-    "®": "(R)",
-    "™": "(TM)",
-    "€ ": "EUR ",
-    "€": "EUR ",
-    "£ ": "GBP ",
-    "£": "GBP ",
-    "₩ ": "KRW ",
-    "₩": "KRW ",
-    "฿ ": "THB ",
-    "฿": "THB ",
-    "₫ ": "VND ",
-    "₫": "VND ",
-    "₹ ": "INR ",
-    "₹": "INR ",
-    "\ufe0e": "",
-    "\ufe0f": "",
-}
+
+# ---------------------------------------------------------------------------
+# Public structured view-model & exceptions
+# ---------------------------------------------------------------------------
 
 
-class ChromeRenderError(RuntimeError):
-    """Raised when an installed Chrome/Chromium renderer fails."""
+class BundleValidationError(ValueError):
+    """Raised by `publish_pdf` when pre-render Trip Bundle validation finds blocking errors."""
+
+    def __init__(
+        self,
+        errors: Sequence[str],
+        warnings: Sequence[Mapping[str, Any]] = (),
+    ) -> None:
+        self.errors: tuple[str, ...] = tuple(str(err) for err in errors)
+        self.warnings: tuple[dict[str, Any], ...] = tuple(dict(warn) for warn in warnings)
+        super().__init__("bundle validation failed: " + "; ".join(self.errors))
+
+
+@dataclass(frozen=True)
+class LayoutGates:
+    """Conditional ADR-0006 layout switches derived from a Trip Bundle."""
+
+    is_overseas: bool
+    has_border_crossing: bool
+    has_fx: bool
+    multi_tz: bool
+    need_ledger: bool
+    has_travel_prep: bool
+    is_five_section_layout: bool
+    travel_regions: tuple[str, ...] = ()
+    border_crossing_types: tuple[str, ...] = ()
+
+    @property
+    def overseas(self) -> bool:
+        return self.is_overseas
+
+
+@dataclass(frozen=True)
+class PlannedLedgerRow:
+    """Single quantized component row in the conditional Page 2b audit ledger."""
+
+    component: str
+    label: str
+    amount: Decimal
+    settlement_currency: str
+    formatted_amount: str
+    original_amounts: tuple[tuple[Decimal, str], ...] = ()
+    original_display: str = "—"
+    fx_rate_display: str = ""
+    share_pct: Decimal = Decimal("0")
+
+
+@dataclass(frozen=True)
+class PlannedLedger:
+    """Primary-option quantized audit ledger for conditional Page 2b."""
+
+    option_id: str
+    option_name: str
+    settlement_currency: str
+    has_fx: bool
+    rows: tuple[PlannedLedgerRow, ...]
+    components_sum: Decimal
+    total: Decimal
+    formatted_total: str
+    original_currency_totals: Mapping[str, Decimal]
+    formatted_original_totals: str
+    fx_summary: str
+    is_split: bool
+
+    def row(self, component: str) -> PlannedLedgerRow | None:
+        return next((item for item in self.rows if item.component == component), None)
+
+
+@dataclass(frozen=True)
+class PlannedRisk:
+    """Resolved Risk Entry for Section 5a appendix with canonical severity."""
+
+    code: str
+    severity: str
+    title: str
+    details: str
+    option_id: str | None = None
+    day_index: int | None = None
+    date: str | None = None
+    meta_bits: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PlannedPage:
+    """Deterministic pre-paginated A4 page descriptor."""
+
+    section: str
+    page_id: str
+    css_class: str
+    page_number: int
+    total_pages: int
+    footer: str
+    compact: bool = False
+    is_continuation: bool = False
+    item_count: int = 0
+    day_index: int | None = None
+    subkind: str = ""
+
+
+@dataclass(frozen=True)
+class _PageSpec:
+    section: str
+    page_id: str
+    css_class: str
+    payload: Any
+    compact: bool = False
+    is_continuation: bool = False
+    item_count: int = 0
+    day_index: int | None = None
+    subkind: str = ""
+
+
+@dataclass(frozen=True)
+class _PlanContext:
+    bundle: TripBundle
+    trip: Mapping[str, Any]
+    cc: dict[str, Any]
+    settlement: str
+    gates: LayoutGates
+    daily_plans: tuple[ResolvedDailyPlan, ...]
+    travel_prep: Mapping[str, Any] | None
+    primary_option_id: str | None
+    primary_option: OptionView | None
+    all_legs_by_id: Mapping[str, ResolvedLeg]
+    energy_leg_by_id: Mapping[str, Mapping[str, Any]]
+    energy_leg_by_route: Mapping[str, Mapping[str, Any]]
+    energy_legs_by_day: Mapping[int, tuple[Mapping[str, Any], ...]]
+    last_rental_leg_ids: frozenset[str]
+    last_rental_route_ids: frozenset[str]
+
+
+@dataclass(frozen=True)
+class _RenderState:
+    ctx: _PlanContext
+    page_specs: tuple[_PageSpec, ...]
+
+
+@dataclass(frozen=True)
+class PlannedDocument:
+    """Immutable Stage-1 document plan consumed by `render_html` and direct pagination tests."""
+
+    title: str
+    footer_title: str
+    settlement_currency: str
+    gates: LayoutGates
+    pages: tuple[PlannedPage, ...]
+    ledger: PlannedLedger | None
+    risks: tuple[PlannedRisk, ...]
+    legal_attributions: tuple[str, ...]
+    recommended_option_id: str | None
+    recommendation_status: str
+    primary_option_id: str | None
+    _render_state: _RenderState | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def total_pages(self) -> int:
+        return len(self.pages)
+
+    @property
+    def is_five_section_layout(self) -> bool:
+        return self.gates.is_five_section_layout
+
+    def pages_of(self, section: str) -> tuple[PlannedPage, ...]:
+        return tuple(page for page in self.pages if page.section == section)
+
+    def day_pages(self, day_index: int | None = None) -> tuple[PlannedPage, ...]:
+        if day_index is None:
+            return self.pages_of("daily")
+        return tuple(page for page in self.pages if page.section == "daily" and page.day_index == day_index)
+
+    def footers(self) -> tuple[str, ...]:
+        return tuple(page.footer for page in self.pages)
 
 
 # ---------------------------------------------------------------------------
@@ -282,7 +415,7 @@ def status_label(status: Any) -> str:
 
 
 def component_label(component: str) -> str:
-    return COMPONENT_LABELS.get(component, component)
+    return COMPONENT_LABELS_ZH.get(component, component)
 
 
 def missing_required_label(item: Any) -> str:
@@ -357,7 +490,7 @@ def fmt_orig_money(val: Any, currency: str) -> str:
     return f"{cur} {dec:,.{places}f}"
 
 
-def fmt_orig_totals(orig: dict[str, Any] | None) -> str:
+def fmt_orig_totals(orig: Mapping[str, Any] | None) -> str:
     if not orig:
         return "—"
     return " + ".join(fmt_orig_money(amt, cur) for cur, amt in orig.items())
@@ -366,7 +499,7 @@ def fmt_orig_totals(orig: dict[str, Any] | None) -> str:
 def fmt_price_hint(hint: Any, default_currency: str = "CNY") -> str:
     if hint in (None, ""):
         return "—"
-    if isinstance(hint, dict):
+    if isinstance(hint, Mapping):
         cur = str(hint.get("currency") or default_currency).upper()
         if hint.get("min") not in (None, "") and hint.get("max") not in (None, ""):
             prefix = "¥" if cur == "CNY" else f"{cur} "
@@ -393,6 +526,20 @@ def fmt_price_hint(hint: Any, default_currency: str = "CNY") -> str:
     return text
 
 
+def _parse_iso_offset_minutes(iso_ts: str | None) -> int | None:
+    if not iso_ts:
+        return None
+    text = str(iso_ts).strip()
+    if text.endswith(("Z", "z")):
+        return 0
+    match = re.search(r"([+-])(\d{2}):(\d{2})$", text)
+    if not match:
+        return None
+    sign, hh, mm = match.groups()
+    total = int(hh) * 60 + int(mm)
+    return -total if sign == "-" else total
+
+
 def tz_utc_offset(tz_name: str | None, iso_date: str | None = None) -> tuple[str, int | None]:
     """Return ('UTC+8', offset_minutes) for an IANA timezone on iso_date."""
     if not tz_name:
@@ -411,40 +558,35 @@ def tz_utc_offset(tz_name: str | None, iso_date: str | None = None) -> tuple[str
         return "UTC+0", 0
     total_min = int(offset.total_seconds() // 60)
     sign = "+" if total_min >= 0 else "-"
-    abs_min = abs(total_min)
-    hrs, mins = divmod(abs_min, 60)
+    hrs, mins = divmod(abs(total_min), 60)
     label = f"UTC{sign}{hrs}:{mins:02d}" if mins else f"UTC{sign}{hrs}"
     return label, total_min
 
 
 def iso_utc_offset_label(iso_ts: str | None, fallback_tz: str | None = None) -> str:
-    if iso_ts:
-        text = str(iso_ts).strip()
-        if text.endswith(("Z", "z")):
-            return "UTC+0"
-        match = re.search(r"([+-])(\d{2}):(\d{2})$", text)
-        if match:
-            sign, hh, mm = match.groups()
-            h_int, m_int = int(hh), int(mm)
-            return f"UTC{sign}{h_int}:{m_int:02d}" if m_int else f"UTC{sign}{h_int}"
+    offset_min = _parse_iso_offset_minutes(iso_ts)
+    if offset_min is not None:
+        sign = "+" if offset_min >= 0 else "-"
+        hrs, mins = divmod(abs(offset_min), 60)
+        return f"UTC{sign}{hrs}:{mins:02d}" if mins else f"UTC{sign}{hrs}"
     if fallback_tz:
         return tz_utc_offset(fallback_tz, str(iso_ts)[:10] if iso_ts else None)[0]
     return ""
 
 
 def place_name_zh(place: Any) -> str:
-    if isinstance(place, dict):
+    if isinstance(place, Mapping):
         return display(place.get("name_zh") or place.get("name"), "")
     return display(place, "")
 
 
 def place_local_name(place: Any) -> str:
-    if isinstance(place, dict):
+    if isinstance(place, Mapping):
         return display(place.get("local_name"), "")
     return ""
 
 
-def trip_footer(trip: dict[str, Any]) -> str:
+def trip_footer(trip: Mapping[str, Any]) -> str:
     return (
         f"{display(trip.get('title'), '旅行方案')} | "
         f"{display(trip.get('start_date'), '')} 至 {display(trip.get('end_date'), '')}"
@@ -474,7 +616,7 @@ def page_shell(
     )
 
 
-def table(headers: list[str], rows: list[list[Any]], class_name: str = "") -> str:
+def table(headers: Sequence[str], rows: Sequence[Sequence[Any]], class_name: str = "") -> str:
     if not rows:
         return '<p class="empty">暂无记录。</p>'
     class_attr = f' class="{esc(class_name)}"' if class_name else ""
@@ -486,21 +628,21 @@ def table(headers: list[str], rows: list[list[Any]], class_name: str = "") -> st
     return f"<table{class_attr}><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
 
-def list_html(items: list[Any], class_name: str = "lead-list") -> str:
+def list_html(items: Sequence[Any], class_name: str = "lead-list") -> str:
     rendered = [f"<li>{esc(item)}</li>" for item in items if display(item, "")]
     if not rendered:
         return '<p class="empty">暂无备注。</p>'
     return f'<ul class="{esc(class_name)}">' + "".join(rendered) + "</ul>"
 
 
-def estimated_table_row_lines(row: list[Any], column_widths: list[int]) -> int:
+def estimated_table_row_lines(row: Sequence[Any], column_widths: Sequence[int]) -> int:
     counts = [est_lines(value, width) for value, width in zip(row, column_widths, strict=False)]
     return max(counts or [1])
 
 
 def chunk_rows_by_estimated_height(
-    rows: list[list[Any]],
-    column_widths: list[int],
+    rows: Sequence[Sequence[Any]],
+    column_widths: Sequence[int],
     max_lines: int,
     *,
     max_rows: int | None = None,
@@ -516,7 +658,7 @@ def chunk_rows_by_estimated_height(
             chunks.append(current)
             current = []
             current_lines = 0
-        current.append(row)
+        current.append(list(row))
         current_lines += row_lines
     if current:
         chunks.append(current)
@@ -524,35 +666,48 @@ def chunk_rows_by_estimated_height(
 
 
 # ---------------------------------------------------------------------------
-# Context derivation from canonical trip_bundle.v2
+# Context derivation from indexed TripBundle (pure, zero I/O, zero cost_compare)
 # ---------------------------------------------------------------------------
 
 
-def _normalize_cc(working: dict[str, Any]) -> dict[str, Any]:
-    """Normalize cost_comparison into a safe canonical v2 view (handles legacy/partial v1 too)."""
-    trip = working.get("trip") or {}
-    raw_cc = working.get("cost_comparison")
-    cc = dict(raw_cc) if isinstance(raw_cc, dict) else {}
-    settlement = validate_currency(cc.get("settlement_currency") or cc.get("currency") or trip.get("currency") or "CNY")
-    prefs = trip.get("preferences") or {}
-    priority = str(cc.get("priority_profile") or prefs.get("priority") or "balanced")
+def _load_canonical_trip_bundle(source: TripBundle | Mapping[str, Any]) -> TripBundle:
+    if isinstance(source, TripBundle):
+        if source.is_v2:
+            return source
+        return load_trip_bundle(adapt_bundle_v1_to_v2(copy.deepcopy(source.raw)))
+    if isinstance(source, Mapping):
+        raw_dict = dict(source)
+        working = raw_dict if is_v2_bundle(raw_dict) else adapt_bundle_v1_to_v2(raw_dict)
+        return load_trip_bundle(working)
+    return load_trip_bundle(source)
+
+
+def _normalize_cc(bundle: TripBundle) -> dict[str, Any]:
+    """Normalize cost_comparison into a safe canonical v2 view using indexed TripBundle options."""
+    raw_cc = bundle.raw.get("cost_comparison")
+    cc = dict(raw_cc) if isinstance(raw_cc, Mapping) else {}
+    raw_settlement = cc.get("settlement_currency") or cc.get("currency") or bundle.settlement_currency or "CNY"
+    try:
+        settlement = validate_currency(raw_settlement)
+    except ValueError:
+        settlement = "CNY"
+
+    priority = str(cc.get("priority_profile") or bundle.preferences_raw.get("priority") or "balanced")
     if priority not in PREFERENCE_WEIGHTS:
         priority = "balanced"
-    weights = cc.get("weights") if isinstance(cc.get("weights"), dict) else dict(PREFERENCE_WEIGHTS[priority])
-
-    opt_meta_by_id = {
-        str(opt.get("id")): opt
-        for opt in (working.get("transport_options") or [])
-        if isinstance(opt, dict) and opt.get("id")
-    }
+    weights = dict(cc["weights"]) if isinstance(cc.get("weights"), Mapping) else dict(PREFERENCE_WEIGHTS[priority])
 
     norm_options: list[dict[str, Any]] = []
-    for raw_opt in cc.get("options") or []:
-        if not isinstance(raw_opt, dict):
+    for raw_opt in cc.get("options") or ():
+        if not isinstance(raw_opt, Mapping):
             continue
         opt_id = str(raw_opt.get("option_id") or raw_opt.get("id") or "")
-        src_opt = opt_meta_by_id.get(opt_id, {})
-        status = str(raw_opt.get("status") or ("not_applicable" if src_opt.get("applicability") == "not_applicable" else "complete"))
+        indexed_opt = bundle.options.get(opt_id)
+        src_opt = indexed_opt.raw if indexed_opt is not None else {}
+        status = str(
+            raw_opt.get("status")
+            or ("not_applicable" if src_opt.get("applicability") == "not_applicable" else "complete")
+        )
         applicability = str(
             raw_opt.get("applicability")
             or src_opt.get("applicability")
@@ -579,27 +734,27 @@ def _normalize_cc(working: dict[str, Any]) -> dict[str, Any]:
                 "original_currency_totals": dict(raw_opt.get("original_currency_totals") or {}),
                 "metrics": dict(raw_opt.get("metrics") or {}),
                 "scores": raw_opt.get("scores"),
-                "missing_required": list(raw_opt.get("missing_required") or []),
-                "assumptions": list(raw_opt.get("assumptions") or []),
+                "missing_required": list(raw_opt.get("missing_required") or ()),
+                "assumptions": list(raw_opt.get("assumptions") or ()),
             }
         )
 
-    # Also include any not_applicable options declared in transport_options[] but missing from cost_comparison.options
     seen_ids = {o["option_id"] for o in norm_options}
-    for opt_id, src_opt in opt_meta_by_id.items():
-        if opt_id not in seen_ids and src_opt.get("applicability") == "not_applicable":
+    for opt_view in bundle.not_applicable_options():
+        if opt_view.id not in seen_ids:
             norm_options.append(
                 {
-                    "option_id": opt_id,
-                    "name": str(src_opt.get("name") or option_label(opt_id)),
-                    "template": str(src_opt.get("template") or opt_id),
+                    "option_id": opt_view.id,
+                    "name": str(opt_view.name or option_label(opt_view.id)),
+                    "template": str(opt_view.template or opt_view.id),
                     "applicability": "not_applicable",
-                    "not_applicable_reason": src_opt.get("not_applicable_reason") or "不适用",
+                    "not_applicable_reason": opt_view.not_applicable_reason or "不适用",
                     "status": "not_applicable",
                     "is_blocked_contender": False,
                     "total": None,
                     "total_range": None,
                     "components": {},
+                    "original_currency_components": {},
                     "original_currency_totals": {},
                     "metrics": {},
                     "scores": None,
@@ -617,7 +772,11 @@ def _normalize_cc(working: dict[str, Any]) -> dict[str, Any]:
         or (
             "blocked_incomplete"
             if reco is None
-            else ("conditional" if cc.get("blocked_contenders") else ("estimated_recommended" if reco["status"] == "estimated" else "recommended"))
+            else (
+                "conditional"
+                if cc.get("blocked_contenders")
+                else ("estimated_recommended" if reco["status"] == "estimated" else "recommended")
+            )
         )
     )
 
@@ -628,7 +787,9 @@ def _normalize_cc(working: dict[str, Any]) -> dict[str, Any]:
                 f"推荐方案「{reco['name']}」，估算总额 {fmt_settlement_money(reco['total'], settlement)}。"
             )
         else:
-            summary["headline_zh"] = "当前无完整可推荐方案（blocked_incomplete），所有适用方案均存在缺失必选费用或参数，请补全后再做正式推荐。"
+            summary["headline_zh"] = (
+                "当前无完整可推荐方案（blocked_incomplete），所有适用方案均存在缺失必选费用或参数，请补全后再做正式推荐。"
+            )
     if not summary.get("reasons_zh"):
         if reco is not None and reco.get("assumptions"):
             summary["reasons_zh"] = [zh_assumption(a) for a in reco["assumptions"][:3]]
@@ -646,8 +807,8 @@ def _normalize_cc(working: dict[str, Any]) -> dict[str, Any]:
         "recommendation_status": rec_status,
         "recommended_option_id": reco_id if reco is not None else None,
         "recommendation_summary": summary,
-        "blocked_contenders": list(cc.get("blocked_contenders") or []),
-        "fx_rates_used": list(cc.get("fx_rates_used") or []),
+        "blocked_contenders": list(cc.get("blocked_contenders") or ()),
+        "fx_rates_used": list(cc.get("fx_rates_used") or ()),
         "options": norm_options,
         "applicable": applicable,
         "not_applicable": [o for o in norm_options if o["applicability"] != "applicable"],
@@ -655,236 +816,198 @@ def _normalize_cc(working: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _build_render_context(bundle: dict[str, Any]) -> dict[str, Any]:
-    working = adapt_bundle_v1_to_v2(bundle)
-    trip = working.get("trip") or {}
-    cc = _normalize_cc(working)
-    settlement = cc["settlement_currency"]
-    daily_plans = [d for d in (working.get("daily_plans") or []) if isinstance(d, dict)]
-
-    # Travel regions & border crossing gates
-    travel_regions = list(trip.get("travel_regions") or [])
-    if not travel_regions:
-        places = [trip.get("origin"), *(trip.get("destinations") or [])]
-        valid_places = [p for p in places if isinstance(p, dict) and p.get("jurisdiction")]
-        travel_regions = derive_travel_regions(valid_places) if valid_places else ["mainland_china"]
-
-    bc_trip = trip.get("border_crossing") if isinstance(trip.get("border_crossing"), dict) else {}
-    border_crossing_types: list[str] = []
-    trip_bc_type = str(bc_trip.get("type") or "none").strip()
-    if trip_bc_type and trip_bc_type != "none":
-        border_crossing_types.append(trip_bc_type)
-    for opt in working.get("transport_options") or []:
-        if not isinstance(opt, dict) or opt.get("applicability") == "not_applicable":
-            continue
-        for leg in opt.get("legs") or []:
-            if not isinstance(leg, dict):
-                continue
-            lbc_type = resolve_leg_border_crossing_type(leg)
-            if lbc_type and lbc_type != "none" and lbc_type not in border_crossing_types:
-                border_crossing_types.append(lbc_type)
-    has_border_crossing = bool(border_crossing_types)
-
-    is_overseas = (TRAVEL_REGION_OVERSEAS in travel_regions) or has_border_crossing
-
-    # Multi-currency FX gate
-    has_fx = bool(cc["fx_rates_used"]) or any(
-        any(cur != settlement for cur in (o.get("original_currency_totals") or {}))
-        for o in cc["applicable"]
-    )
-
-    # Multi-timezone gate
-    day_tzs = {str(d.get("timezone")) for d in daily_plans if d.get("timezone")}
-    item_tz_override = any(
-        isinstance(it, dict) and it.get("timezone") and it.get("timezone") != d.get("timezone")
-        for d in daily_plans
-        for it in (d.get("timeline") or [])
-    )
-    multi_tz = len(day_tzs) > 1 or is_overseas or item_tz_override
-
-    # Conditional Page 2b gate: append ONLY IF reco exists AND (has_fx OR len(reco.components) > 6)
-    reco = cc["reco"]
-    need_ledger = (reco is not None) and (has_fx or len(reco.get("components") or {}) > 6)
-
-    # Conditional Page 4.5 gate: append ONLY IF travel_prep present and non-empty
-    tp_raw = working.get("travel_prep")
-    travel_prep = tp_raw if isinstance(tp_raw, dict) and bool(tp_raw) else None
-
-    # Fact pool lookup maps
-    sources_by_id = {
-        str(s.get("id")): s
-        for s in (working.get("sources") or [])
-        if isinstance(s, dict) and s.get("id")
-    }
-    hotels_by_id = {
-        str(h.get("id")): h
-        for h in (working.get("hotels") or [])
-        if isinstance(h, dict) and h.get("id")
-    }
-    tickets_by_id = {
-        str(t.get("id")): t
-        for t in (working.get("tickets") or [])
-        if isinstance(t, dict) and t.get("id")
-    }
-    routes_by_id = {
-        str(r.get("id")): r
-        for r in (working.get("routes") or [])
-        if isinstance(r, dict) and r.get("id")
-    }
-    vehicles_by_id = {
-        str(v.get("id")): v
-        for v in (working.get("vehicles") or [])
-        if isinstance(v, dict) and v.get("id")
-    }
-    options_by_id = {
-        str(o.get("id")): o
-        for o in (working.get("transport_options") or [])
-        if isinstance(o, dict) and o.get("id")
-    }
-
-    primary_option_id = working.get("daily_plan_option_id") or cc["recommended_option_id"]
-    primary_option = options_by_id.get(str(primary_option_id)) if primary_option_id else None
-    primary_legs = list((primary_option or {}).get("legs") or [])
-    primary_legs_by_id = {
-        str(lg.get("id")): lg
-        for lg in primary_legs
-        if isinstance(lg, dict) and lg.get("id")
-    }
-    all_legs_by_id = {
-        str(lg.get("id")): lg
-        for opt in options_by_id.values()
-        for lg in (opt.get("legs") or [])
-        if isinstance(lg, dict) and lg.get("id")
-    }
-
-    # Index energy_plan.v2 leg entries by day_index, leg_id, route_id
-    energy_leg_by_id: dict[str, dict[str, Any]] = {}
-    energy_leg_by_route: dict[str, dict[str, Any]] = {}
-    energy_legs_by_day: dict[int, list[dict[str, Any]]] = {}
-    raw_ep = working.get("energy_plan")
-    if isinstance(raw_ep, dict) and raw_ep.get("schema_version") == "energy_plan.v2":
-        for opt_ep in raw_ep.get("options") or []:
-            if not isinstance(opt_ep, dict):
+def _index_primary_energy_legs(
+    bundle: TripBundle,
+    primary_option_id: str | None,
+) -> tuple[dict[str, Mapping[str, Any]], dict[str, Mapping[str, Any]], dict[int, tuple[Mapping[str, Any], ...]]]:
+    by_id: dict[str, Mapping[str, Any]] = {}
+    by_route: dict[str, Mapping[str, Any]] = {}
+    by_day_lists: dict[int, list[Mapping[str, Any]]] = {}
+    raw_ep = bundle.raw.get("energy_plan")
+    if isinstance(raw_ep, Mapping) and raw_ep.get("schema_version") == "energy_plan.v2":
+        for opt_ep in raw_ep.get("options") or ():
+            if not isinstance(opt_ep, Mapping):
                 continue
             if primary_option_id and str(opt_ep.get("option_id")) != str(primary_option_id):
                 continue
-            for veh_ep in opt_ep.get("vehicles") or []:
-                if not isinstance(veh_ep, dict):
+            for veh_ep in opt_ep.get("vehicles") or ():
+                if not isinstance(veh_ep, Mapping):
                     continue
-                for leg_ep in veh_ep.get("legs") or []:
-                    if not isinstance(leg_ep, dict):
+                for leg_ep in veh_ep.get("legs") or ():
+                    if not isinstance(leg_ep, Mapping):
                         continue
                     if leg_ep.get("leg_id"):
-                        energy_leg_by_id[str(leg_ep["leg_id"])] = leg_ep
+                        by_id[str(leg_ep["leg_id"])] = leg_ep
                     if leg_ep.get("route_id"):
-                        energy_leg_by_route[str(leg_ep["route_id"])] = leg_ep
+                        by_route[str(leg_ep["route_id"])] = leg_ep
                     if leg_ep.get("day_index") not in (None, ""):
-                        energy_legs_by_day.setdefault(int(leg_ep["day_index"]), []).append(leg_ep)
+                        by_day_lists.setdefault(int(leg_ep["day_index"]), []).append(leg_ep)
+    by_day = {day_i: tuple(items) for day_i, items in by_day_lists.items()}
+    return by_id, by_route, by_day
 
-    # Identify final rental leg of primary option (for return-refuel reminder fallback)
-    last_rental_leg_id: str | None = None
-    last_rental_route_id: str | None = None
-    for lg in primary_legs:
-        if isinstance(lg, dict) and lg.get("mode") == "rental_car":
-            last_rental_leg_id = str(lg.get("id") or "") or last_rental_leg_id
-            last_rental_route_id = str(lg.get("route_id") or "") or last_rental_route_id
 
-    return {
-        "working": working,
-        "trip": trip,
-        "cc": cc,
-        "settlement": settlement,
-        "daily_plans": daily_plans,
-        "travel_regions": travel_regions,
-        "border_crossing": bc_trip,
-        "border_crossing_types": border_crossing_types,
-        "has_border_crossing": has_border_crossing,
-        "is_overseas": is_overseas,
-        "has_fx": has_fx,
-        "multi_tz": multi_tz,
-        "need_ledger": need_ledger,
-        "travel_prep": travel_prep,
-        "sources_by_id": sources_by_id,
-        "hotels_by_id": hotels_by_id,
-        "tickets_by_id": tickets_by_id,
-        "routes_by_id": routes_by_id,
-        "vehicles_by_id": vehicles_by_id,
-        "options_by_id": options_by_id,
-        "primary_option_id": primary_option_id,
-        "primary_option": primary_option,
-        "primary_legs": primary_legs,
-        "primary_legs_by_id": primary_legs_by_id,
-        "all_legs_by_id": all_legs_by_id,
-        "energy_leg_by_id": energy_leg_by_id,
-        "energy_leg_by_route": energy_leg_by_route,
-        "energy_legs_by_day": energy_legs_by_day,
-        "last_rental_leg_id": last_rental_leg_id,
-        "last_rental_route_id": last_rental_route_id,
+def _build_plan_context(bundle: TripBundle) -> _PlanContext:
+    trip = bundle.trip_raw
+    cc = _normalize_cc(bundle)
+    settlement = cc["settlement_currency"]
+    daily_plans = bundle.daily_plans.items
+
+    travel_regions = bundle.travel_regions or (TRAVEL_REGION_MAINLAND,)
+    border_crossing_types: list[str] = []
+    if bundle.border_crossing_type and bundle.border_crossing_type != "none":
+        border_crossing_types.append(bundle.border_crossing_type)
+    for opt_view in bundle.applicable_options():
+        for leg in opt_view.legs:
+            lbc = leg.geo.border_crossing_type
+            if lbc and lbc != "none" and lbc not in border_crossing_types:
+                border_crossing_types.append(lbc)
+    has_border_crossing = bool(border_crossing_types)
+    is_overseas = (TRAVEL_REGION_OVERSEAS in travel_regions) or has_border_crossing
+
+    has_fx = bool(cc["fx_rates_used"]) or any(
+        any(cur != settlement for cur in (opt.get("original_currency_totals") or {}))
+        for opt in cc["applicable"]
+    )
+
+    day_tzs = {
+        str(day.timezone or day.raw.get("timezone"))
+        for day in daily_plans
+        if (day.timezone or day.raw.get("timezone"))
     }
+    item_tz_override = any(
+        isinstance(it, Mapping)
+        and it.get("timezone")
+        and it.get("timezone") != (day.timezone or day.raw.get("timezone"))
+        for day in daily_plans
+        for it in (day.raw.get("timeline") or ())
+    )
+    multi_tz = len(day_tzs) > 1 or is_overseas or item_tz_override
+
+    reco = cc["reco"]
+    need_ledger = (reco is not None) and (has_fx or len(reco.get("components") or {}) > 6)
+
+    tp_raw = bundle.raw.get("travel_prep")
+    travel_prep = tp_raw if isinstance(tp_raw, Mapping) and bool(tp_raw) else None
+    has_travel_prep = travel_prep is not None
+    is_five_section_layout = (not is_overseas) and (not need_ledger) and (not has_travel_prep)
+
+    gates = LayoutGates(
+        is_overseas=is_overseas,
+        has_border_crossing=has_border_crossing,
+        has_fx=has_fx,
+        multi_tz=multi_tz,
+        need_ledger=need_ledger,
+        has_travel_prep=has_travel_prep,
+        is_five_section_layout=is_five_section_layout,
+        travel_regions=travel_regions,
+        border_crossing_types=tuple(border_crossing_types),
+    )
+
+    primary_option_id = bundle.daily_plan_option_id or cc["recommended_option_id"]
+    primary_option = bundle.option_view(primary_option_id) if primary_option_id else None
+
+    all_legs_by_id: dict[str, ResolvedLeg] = {}
+    for opt in bundle.options.items:
+        for leg in opt.legs:
+            if leg.id and leg.id not in all_legs_by_id:
+                all_legs_by_id[leg.id] = leg
+
+    energy_by_id, energy_by_route, energy_by_day = _index_primary_energy_legs(bundle, primary_option_id)
+
+    last_rental_leg_ids = primary_option.last_rental_leg_ids if primary_option is not None else frozenset()
+    last_rental_route_ids_set: set[str] = set()
+    if primary_option is not None:
+        for leg in primary_option.rental_legs:
+            if leg.id in last_rental_leg_ids and leg.route_id:
+                last_rental_route_ids_set.add(leg.route_id)
+        if not last_rental_route_ids_set and primary_option.rental_legs:
+            tail_route = primary_option.rental_legs[-1].route_id
+            if tail_route:
+                last_rental_route_ids_set.add(tail_route)
+
+    return _PlanContext(
+        bundle=bundle,
+        trip=trip,
+        cc=cc,
+        settlement=settlement,
+        gates=gates,
+        daily_plans=daily_plans,
+        travel_prep=travel_prep,
+        primary_option_id=primary_option_id,
+        primary_option=primary_option,
+        all_legs_by_id=MappingProxyType(all_legs_by_id),
+        energy_leg_by_id=MappingProxyType(energy_by_id),
+        energy_leg_by_route=MappingProxyType(energy_by_route),
+        energy_legs_by_day=MappingProxyType(energy_by_day),
+        last_rental_leg_ids=last_rental_leg_ids,
+        last_rental_route_ids=frozenset(last_rental_route_ids_set),
+    )
 
 
-def _lodging_display(day: dict[str, Any], ctx: dict[str, Any]) -> tuple[str, str, str, str]:
+def _lookup_leg(ctx: _PlanContext, leg_id: str) -> ResolvedLeg | None:
+    if ctx.primary_option is not None:
+        leg = ctx.primary_option.legs.get(leg_id)
+        if leg is not None:
+            return leg
+    return ctx.all_legs_by_id.get(leg_id)
+
+
+def _lodging_display(day: ResolvedDailyPlan, ctx: _PlanContext) -> tuple[str, str, str, str]:
     """Return (type_label, name_zh, local_name, address_note) for a day's lodging."""
-    lg = day.get("lodging") if isinstance(day.get("lodging"), dict) else {}
+    lg = day.raw.get("lodging") if isinstance(day.raw.get("lodging"), Mapping) else {}
     ltype = str(lg.get("type") or "")
     type_label = LODGING_TYPE_LABELS.get(ltype, "住宿")
 
     if ltype == "hotel":
-        hotel = ctx["hotels_by_id"].get(str(lg.get("hotel_id") or ""))
-        name_zh = display(
-            lg.get("name") or (hotel or {}).get("name_zh") or (hotel or {}).get("name"),
-            "已选酒店",
-        )
-        local_name = display(lg.get("local_name") or (hotel or {}).get("local_name"), "") if ctx["is_overseas"] else ""
-        addr = display(lg.get("address") or (hotel or {}).get("address"), "")
-        if hotel and hotel.get("includes_early_checkin_night") is True:
+        hotel_rec = ctx.bundle.hotels.get(str(lg.get("hotel_id") or ""))
+        hotel = hotel_rec.raw if hotel_rec is not None else {}
+        name_zh = display(lg.get("name") or hotel.get("name_zh") or hotel.get("name"), "已选酒店")
+        local_name = display(lg.get("local_name") or hotel.get("local_name"), "") if ctx.gates.is_overseas else ""
+        addr = display(lg.get("address") or hotel.get("address"), "")
+        if hotel.get("includes_early_checkin_night") is True:
             addr = (f"{addr} · " if addr else "") + "含早到提前入住夜"
         return type_label, name_zh, local_name, addr
 
     if ltype == "in_transit":
         tkt_id = lg.get("ticket_id")
         if not tkt_id and lg.get("leg_id"):
-            leg = ctx["primary_legs_by_id"].get(str(lg["leg_id"])) or ctx["all_legs_by_id"].get(str(lg["leg_id"]))
-            if leg:
-                tkt_id = leg.get("ticket_id")
-        tkt = ctx["tickets_by_id"].get(str(tkt_id or ""))
-        fallback = f"过夜班次 {tkt.get('service_no')}" if tkt and tkt.get("service_no") else "过夜交通途中"
+            leg = _lookup_leg(ctx, str(lg["leg_id"]))
+            if leg is not None:
+                tkt_id = leg.ticket_id
+        tkt_rec = ctx.bundle.tickets.get(str(tkt_id or ""))
+        tkt = tkt_rec.raw if tkt_rec is not None else {}
+        fallback = f"过夜班次 {tkt.get('service_no')}" if tkt.get("service_no") else "过夜交通途中"
         name_zh = display(lg.get("name") or lg.get("reason"), fallback)
         return type_label, name_zh, "", display(lg.get("notes"), "")
 
     if ltype == "return_home":
-        name_zh = display(lg.get("name"), "当日返程抵家（无需酒店）")
-        return type_label, name_zh, "", ""
+        return type_label, display(lg.get("name"), "当日返程抵家（无需酒店）"), "", ""
 
     if ltype == "self_arranged":
-        name_zh = display(lg.get("name"), "自行安排住宿")
-        reason = display(lg.get("reason"), "")
-        return type_label, name_zh, "", reason
+        return type_label, display(lg.get("name"), "自行安排住宿"), "", display(lg.get("reason"), "")
 
     return type_label, display(lg.get("name"), "待定"), "", display(lg.get("address"), "")
 
 
 # ---------------------------------------------------------------------------
-# Section 1: Dual-Column Editorial Overview
+# Section 1: Dual-Column Editorial Overview (Plan + Project)
 # ---------------------------------------------------------------------------
 
 
-def _entry_advisory_jurisdictions(item: dict[str, Any]) -> list[str]:
+def _entry_advisory_jurisdictions(item: Mapping[str, Any]) -> list[str]:
     raw_list = item.get("jurisdictions")
-    if isinstance(raw_list, list) and raw_list:
+    if isinstance(raw_list, (list, tuple)) and raw_list:
         return [str(x).strip().upper() for x in raw_list if str(x).strip()]
     single = str(item.get("jurisdiction") or "").strip().upper()
     return [single] if single else []
 
 
-def _entry_advisory_title(item: dict[str, Any]) -> str:
+def _entry_advisory_title(item: Mapping[str, Any]) -> str:
     explicit = display(item.get("title"), "")
     if explicit:
         return explicit
-    jurs = _entry_advisory_jurisdictions(item)
-    jurs_txt = "/".join(jurs)
-    scope = str(item.get("scope") or "").strip()
-    scope_lbl = ENTRY_SCOPE_LABELS.get(scope, "")
+    jurs_txt = "/".join(_entry_advisory_jurisdictions(item))
+    scope_lbl = ENTRY_SCOPE_LABELS.get(str(item.get("scope") or "").strip(), "")
     if scope_lbl and jurs_txt:
         return f"{scope_lbl}核验（{jurs_txt}）"
     if jurs_txt:
@@ -894,11 +1017,9 @@ def _entry_advisory_title(item: dict[str, Any]) -> str:
     return "入境核验"
 
 
-def _entry_advisory_short_tag(item: dict[str, Any]) -> str:
-    jurs = _entry_advisory_jurisdictions(item)
-    jurs_txt = "/".join(jurs)
-    scope = str(item.get("scope") or "").strip()
-    scope_lbl = ENTRY_SCOPE_LABELS.get(scope, "")
+def _entry_advisory_short_tag(item: Mapping[str, Any]) -> str:
+    jurs_txt = "/".join(_entry_advisory_jurisdictions(item))
+    scope_lbl = ENTRY_SCOPE_LABELS.get(str(item.get("scope") or "").strip(), "")
     if jurs_txt and scope_lbl:
         return f"{jurs_txt} {scope_lbl}"
     if jurs_txt:
@@ -906,17 +1027,16 @@ def _entry_advisory_short_tag(item: dict[str, Any]) -> str:
     return truncate_visual(_entry_advisory_title(item), 18)
 
 
-def _fx_snapshots_for_display(ctx: dict[str, Any]) -> list[dict[str, Any]]:
-    used = [f for f in (ctx["cc"].get("fx_rates_used") or []) if isinstance(f, dict)]
+def _fx_snapshots_for_display(ctx: _PlanContext) -> list[Mapping[str, Any]]:
+    used = [f for f in (ctx.cc.get("fx_rates_used") or ()) if isinstance(f, Mapping)]
     if used:
         return used
-    return [f for f in (ctx["working"].get("fx_rates") or []) if isinstance(f, dict)]
+    return [fx.raw for fx in ctx.bundle.fx_rates.items]
 
 
-def _format_rail_fx_summary(ctx: dict[str, Any]) -> tuple[str, str]:
-    settlement = ctx["settlement"]
+def _format_rail_fx_summary(ctx: _PlanContext) -> tuple[str, str]:
+    settlement = ctx.settlement
     snaps = _fx_snapshots_for_display(ctx)
-    sources_by_id = ctx["sources_by_id"]
 
     pairs: list[str] = []
     dates: list[str] = []
@@ -935,37 +1055,34 @@ def _format_rail_fx_summary(ctx: dict[str, Any]) -> tuple[str, str]:
         r_date = str(snap.get("rate_date") or "").strip()
         if r_date and r_date not in dates:
             dates.append(r_date)
-        src = sources_by_id.get(str(snap.get("source_id") or "")) or {}
-        prov = str(src.get("provider") or "").strip()
+        src_rec = ctx.bundle.sources.get(str(snap.get("source_id") or ""))
+        prov = str(src_rec.raw.get("provider") or "").strip() if src_rec is not None else ""
         if prov and prov not in providers:
             providers.append(prov)
 
     rate_line = " · ".join(pairs) if pairs else "按 FX Snapshot 折算"
-    meta_parts = [*dates[:1], *providers[:2]]
-    meta_line = " · ".join(meta_parts)
+    meta_line = " · ".join([*dates[:1], *providers[:2]])
     return rate_line, meta_line
 
 
-def _build_overview_rail_html(ctx: dict[str, Any]) -> str:
-    trip = ctx["trip"]
-    cc = ctx["cc"]
-    settlement = ctx["settlement"]
+def _build_overview_rail_html(ctx: _PlanContext) -> str:
+    trip = ctx.trip
+    cc = ctx.cc
+    settlement = ctx.settlement
     reco = cc["reco"]
-    is_overseas = ctx["is_overseas"]
-    has_fx = ctx["has_fx"]
-    need_ledger = ctx["need_ledger"]
-    travel_prep = ctx["travel_prep"]
+    gates = ctx.gates
+    travel_prep = ctx.travel_prep
 
     rail_extra = ""
-    if is_overseas:
-        regions = ctx["travel_regions"]
+    if gates.is_overseas:
+        regions = gates.travel_regions
         region_val = "大陆 + 境外跨境" if ("mainland_china" in regions and "overseas" in regions) else "境外行程"
-        bc_types = list(ctx.get("border_crossing_types") or [])
-        primary_bc = bc_types[0] if bc_types else str(ctx["border_crossing"].get("type") or "none")
+        bc_types = gates.border_crossing_types
+        primary_bc = bc_types[0] if bc_types else ctx.bundle.border_crossing_type
         bc_lbl = BORDER_CROSSING_LABELS.get(primary_bc, primary_bc)
-        origin_tz = (trip.get("origin") or {}).get("timezone") if isinstance(trip.get("origin"), dict) else None
-        dests = trip.get("destinations") or []
-        dest_tz = dests[0].get("timezone") if (dests and isinstance(dests[0], dict)) else None
+        origin_tz = trip.get("origin", {}).get("timezone") if isinstance(trip.get("origin"), Mapping) else None
+        dests = trip.get("destinations") or ()
+        dest_tz = dests[0].get("timezone") if (dests and isinstance(dests[0], Mapping)) else None
         tz_sub = bc_lbl
         if origin_tz and dest_tz:
             o_lbl, o_min = tz_utc_offset(origin_tz, trip.get("start_date"))
@@ -984,7 +1101,7 @@ def _build_overview_rail_html(ctx: dict[str, Any]) -> str:
             f'            <div class="c-rail-sub">{esc(tz_sub)}</div>\n'
             f'          </div>\n'
         )
-        if has_fx:
+        if gates.has_fx:
             fx_rates_line, fx_meta_line = _format_rail_fx_summary(ctx)
             fx_meta_html = f'\n            <div class="c-rail-sub">{esc(fx_meta_line)}</div>' if fx_meta_line else ""
             rail_extra += (
@@ -1000,13 +1117,13 @@ def _build_overview_rail_html(ctx: dict[str, Any]) -> str:
             if lbl not in tags:
                 tags.append(lbl)
         if travel_prep:
-            for ea in (travel_prep.get("entry_advisories") or [])[:2]:
-                if isinstance(ea, dict):
+            for ea in (travel_prep.get("entry_advisories") or ())[:2]:
+                if isinstance(ea, Mapping):
                     tag = _entry_advisory_short_tag(ea)
                     if tag and tag not in tags:
                         tags.append(tag)
-            for da in (travel_prep.get("driving_advisories") or [])[:2]:
-                if isinstance(da, dict):
+            for da in (travel_prep.get("driving_advisories") or ())[:2]:
+                if isinstance(da, Mapping):
                     j = str(da.get("jurisdiction_name") or da.get("jurisdiction") or "")
                     if j:
                         dtag = f"{j}自驾核验"
@@ -1021,7 +1138,7 @@ def _build_overview_rail_html(ctx: dict[str, Any]) -> str:
                 f'          </div>\n'
             )
     else:
-        mode_note = "纯国内行程 · 含条件分项账本" if need_ledger else "纯国内 5 段标准版式"
+        mode_note = "纯国内行程 · 含条件分项账本" if gates.need_ledger else "纯国内 5 段标准版式"
         rail_extra += (
             f'          <div class="c-rail-block">\n'
             f'            <label>行程区域与币种</label>\n'
@@ -1031,7 +1148,7 @@ def _build_overview_rail_html(ctx: dict[str, Any]) -> str:
         )
 
     w = cc["weights"]
-    prof_zh = PROFILE_LABELS.get(cc["priority_profile"], cc["priority_profile"])
+    prof_zh = PROFILE_LABELS_ZH.get(cc["priority_profile"], cc["priority_profile"])
     rail_extra += (
         f'          <div class="c-rail-block">\n'
         f'            <label>推荐偏好（{esc(prof_zh)}）</label>\n'
@@ -1058,33 +1175,102 @@ def _build_overview_rail_html(ctx: dict[str, Any]) -> str:
     return rail_extra
 
 
-def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
-    trip = ctx["trip"]
-    cc = ctx["cc"]
-    settlement = ctx["settlement"]
+def _plan_overview_pages(ctx: _PlanContext) -> list[_PageSpec]:
+    cc = ctx.cc
     reco = cc["reco"]
-    is_overseas = ctx["is_overseas"]
-    has_fx = ctx["has_fx"]
-    multi_tz = ctx["multi_tz"]
-    need_ledger = ctx["need_ledger"]
-    travel_prep = ctx["travel_prep"]
-    daily_plans = ctx["daily_plans"]
+    max_first_page_days = 9 if (reco is not None and cc["blocked_contenders"]) else 10
+    first_days = ctx.daily_plans[:max_first_page_days]
+    overflow_days = ctx.daily_plans[max_first_page_days:]
 
+    specs = [
+        _PageSpec(
+            section="overview",
+            page_id="overview",
+            css_class="overview",
+            payload={"kind": "main", "days": first_days},
+            is_continuation=False,
+            item_count=len(first_days),
+            subkind="main",
+        )
+    ]
+    for idx in range(0, len(overflow_days), 16):
+        chunk = overflow_days[idx : idx + 16]
+        c_num = (idx // 16) + 2
+        specs.append(
+            _PageSpec(
+                section="overview",
+                page_id=f"overview-cont-{c_num}",
+                css_class="overview",
+                payload={"kind": "continuation", "cont_num": c_num, "days": chunk},
+                is_continuation=True,
+                item_count=len(chunk),
+                subkind="continuation",
+            )
+        )
+    return specs
+
+
+def _render_overview_schedule_rows(days: Sequence[ResolvedDailyPlan], ctx: _PlanContext) -> str:
+    rows: list[str] = []
+    for day in days:
+        raw_day = day.raw
+        bp = raw_day.get("base_place") if isinstance(raw_day.get("base_place"), Mapping) else {}
+        bp_zh = display(bp.get("name_zh") or raw_day.get("location"), "待定")
+        bp_local = place_local_name(bp) if ctx.gates.is_overseas else ""
+        local_line = f"<div class='sub-local'>{esc(bp_local)}</div>" if bp_local else ""
+        d_date = display(raw_day.get("date"), "")
+        d_mmdd = d_date[5:] if len(d_date) >= 10 else d_date
+        day_tz = day.timezone or raw_day.get("timezone")
+        tz_line = ""
+        if ctx.gates.multi_tz and day_tz:
+            tz_short, _ = tz_utc_offset(day_tz, d_date)
+            tz_line = f"<div class='sub-local'>{esc(tz_short)}</div>"
+        idl_line = ""
+        if raw_day.get("date_repeat_reason") == "date_line_crossing":
+            idl_line = "<div class='sub-local warn-text'>跨日界线(同日)</div>"
+        elif raw_day.get("date_gap_reason") == "date_line_crossing":
+            idl_line = "<div class='sub-local warn-text'>跨日界线(+2日)</div>"
+        lg_type_lbl, lg_name, _, _ = _lodging_display(day, ctx)
+        rows.append(
+            f"<tr><td><strong>D{esc(display(raw_day.get('day_index'), ''))}</strong>"
+            f"<div class='sub-local'>{esc(d_mmdd)}</div>{tz_line}{idl_line}</td>"
+            f"<td><strong>{esc(bp_zh)}</strong>{local_line}</td>"
+            f"<td><span class='pill-muted'>{esc(lg_type_lbl)}</span> {esc(lg_name)}</td></tr>"
+        )
+    return "".join(rows)
+
+
+def _project_overview_page(spec: _PageSpec, ctx: _PlanContext) -> str:
+    payload = spec.payload
+    region_col = "核心地区（双语）" if ctx.gates.is_overseas else "当日地区"
+    rows_html = _render_overview_schedule_rows(payload["days"], ctx)
+    if payload["kind"] == "continuation":
+        c_num = payload["cont_num"]
+        return f"""      <h1 class="page-title">日程骨架（续 {c_num}）</h1>
+      <table class="compact-table">
+        <thead><tr><th style="width:18%">日程</th><th style="width:42%">{region_col}</th><th style="width:40%">晚间住宿状态</th></tr></thead>
+        <tbody>{rows_html}</tbody>
+      </table>"""
+
+    trip = ctx.trip
+    cc = ctx.cc
+    settlement = ctx.settlement
+    reco = cc["reco"]
+    gates = ctx.gates
     rail_extra = _build_overview_rail_html(ctx)
 
-    days_cnt = int(trip.get("days") or len(daily_plans) or 1)
+    days_cnt = int(trip.get("days") or len(ctx.daily_plans) or 1)
     nights_cnt = max(0, days_cnt - 1)
     origin_zh = place_name_zh(trip.get("origin"))
     dest_summary = display(
         trip.get("destination")
-        or " / ".join(place_name_zh(d) for d in (trip.get("destinations") or []) if place_name_zh(d)),
+        or " / ".join(place_name_zh(d) for d in (trip.get("destinations") or ()) if place_name_zh(d)),
         "目的地",
     )
     start_date = display(trip.get("start_date"), "")
     end_date = display(trip.get("end_date"), "")
     end_short = end_date[5:] if len(end_date) >= 10 else end_date
 
-    # Recommendation banner
     if reco is not None:
         reco_tag = {
             "conditional": "条件推荐",
@@ -1092,16 +1278,16 @@ def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             "recommended": "综合推荐",
         }.get(cc["recommendation_status"], "综合推荐")
         sc = reco.get("scores")
-        score_txt = f" · {float(sc['total']):.1f} 分" if isinstance(sc, dict) and sc.get("total") is not None else ""
+        score_txt = f" · {float(sc['total']):.1f} 分" if isinstance(sc, Mapping) and sc.get("total") is not None else ""
         if reco.get("total_range"):
             tr = reco["total_range"]
             orig_span = (
                 f"<span>区间 {esc(fmt_settlement_money(tr.get('min'), settlement))}–"
                 f"{esc(fmt_settlement_money(tr.get('max'), settlement))}</span>"
             )
-            if has_fx and reco.get("original_currency_totals"):
+            if gates.has_fx and reco.get("original_currency_totals"):
                 orig_span += f"<span>{esc(fmt_orig_totals(reco['original_currency_totals']))}</span>"
-        elif has_fx and reco.get("original_currency_totals"):
+        elif gates.has_fx and reco.get("original_currency_totals"):
             orig_span = f"<span>{esc(fmt_orig_totals(reco['original_currency_totals']))}</span>"
         else:
             orig_span = f"<span>{esc(settlement)} 单币种结算</span>"
@@ -1117,7 +1303,7 @@ def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             bc_names = "、".join(
                 str(b.get("name") or b.get("option_id") or "")
                 for b in cc["blocked_contenders"][:2]
-                if isinstance(b, dict)
+                if isinstance(b, Mapping)
             )
             banner_html += (
                 f'\n          <div class="alert-warn" style="margin-bottom:2.4mm">'
@@ -1132,54 +1318,21 @@ def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             f'          </div>'
         )
 
-    reasons = list(cc["recommendation_summary"].get("reasons_zh") or [])
+    reasons = list(cc["recommendation_summary"].get("reasons_zh") or ())
     if reco is not None:
         vs_cost = cc["recommendation_summary"].get("vs_lowest_cost")
         if vs_cost and len(reasons) < 3:
             reasons.append(str(vs_cost))
     lead_html = list_html(reasons[:4], "lead-list")
 
-    # Schedule skeleton rows
-    sched_rows: list[str] = []
-    for day in daily_plans:
-        bp = day.get("base_place") if isinstance(day.get("base_place"), dict) else {}
-        bp_zh = display(bp.get("name_zh") or day.get("location"), "待定")
-        bp_local = place_local_name(bp) if is_overseas else ""
-        local_line = f"<div class='sub-local'>{esc(bp_local)}</div>" if bp_local else ""
-        d_date = display(day.get("date"), "")
-        d_mmdd = d_date[5:] if len(d_date) >= 10 else d_date
-        tz_line = ""
-        if multi_tz and day.get("timezone"):
-            tz_short, _ = tz_utc_offset(day.get("timezone"), d_date)
-            tz_line = f"<div class='sub-local'>{esc(tz_short)}</div>"
-        idl_line = ""
-        if day.get("date_repeat_reason") == "date_line_crossing":
-            idl_line = "<div class='sub-local warn-text'>跨日界线(同日)</div>"
-        elif day.get("date_gap_reason") == "date_line_crossing":
-            idl_line = "<div class='sub-local warn-text'>跨日界线(+2日)</div>"
-        lg_type_lbl, lg_name, _, _ = _lodging_display(day, ctx)
-        sched_rows.append(
-            f"<tr><td><strong>D{esc(display(day.get('day_index'), ''))}</strong>"
-            f"<div class='sub-local'>{esc(d_mmdd)}</div>{tz_line}{idl_line}</td>"
-            f"<td><strong>{esc(bp_zh)}</strong>{local_line}</td>"
-            f"<td><span class='pill-muted'>{esc(lg_type_lbl)}</span> {esc(lg_name)}</td></tr>"
-        )
-
-    # Dynamic TOC note (zero overseas/FX/Travel Prep leakage on pure Mainland China)
-    toc_parts = ["总览", "2×2 成本看板" + ("（+ 主推方案分项账本）" if need_ledger else ""), "双栏每日计划", "住宿总览"]
-    if travel_prep:
+    toc_parts = ["总览", "2×2 成本看板" + ("（+ 主推方案分项账本）" if gates.need_ledger else ""), "双栏每日计划", "住宿总览"]
+    if gates.has_travel_prep:
         toc_parts.append("出发前跨境核对清单（条件页）")
     toc_parts.append("风险与来源索引")
-    toc_prefix = "页序（标准 5 段）：" if (not is_overseas and not need_ledger and not travel_prep) else "页序："
+    toc_prefix = "页序（标准 5 段）：" if gates.is_five_section_layout else "页序："
     toc_note = toc_prefix + " → ".join(toc_parts) + "。"
 
-    # Split schedule table onto a continuation page only if trip has > 10 days (9 when conditional alert banner shown)
-    max_first_page_days = 9 if (reco is not None and cc["blocked_contenders"]) else 10
-    first_rows = sched_rows[:max_first_page_days]
-    overflow_rows = sched_rows[max_first_page_days:]
-
-    region_col = "核心地区（双语）" if is_overseas else "当日地区"
-    overview_body = f"""      <div class="c-split-overview">
+    return f"""      <div class="c-split-overview">
         <aside class="c-rail">
           <div class="c-rail-brand">TRAVEL MASTER v2</div>
           <div class="c-rail-block">
@@ -1200,40 +1353,30 @@ def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
           <h2 class="section-title">日程骨架</h2>
           <table class="compact-table">
             <thead><tr><th style="width:18%">日程</th><th style="width:42%">{region_col}</th><th style="width:40%">晚间住宿状态</th></tr></thead>
-            <tbody>{''.join(first_rows)}</tbody>
+            <tbody>{rows_html}</tbody>
           </table>
           <p class="source-note">{esc(toc_note)}</p>
         </div>
       </div>"""
 
-    pages: list[tuple[str, str, str]] = [("overview", overview_body, "overview")]
-    for idx in range(0, len(overflow_rows), 16):
-        chunk = overflow_rows[idx : idx + 16]
-        c_num = (idx // 16) + 2
-        cont_body = f"""      <h1 class="page-title">日程骨架（续 {c_num}）</h1>
-      <table class="compact-table">
-        <thead><tr><th style="width:18%">日程</th><th style="width:42%">{region_col}</th><th style="width:40%">晚间住宿状态</th></tr></thead>
-        <tbody>{''.join(chunk)}</tbody>
-      </table>"""
-        pages.append((f"overview-cont-{c_num}", cont_body, "overview"))
-    return pages
-
 
 # ---------------------------------------------------------------------------
-# Section 2: 2x2 Transport Option Comparison Dashboard + Conditional Page 2b
+# Section 2a: 2x2 Transport Option Comparison Dashboard (Plan + Project)
 # ---------------------------------------------------------------------------
 
 
-def _fx_source_summary(cc: dict[str, Any], sources_by_id: dict[str, dict[str, Any]]) -> str:
-    fx_used = cc["fx_rates_used"]
+def _fx_source_summary(ctx: _PlanContext) -> str:
+    fx_used = ctx.cc["fx_rates_used"]
     if not fx_used:
         return ""
-    dates = sorted({str(f.get("rate_date")) for f in fx_used if isinstance(f, dict) and f.get("rate_date")})
+    dates = sorted({str(f.get("rate_date")) for f in fx_used if isinstance(f, Mapping) and f.get("rate_date")})
     providers = sorted(
         {
-            str((sources_by_id.get(str(f.get("source_id") or "")) or {}).get("provider") or "")
+            str(src.raw.get("provider") or "")
             for f in fx_used
-            if isinstance(f, dict)
+            if isinstance(f, Mapping)
+            for src in (ctx.bundle.sources.get(str(f.get("source_id") or "")),)
+            if src is not None
         }
         - {""}
     )
@@ -1242,300 +1385,244 @@ def _fx_source_summary(cc: dict[str, Any], sources_by_id: dict[str, dict[str, An
     pairs = "，".join(
         f"1 {f.get('base')} = {f.get('rate')} {f.get('quote')}"
         for f in fx_used
-        if isinstance(f, dict) and f.get("base") and f.get("quote") and f.get("rate") is not None
+        if isinstance(f, Mapping) and f.get("base") and f.get("quote") and f.get("rate") is not None
     )
     return f"FX Snapshot 参考汇率{meta_label}：{pairs}（零隐性汇差，先科目舍入后累加）。"
 
 
-def _cost_dashboard_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
-    cc = ctx["cc"]
-    settlement = ctx["settlement"]
-    applicable = cc["applicable"]
-    not_app = cc["not_applicable"]
-    reco = cc["reco"]
-    has_fx = ctx["has_fx"]
-    need_ledger = ctx["need_ledger"]
-
-    pages: list[tuple[str, str, str]] = []
+def _plan_cost_dashboard_pages(ctx: _PlanContext) -> list[_PageSpec]:
+    applicable = ctx.cc["applicable"]
+    not_app = ctx.cc["not_applicable"]
     card_chunks = [
         applicable[i : i + MAX_APPLICABLE_CARDS_PER_PAGE]
         for i in range(0, len(applicable), MAX_APPLICABLE_CARDS_PER_PAGE)
     ] or [[]]
 
+    specs: list[_PageSpec] = []
+    total_chunks = len(card_chunks)
     for c_idx, chunk in enumerate(card_chunks, start=1):
-        cards_html: list[str] = []
-        for opt in chunk:
-            st_lbl, st_cls = STATUS_LABELS.get(opt["status"], (opt["status"], "st-na"))
-            m = opt.get("metrics") or {}
-            sc = opt.get("scores")
-            is_reco = reco is not None and opt["option_id"] == reco["option_id"]
-            is_bc = bool(opt.get("is_blocked_contender"))
-            card_cls = "b-opt-card is-reco" if is_reco else ("b-opt-card is-bc" if is_bc else "b-opt-card")
-
-            if isinstance(sc, dict) and sc.get("badges"):
-                badge_list = list(sc["badges"])[:3]
-            elif is_bc:
-                badge_list = ["Blocked Contender"]
-            else:
-                badge_list = []
-            badges_html = "".join(f"<span class='tag-mini'>{esc(b)}</span>" for b in badge_list)
-
-            comp_order = {k: idx for idx, k in enumerate(CANONICAL_COMPONENTS)}
-            sorted_comp = sorted(
-                (opt.get("components") or {}).items(),
-                key=lambda kv: (-parse_decimal(kv[1]), comp_order.get(kv[0], 99)),
+        specs.append(
+            _PageSpec(
+                section="costs",
+                page_id=f"costs-{c_idx}",
+                css_class="costs",
+                payload={
+                    "chunk_idx": c_idx,
+                    "total_chunks": total_chunks,
+                    "options": tuple(chunk),
+                    "include_not_applicable": bool(not_app) and c_idx == total_chunks,
+                },
+                is_continuation=c_idx > 1,
+                item_count=len(chunk),
+                subkind="dashboard",
             )
-            top_items = sorted_comp[:6]
-            rest = sorted_comp[6:]
-            comp_lines = "".join(
-                f"<div class='b-kv'><span>{esc(component_label(k))}</span><b>{esc(fmt_settlement_money(v, settlement))}</b></div>"
-                for k, v in top_items
-            )
-            if rest:
-                rest_sum = sum((parse_decimal(v) for _, v in rest), Decimal("0"))
-                ledger_hint = "（详见下页主推账本）" if (is_reco and need_ledger) else ""
-                comp_lines += (
-                    f"<div class='b-kv muted'><span>其余 {len(rest)} 项{ledger_hint}</span>"
-                    f"<b>{esc(fmt_settlement_money(rest_sum, settlement))}</b></div>"
-                )
-            if not comp_lines:
-                comp_lines = "<div class='b-kv muted'><span>暂无已核算费用科目</span><b>—</b></div>"
-
-            if opt["status"] != "incomplete":
-                price_line = fmt_settlement_money(opt["total"], settlement)
-            elif opt["total"] not in (None, ""):
-                price_line = f"≥ {fmt_settlement_money(opt['total'], settlement)}"
-            else:
-                price_line = "待补全"
-
-            if opt.get("total_range"):
-                tr = opt["total_range"]
-                sub_price_html = (
-                    f"<span>估算区间 {esc(fmt_settlement_money(tr.get('min'), settlement))}–"
-                    f"{esc(fmt_settlement_money(tr.get('max'), settlement))}</span>"
-                )
-                if has_fx and opt.get("original_currency_totals"):
-                    sub_price_html += f"<span>{esc(fmt_orig_totals(opt['original_currency_totals']))}</span>"
-            elif opt["status"] == "incomplete":
-                sub_price_html = "<span>仅已知下界（含缺失必选费用）</span>"
-                if has_fx and opt.get("original_currency_totals"):
-                    sub_price_html += f"<span>已知原币：{esc(fmt_orig_totals(opt['original_currency_totals']))}</span>"
-            elif has_fx and opt.get("original_currency_totals"):
-                sub_price_html = f"<span>{esc(fmt_orig_totals(opt['original_currency_totals']))}</span>"
-            else:
-                sub_price_html = f"<span>{esc(settlement)} 单币种估算</span>"
-
-            if isinstance(sc, dict) and sc.get("total") is not None:
-                sc_val = max(0.0, min(100.0, float(sc["total"])))
-                score_bar = (
-                    f"<div class='b-score-bar'><div style='width:{sc_val:.1f}%'></div></div>"
-                    f"<span class='b-score-num'>{sc_val:.1f}分</span>"
-                )
-            else:
-                score_bar = "<span class='warn-text' style='font-size:7.6pt;font-weight:600'>不参与正式评分</span>"
-
-            if opt.get("missing_required"):
-                miss_text = "；".join(missing_required_label(x) for x in opt["missing_required"])
-                miss_html = f"<div class='b-card-warn'><b>缺项：</b>{esc(truncate_visual(miss_text, 96))}</div>"
-            elif opt.get("assumptions"):
-                first_assump = zh_assumption(opt["assumptions"][0])
-                miss_html = f"<div class='b-card-note'>{esc(truncate_visual(first_assump, 102))}</div>"
-            else:
-                miss_html = ""
-
-            d2d = fmt_min(m.get("door_to_door_min"))
-            tr_cnt = int(m.get("transfer_count") or 0)
-            self_tr = int(m.get("self_transfer_count") or 0)
-            tr_txt = f"{tr_cnt}次" + ("(含自助)" if self_tr else "")
-            fat_txt = FATIGUE_LABELS.get(str(m.get("driving_fatigue") or "none"), str(m.get("driving_fatigue") or "—"))
-
-            cards_html.append(
-                f"<div class='{card_cls}'>"
-                f"<div class='b-card-top'>"
-                f"  <div><span class='st-pill {st_cls}'>{esc(st_lbl)}</span> {badges_html}</div>"
-                f"  <div class='b-card-score'>{score_bar}</div>"
-                f"</div>"
-                f"<div class='b-card-title'>{esc(opt['name'])}</div>"
-                f"<div class='b-card-price'>{esc(price_line)}{sub_price_html}</div>"
-                f"<div class='b-card-metrics'>"
-                f"  <div><label>门到门</label><b>{esc(d2d)}</b></div>"
-                f"  <div><label>中转</label><b>{esc(tr_txt)}</b></div>"
-                f"  <div><label>驾驶疲劳</label><b>{esc(fat_txt)}</b></div>"
-                f"</div>"
-                f"<div class='b-card-comps'>{comp_lines}</div>"
-                f"{miss_html}"
-                f"</div>"
-            )
-
-        na_block = ""
-        if not_app and c_idx == len(card_chunks):
-            na_strip = "；".join(
-                f"「{o['name']}」（{display(o.get('not_applicable_reason'), '不适用')}）"
-                for o in not_app
-            )
-            na_block = f"<div class='b-na-strip'><strong>已淘汰方案（not_applicable）：</strong>{esc(na_strip)}</div>"
-
-        if has_fx:
-            note_txt = _fx_source_summary(cc, ctx["sources_by_id"])
-            if need_ledger:
-                note_txt += " 主推方案完整分项多币种账本见下一页。"
-        elif need_ledger and reco is not None:
-            note_txt = (
-                f"单币种 {settlement} 确定性计价（主推方案含 {len(reco['components'])} 项非零科目，"
-                "完整分项审计账本见下一页）。"
-            )
-        else:
-            note_txt = f"单币种 {settlement} 确定性计价（全部非零科目已完整展示于上方对比卡片）。"
-
-        headline = cc["recommendation_summary"]["headline_zh"]
-        if reco is None:
-            alert_html = (
-                f'<div class="alert-danger"><strong>推荐阻断（blocked_incomplete）：</strong>{esc(headline)}</div>'
-            )
-        elif cc["recommendation_status"] == "conditional":
-            alert_html = f'<div class="alert-warn"><strong>条件推荐结论：</strong>{esc(headline)}</div>'
-        else:
-            alert_html = f'<div class="alert-info"><strong>核心结论：</strong>{esc(headline)}</div>'
-
-        suffix = f" ({c_idx}/{len(card_chunks)})" if len(card_chunks) > 1 else ""
-        grid_html = (
-            f'<div class="b-card-grid">{"".join(cards_html)}</div>'
-            if cards_html
-            else '<p class="empty">暂无适用交通方案。</p>'
         )
-        body = f"""      <h1 class="page-title">交通与成本对比看板{suffix}</h1>
+    return specs
+
+
+def _render_option_card(opt: Mapping[str, Any], ctx: _PlanContext) -> str:
+    settlement = ctx.settlement
+    reco = ctx.cc["reco"]
+    has_fx = ctx.gates.has_fx
+    need_ledger = ctx.gates.need_ledger
+
+    st_lbl, st_cls = STATUS_LABELS.get(opt["status"], (opt["status"], "st-na"))
+    m = opt.get("metrics") or {}
+    sc = opt.get("scores")
+    is_reco = reco is not None and opt["option_id"] == reco["option_id"]
+    is_bc = bool(opt.get("is_blocked_contender"))
+    card_cls = "b-opt-card is-reco" if is_reco else ("b-opt-card is-bc" if is_bc else "b-opt-card")
+
+    if isinstance(sc, Mapping) and sc.get("badges"):
+        badge_list = list(sc["badges"])[:3]
+    elif is_bc:
+        badge_list = ["Blocked Contender"]
+    else:
+        badge_list = []
+    badges_html = "".join(f"<span class='tag-mini'>{esc(b)}</span>" for b in badge_list)
+
+    comp_order = {k: idx for idx, k in enumerate(CANONICAL_COMPONENTS)}
+    sorted_comp = sorted(
+        (opt.get("components") or {}).items(),
+        key=lambda kv: (-parse_decimal(kv[1]), comp_order.get(kv[0], 99)),
+    )
+    top_items = sorted_comp[:6]
+    rest = sorted_comp[6:]
+    comp_lines = "".join(
+        f"<div class='b-kv'><span>{esc(component_label(k))}</span><b>{esc(fmt_settlement_money(v, settlement))}</b></div>"
+        for k, v in top_items
+    )
+    if rest:
+        rest_sum = sum((parse_decimal(v) for _, v in rest), Decimal("0"))
+        ledger_hint = "（详见下页主推账本）" if (is_reco and need_ledger) else ""
+        comp_lines += (
+            f"<div class='b-kv muted'><span>其余 {len(rest)} 项{ledger_hint}</span>"
+            f"<b>{esc(fmt_settlement_money(rest_sum, settlement))}</b></div>"
+        )
+    if not comp_lines:
+        comp_lines = "<div class='b-kv muted'><span>暂无已核算费用科目</span><b>—</b></div>"
+
+    if opt["status"] != "incomplete":
+        price_line = fmt_settlement_money(opt["total"], settlement)
+    elif opt["total"] not in (None, ""):
+        price_line = f"≥ {fmt_settlement_money(opt['total'], settlement)}"
+    else:
+        price_line = "待补全"
+
+    if opt.get("total_range"):
+        tr = opt["total_range"]
+        sub_price_html = (
+            f"<span>估算区间 {esc(fmt_settlement_money(tr.get('min'), settlement))}–"
+            f"{esc(fmt_settlement_money(tr.get('max'), settlement))}</span>"
+        )
+        if has_fx and opt.get("original_currency_totals"):
+            sub_price_html += f"<span>{esc(fmt_orig_totals(opt['original_currency_totals']))}</span>"
+    elif opt["status"] == "incomplete":
+        sub_price_html = "<span>仅已知下界（含缺失必选费用）</span>"
+        if has_fx and opt.get("original_currency_totals"):
+            sub_price_html += f"<span>已知原币：{esc(fmt_orig_totals(opt['original_currency_totals']))}</span>"
+    elif has_fx and opt.get("original_currency_totals"):
+        sub_price_html = f"<span>{esc(fmt_orig_totals(opt['original_currency_totals']))}</span>"
+    else:
+        sub_price_html = f"<span>{esc(settlement)} 单币种估算</span>"
+
+    if isinstance(sc, Mapping) and sc.get("total") is not None:
+        sc_val = max(0.0, min(100.0, float(sc["total"])))
+        score_bar = (
+            f"<div class='b-score-bar'><div style='width:{sc_val:.1f}%'></div></div>"
+            f"<span class='b-score-num'>{sc_val:.1f}分</span>"
+        )
+    else:
+        score_bar = "<span class='warn-text' style='font-size:7.6pt;font-weight:600'>不参与正式评分</span>"
+
+    if opt.get("missing_required"):
+        miss_text = "；".join(missing_required_label(x) for x in opt["missing_required"])
+        miss_html = f"<div class='b-card-warn'><b>缺项：</b>{esc(truncate_visual(miss_text, 96))}</div>"
+    elif opt.get("assumptions"):
+        first_assump = zh_assumption(opt["assumptions"][0])
+        miss_html = f"<div class='b-card-note'>{esc(truncate_visual(first_assump, 102))}</div>"
+    else:
+        miss_html = ""
+
+    d2d = fmt_min(m.get("door_to_door_min"))
+    tr_cnt = int(m.get("transfer_count") or 0)
+    self_tr = int(m.get("self_transfer_count") or 0)
+    tr_txt = f"{tr_cnt}次" + ("(含自助)" if self_tr else "")
+    fat_key = str(m.get("driving_fatigue") or "none")
+    fat_txt = FATIGUE_SHORT_LABELS_ZH.get(fat_key, str(m.get("driving_fatigue") or "—"))
+
+    return (
+        f"<div class='{card_cls}'>"
+        f"<div class='b-card-top'>"
+        f"  <div><span class='st-pill {st_cls}'>{esc(st_lbl)}</span> {badges_html}</div>"
+        f"  <div class='b-card-score'>{score_bar}</div>"
+        f"</div>"
+        f"<div class='b-card-title'>{esc(opt['name'])}</div>"
+        f"<div class='b-card-price'>{esc(price_line)}{sub_price_html}</div>"
+        f"<div class='b-card-metrics'>"
+        f"  <div><label>门到门</label><b>{esc(d2d)}</b></div>"
+        f"  <div><label>中转</label><b>{esc(tr_txt)}</b></div>"
+        f"  <div><label>驾驶疲劳</label><b>{esc(fat_txt)}</b></div>"
+        f"</div>"
+        f"<div class='b-card-comps'>{comp_lines}</div>"
+        f"{miss_html}"
+        f"</div>"
+    )
+
+
+def _project_cost_dashboard_page(spec: _PageSpec, ctx: _PlanContext) -> str:
+    payload = spec.payload
+    cc = ctx.cc
+    reco = cc["reco"]
+    settlement = ctx.settlement
+    has_fx = ctx.gates.has_fx
+    need_ledger = ctx.gates.need_ledger
+    c_idx = payload["chunk_idx"]
+    total_chunks = payload["total_chunks"]
+
+    cards_html = [_render_option_card(opt, ctx) for opt in payload["options"]]
+
+    na_block = ""
+    if payload["include_not_applicable"]:
+        na_strip = "；".join(
+            f"「{o['name']}」（{display(o.get('not_applicable_reason'), '不适用')}）"
+            for o in cc["not_applicable"]
+        )
+        na_block = f"<div class='b-na-strip'><strong>已淘汰方案（not_applicable）：</strong>{esc(na_strip)}</div>"
+
+    if has_fx:
+        note_txt = _fx_source_summary(ctx)
+        if need_ledger:
+            note_txt += " 主推方案完整分项多币种账本见下一页。"
+    elif need_ledger and reco is not None:
+        note_txt = (
+            f"单币种 {settlement} 确定性计价（主推方案含 {len(reco['components'])} 项非零科目，"
+            "完整分项审计账本见下一页）。"
+        )
+    else:
+        note_txt = f"单币种 {settlement} 确定性计价（全部非零科目已完整展示于上方对比卡片）。"
+
+    headline = cc["recommendation_summary"]["headline_zh"]
+    if reco is None:
+        alert_html = f'<div class="alert-danger"><strong>推荐阻断（blocked_incomplete）：</strong>{esc(headline)}</div>'
+    elif cc["recommendation_status"] == "conditional":
+        alert_html = f'<div class="alert-warn"><strong>条件推荐结论：</strong>{esc(headline)}</div>'
+    else:
+        alert_html = f'<div class="alert-info"><strong>核心结论：</strong>{esc(headline)}</div>'
+
+    suffix = f" ({c_idx}/{total_chunks})" if total_chunks > 1 else ""
+    grid_html = (
+        f'<div class="b-card-grid">{"".join(cards_html)}</div>'
+        if cards_html
+        else '<p class="empty">暂无适用交通方案。</p>'
+    )
+    return f"""      <h1 class="page-title">交通与成本对比看板{suffix}</h1>
       {alert_html}
       {grid_html}
       {na_block}
       <p class="source-note">{esc(note_txt)}</p>"""
-        pages.append((f"costs-{c_idx}", body, "costs"))
-
-    return pages
 
 
-def _derive_fx_component_orig(
-    ctx: dict[str, Any],
-    reco: dict[str, Any],
-) -> dict[str, list[tuple[Decimal, str]]]:
-    """Consume original_currency_components from cost_compare.py (single source of truth for Page 2b)."""
+# ---------------------------------------------------------------------------
+# Section 2b: Conditional Audit Ledger (Pure Plan + Project, zero cost_compare)
+# ---------------------------------------------------------------------------
+
+
+def _parse_original_currency_components(reco: Mapping[str, Any]) -> dict[str, tuple[tuple[Decimal, str], ...]]:
+    """Parse already-present original_currency_components purely without invoking cost_compare."""
     raw_orig = reco.get("original_currency_components")
-    if not isinstance(raw_orig, dict) or not raw_orig:
-        try:
-            recomputed = cost_compare.compare(ctx["working"])
-            matched = next(
-                (
-                    opt
-                    for opt in (recomputed.get("options") or [])
-                    if isinstance(opt, dict) and opt.get("option_id") == reco.get("option_id")
-                ),
-                None,
-            )
-            if isinstance(matched, dict):
-                raw_orig = matched.get("original_currency_components")
-        except Exception:  # noqa: BLE001
-            raw_orig = None
-
-    if not isinstance(raw_orig, dict):
+    if not isinstance(raw_orig, Mapping):
         return {}
-
-    parsed: dict[str, list[tuple[Decimal, str]]] = {}
+    parsed: dict[str, tuple[tuple[Decimal, str], ...]] = {}
     for comp, items in raw_orig.items():
-        if isinstance(items, list):
-            parsed[comp] = [(parse_decimal(a), validate_currency(c)) for a, c in items]
-        elif isinstance(items, dict):
-            parsed[comp] = [(parse_decimal(a), validate_currency(c)) for c, a in sorted(items.items())]
+        rows: list[tuple[Decimal, str]] = []
+        if isinstance(items, (list, tuple)):
+            for entry in items:
+                if isinstance(entry, (list, tuple)) and len(entry) == 2:
+                    try:
+                        cur = validate_currency(entry[1])
+                        amt = round_money_amount(parse_decimal(entry[0]), cur)
+                        rows.append((amt, cur))
+                    except ValueError:
+                        continue
+        elif isinstance(items, Mapping):
+            for cur_raw, amt_raw in sorted(items.items()):
+                try:
+                    cur = validate_currency(cur_raw)
+                    amt = round_money_amount(parse_decimal(amt_raw), cur)
+                    rows.append((amt, cur))
+                except ValueError:
+                    continue
+        if rows:
+            parsed[str(comp)] = tuple(rows)
     return parsed
 
 
-def _ledger_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
-    if not ctx["need_ledger"]:
-        return []
-    cc = ctx["cc"]
-    reco = cc["reco"]
-    if reco is None:
-        return []
-
-    settlement = ctx["settlement"]
-    has_fx = ctx["has_fx"]
-    components = reco.get("components") or {}
-
-    ordered_keys = [k for k in CANONICAL_COMPONENTS if k in components]
-    for k in components:
-        if k not in ordered_keys:
-            ordered_keys.append(k)
-
-    comp_sum = sum((parse_decimal(components[k]) for k in ordered_keys), Decimal("0"))
-    reco_total_dec = parse_decimal(reco["total"]) if reco.get("total") not in (None, "") else comp_sum
-
-    fx_rate_by_cur: dict[str, str] = {}
-    for snap in cc["fx_rates_used"]:
-        if isinstance(snap, dict) and snap.get("base") and snap.get("quote") and snap.get("rate") is not None:
-            b = str(snap["base"]).upper()
-            q = str(snap["quote"]).upper()
-            if q == settlement:
-                fx_rate_by_cur[b] = f"1 {b} = {snap['rate']} {q}"
-            elif b == settlement:
-                fx_rate_by_cur[q] = f"1 {b} = {snap['rate']} {q}（倒数）"
-
-    ledger_rows: list[str] = []
-    if has_fx:
-        derived_orig = _derive_fx_component_orig(ctx, reco)
-        for k in ordered_keys:
-            val_str = components[k]
-            raw_list = derived_orig.get(k)
-            if raw_list:
-                orig_disp = " + ".join(fmt_orig_money(amt, cur) for amt, cur in raw_list)
-                rate_parts = sorted(
-                    {fx_rate_by_cur.get(cur, f"{cur}→{settlement}") for _, cur in raw_list if cur != settlement}
-                )
-                rates_disp = " / ".join(rate_parts) if rate_parts else f"原币 {settlement}"
-            else:
-                orig_disp = "—"
-                rates_disp = "见汇率快照"
-            ledger_rows.append(
-                f"<tr><td><strong>{esc(component_label(k))}</strong></td>"
-                f"<td class='num'>{esc(orig_disp)}</td>"
-                f"<td class='num muted'>{esc(rates_disp)}</td>"
-                f"<td class='num'><strong>{esc(fmt_settlement_money(val_str, settlement))}</strong></td></tr>"
-            )
-        ledger_table = f"""      <table class="cost-table">
-        <thead><tr><th style="width:27%">规范成本科目（13 科目体系）</th><th style="width:29%">原始币种报价</th><th style="width:22%">FX Snapshot 参考汇率</th><th style="width:22%">折算结算币（{esc(settlement)}）</th></tr></thead>
-        <tbody>
-          {''.join(ledger_rows)}
-          <tr class="row-total"><td><strong>主推方案合计（先科目舍入后累加）</strong></td><td class="num"><strong>{esc(fmt_orig_totals(reco.get('original_currency_totals')))}</strong></td><td class="num muted">零隐性汇差</td><td class="num"><strong>{esc(fmt_settlement_money(reco_total_dec, settlement))}</strong></td></tr>
-        </tbody>
-      </table>"""
-        page_title = "主推方案多币种分项审计账本（条件审计页）"
-        intro_note = (
-            "本页因涉及多币种折算或主推方案非零科目超过 6 项而自动展开，"
-            "所有科目先按 FX Snapshot 全精度折算后舍入，再逐项累加，分项之和严格等于总额。"
-        )
-    else:
-        for k in ordered_keys:
-            val_dec = parse_decimal(components[k])
-            pct = (val_dec / reco_total_dec * Decimal("100")) if reco_total_dec > 0 else Decimal("0")
-            ledger_rows.append(
-                f"<tr><td><strong>{esc(component_label(k))}</strong></td>"
-                f"<td class='num'><strong>{esc(fmt_settlement_money(val_dec, settlement))}</strong></td>"
-                f"<td class='num muted'>{pct:.1f}%</td></tr>"
-            )
-        ledger_table = f"""      <table class="cost-table">
-        <thead><tr><th style="width:46%">规范成本科目（13 科目体系）</th><th style="width:30%">结算币金额（{esc(settlement)}）</th><th style="width:24%">占总额比例</th></tr></thead>
-        <tbody>
-          {''.join(ledger_rows)}
-          <tr class="row-total"><td><strong>主推方案合计（分项求和严格对账）</strong></td><td class="num"><strong>{esc(fmt_settlement_money(reco_total_dec, settlement))}</strong></td><td class="num"><strong>100.0%</strong></td></tr>
-        </tbody>
-      </table>"""
-        page_title = "主推方案分项审计账本（条件审计页）"
-        intro_note = (
-            f"本页因主推方案非零科目超过 6 项（共 {len(ordered_keys)} 项）而自动展开，"
-            "确保每一笔非零成本科目完整可审计，且分项金额之和严格等于打印总价。"
-        )
-
-    # Runner-up deltas
+def _build_ledger_deltas(ctx: _PlanContext, reco: Mapping[str, Any], reco_total_dec: Decimal) -> tuple[dict[str, str], ...]:
+    settlement = ctx.settlement
     reco_min = int((reco.get("metrics") or {}).get("door_to_door_min") or 0)
-    delta_rows: list[str] = []
-    for opt in cc["applicable"]:
+    deltas: list[dict[str, str]] = []
+    for opt in ctx.cc["applicable"]:
         if opt["option_id"] == reco["option_id"]:
             continue
         st_lbl, st_cls = STATUS_LABELS.get(opt["status"], (opt["status"], "st-na"))
@@ -1562,96 +1649,364 @@ def _ledger_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             note = zh_assumption(opt["assumptions"][0])
         else:
             note = "—"
-        delta_rows.append(
-            f"<tr><td><strong>{esc(opt['name'])}</strong> <span class='st-pill {st_cls}'>{esc(st_lbl)}</span></td>"
-            f"<td class='num'>{esc(diff_money)}</td>"
-            f"<td class='num'>{esc(diff_dur)}</td>"
-            f"<td>{esc(note)}</td></tr>"
+        deltas.append(
+            {
+                "name": opt["name"],
+                "st_lbl": st_lbl,
+                "st_cls": st_cls,
+                "diff_money": diff_money,
+                "diff_dur": diff_dur,
+                "note": note,
+            }
+        )
+    return tuple(deltas)
+
+
+def _plan_ledger_section(ctx: _PlanContext) -> tuple[PlannedLedger | None, list[_PageSpec]]:
+    if not ctx.gates.need_ledger or ctx.cc["reco"] is None:
+        return None, []
+
+    reco = ctx.cc["reco"]
+    settlement = ctx.settlement
+    has_fx = ctx.gates.has_fx
+    components = reco.get("components") or {}
+
+    ordered_keys = [k for k in CANONICAL_COMPONENTS if k in components]
+    for k in components:
+        if k not in ordered_keys:
+            ordered_keys.append(k)
+
+    quantized_vals = {k: round_money_amount(parse_decimal(components[k]), settlement) for k in ordered_keys}
+    comp_sum = sum(quantized_vals.values(), Decimal("0"))
+    reco_total_dec = (
+        round_money_amount(parse_decimal(reco["total"]), settlement)
+        if reco.get("total") not in (None, "")
+        else comp_sum
+    )
+
+    fx_rate_by_cur: dict[str, str] = {}
+    for snap in ctx.cc["fx_rates_used"]:
+        if isinstance(snap, Mapping) and snap.get("base") and snap.get("quote") and snap.get("rate") is not None:
+            b = str(snap["base"]).upper()
+            q = str(snap["quote"]).upper()
+            if q == settlement:
+                fx_rate_by_cur[b] = f"1 {b} = {snap['rate']} {q}"
+            elif b == settlement:
+                fx_rate_by_cur[q] = f"1 {b} = {snap['rate']} {q}（倒数）"
+
+    parsed_orig = _parse_original_currency_components(reco) if has_fx else {}
+    rows: list[PlannedLedgerRow] = []
+    for k in ordered_keys:
+        val_dec = quantized_vals[k]
+        pct = (val_dec / reco_total_dec * Decimal("100")) if reco_total_dec > 0 else Decimal("0")
+        orig_amounts = parsed_orig.get(k, ())
+        if has_fx:
+            if orig_amounts:
+                orig_disp = " + ".join(fmt_orig_money(amt, cur) for amt, cur in orig_amounts)
+                rate_parts = sorted(
+                    {fx_rate_by_cur.get(cur, f"{cur}→{settlement}") for _, cur in orig_amounts if cur != settlement}
+                )
+                rates_disp = " / ".join(rate_parts) if rate_parts else f"原币 {settlement}"
+            else:
+                orig_disp = "—"
+                rates_disp = "见汇率快照"
+        else:
+            orig_disp = "—"
+            rates_disp = ""
+        rows.append(
+            PlannedLedgerRow(
+                component=k,
+                label=component_label(k),
+                amount=val_dec,
+                settlement_currency=settlement,
+                formatted_amount=fmt_settlement_money(val_dec, settlement),
+                original_amounts=orig_amounts,
+                original_display=orig_disp,
+                fx_rate_display=rates_disp,
+                share_pct=pct,
+            )
         )
 
-    delta_section = ""
-    if delta_rows:
-        delta_section = f"""      <h2 class="section-title">2. 备选方案相对主推差额与缺项备忘</h2>
-      <table class="cost-table">
-        <thead><tr><th style="width:30%">备选方案</th><th style="width:15%">费用差额</th><th style="width:13%">耗时差额</th><th style="width:42%">区间 / 缺项 / 关键假设</th></tr></thead>
-        <tbody>{''.join(delta_rows)}</tbody>
-      </table>"""
+    orig_totals_dict: dict[str, Decimal] = {}
+    for cur_raw, amt_raw in (reco.get("original_currency_totals") or {}).items():
+        try:
+            cur = validate_currency(cur_raw)
+            orig_totals_dict[cur] = round_money_amount(parse_decimal(amt_raw), cur)
+        except ValueError:
+            continue
 
-    assump_list = [zh_assumption(a) for a in (reco.get("assumptions") or [])]
-    assump_section = ""
-    if assump_list:
-        assump_section = (
-            f'      <h2 class="section-title">{"3" if delta_rows else "2"}. 主推方案估算假设</h2>\n'
-            f"      {list_html(assump_list, 'notes-list')}"
-        )
+    deltas = _build_ledger_deltas(ctx, reco, reco_total_dec)
+    assump_list = tuple(zh_assumption(a) for a in (reco.get("assumptions") or ()))
 
-    fx_footer_note = f'<p class="source-note">{esc(_fx_source_summary(cc, ctx["sources_by_id"]))}</p>' if has_fx else ""
-
-    # Defensive pagination if runner-up deltas + assumptions are huge
     est_height_mm = (
         28.0
         + (len(ordered_keys) + 2) * 6.5
-        + (16.0 + len(delta_rows) * 9.5 if delta_rows else 0.0)
+        + (16.0 + len(deltas) * 9.5 if deltas else 0.0)
         + (12.0 + sum(est_lines(a, 78) * 4.5 + 1.5 for a in assump_list) if assump_list else 0.0)
     )
-    if est_height_mm <= 246.0:
-        body = f"""      <h1 class="page-title">{page_title}</h1>
+    is_split = est_height_mm > 246.0
+    fx_summary = _fx_source_summary(ctx) if has_fx else ""
+
+    ledger = PlannedLedger(
+        option_id=str(reco["option_id"]),
+        option_name=str(reco["name"]),
+        settlement_currency=settlement,
+        has_fx=has_fx,
+        rows=tuple(rows),
+        components_sum=comp_sum,
+        total=reco_total_dec,
+        formatted_total=fmt_settlement_money(reco_total_dec, settlement),
+        original_currency_totals=MappingProxyType(orig_totals_dict),
+        formatted_original_totals=fmt_orig_totals(reco.get("original_currency_totals")),
+        fx_summary=fx_summary,
+        is_split=is_split,
+    )
+
+    subkind = "multicurrency" if has_fx else "single_currency"
+    if not is_split:
+        return ledger, [
+            _PageSpec(
+                section="ledger",
+                page_id="costs-ledger",
+                css_class="costs costs-ledger",
+                payload={"part": "single", "ledger": ledger, "deltas": deltas, "assumptions": assump_list},
+                is_continuation=False,
+                item_count=len(ledger.rows),
+                subkind=subkind,
+            )
+        ]
+
+    return ledger, [
+        _PageSpec(
+            section="ledger",
+            page_id="costs-ledger",
+            css_class="costs costs-ledger",
+            payload={"part": "first", "ledger": ledger, "deltas": deltas, "assumptions": assump_list},
+            is_continuation=False,
+            item_count=len(ledger.rows),
+            subkind=subkind,
+        ),
+        _PageSpec(
+            section="ledger",
+            page_id="costs-ledger-2",
+            css_class="costs costs-ledger",
+            payload={"part": "second", "ledger": ledger, "deltas": deltas, "assumptions": assump_list},
+            is_continuation=True,
+            item_count=len(deltas),
+            subkind="continuation",
+        ),
+    ]
+
+
+def _project_ledger_page(spec: _PageSpec, _ctx: _PlanContext) -> str:
+    payload = spec.payload
+    ledger: PlannedLedger = payload["ledger"]
+    deltas: tuple[dict[str, str], ...] = payload["deltas"]
+    assump_list: tuple[str, ...] = payload["assumptions"]
+    settlement = ledger.settlement_currency
+
+    if ledger.has_fx:
+        row_html = "".join(
+            f"<tr><td><strong>{esc(r.label)}</strong></td>"
+            f"<td class='num'>{esc(r.original_display)}</td>"
+            f"<td class='num muted'>{esc(r.fx_rate_display)}</td>"
+            f"<td class='num'><strong>{esc(r.formatted_amount)}</strong></td></tr>"
+            for r in ledger.rows
+        )
+        ledger_table = f"""      <table class="cost-table">
+        <thead><tr><th style="width:27%">规范成本科目（13 科目体系）</th><th style="width:29%">原始币种报价</th><th style="width:22%">FX Snapshot 参考汇率</th><th style="width:22%">折算结算币（{esc(settlement)}）</th></tr></thead>
+        <tbody>
+          {row_html}
+          <tr class="row-total"><td><strong>主推方案合计（先科目舍入后累加）</strong></td><td class="num"><strong>{esc(ledger.formatted_original_totals)}</strong></td><td class="num muted">零隐性汇差</td><td class="num"><strong>{esc(ledger.formatted_total)}</strong></td></tr>
+        </tbody>
+      </table>"""
+        page_title = "主推方案多币种分项审计账本（条件审计页）"
+        intro_note = (
+            "本页因涉及多币种折算或主推方案非零科目超过 6 项而自动展开，"
+            "所有科目先按 FX Snapshot 全精度折算后舍入，再逐项累加，分项之和严格等于总额。"
+        )
+    else:
+        row_html = "".join(
+            f"<tr><td><strong>{esc(r.label)}</strong></td>"
+            f"<td class='num'><strong>{esc(r.formatted_amount)}</strong></td>"
+            f"<td class='num muted'>{r.share_pct:.1f}%</td></tr>"
+            for r in ledger.rows
+        )
+        ledger_table = f"""      <table class="cost-table">
+        <thead><tr><th style="width:46%">规范成本科目（13 科目体系）</th><th style="width:30%">结算币金额（{esc(settlement)}）</th><th style="width:24%">占总额比例</th></tr></thead>
+        <tbody>
+          {row_html}
+          <tr class="row-total"><td><strong>主推方案合计（分项求和严格对账）</strong></td><td class="num"><strong>{esc(ledger.formatted_total)}</strong></td><td class="num"><strong>100.0%</strong></td></tr>
+        </tbody>
+      </table>"""
+        page_title = "主推方案分项审计账本（条件审计页）"
+        intro_note = (
+            f"本页因主推方案非零科目超过 6 项（共 {len(ledger.rows)} 项）而自动展开，"
+            "确保每一笔非零成本科目完整可审计，且分项金额之和严格等于打印总价。"
+        )
+
+    delta_section = ""
+    if deltas:
+        delta_rows = "".join(
+            f"<tr><td><strong>{esc(d['name'])}</strong> <span class='st-pill {d['st_cls']}'>{esc(d['st_lbl'])}</span></td>"
+            f"<td class='num'>{esc(d['diff_money'])}</td>"
+            f"<td class='num'>{esc(d['diff_dur'])}</td>"
+            f"<td>{esc(d['note'])}</td></tr>"
+            for d in deltas
+        )
+        delta_section = f"""      <h2 class="section-title">2. 备选方案相对主推差额与缺项备忘</h2>
+      <table class="cost-table">
+        <thead><tr><th style="width:30%">备选方案</th><th style="width:15%">费用差额</th><th style="width:13%">耗时差额</th><th style="width:42%">区间 / 缺项 / 关键假设</th></tr></thead>
+        <tbody>{delta_rows}</tbody>
+      </table>"""
+
+    assump_section = ""
+    if assump_list:
+        assump_section = (
+            f'      <h2 class="section-title">{"3" if deltas else "2"}. 主推方案估算假设</h2>\n'
+            f"      {list_html(assump_list, 'notes-list')}"
+        )
+
+    fx_footer_note = f'<p class="source-note">{esc(ledger.fx_summary)}</p>' if ledger.has_fx else ""
+
+    if payload["part"] == "single":
+        return f"""      <h1 class="page-title">{page_title}</h1>
       <p class="source-note">{esc(intro_note)}</p>
-      <h2 class="section-title" style="margin-top:2mm">1. 主推方案逐项对账：{esc(reco['name'])}</h2>
+      <h2 class="section-title" style="margin-top:2mm">1. 主推方案逐项对账：{esc(ledger.option_name)}</h2>
 {ledger_table}
 {delta_section}
 {assump_section}
       {fx_footer_note}"""
-        return [("costs-ledger", body, "costs costs-ledger")]
-
-    # Split Section 2 & 3 onto continuation ledger page
-    page1_body = f"""      <h1 class="page-title">{page_title} (1/2)</h1>
+    if payload["part"] == "first":
+        return f"""      <h1 class="page-title">{page_title} (1/2)</h1>
       <p class="source-note">{esc(intro_note)}</p>
-      <h2 class="section-title" style="margin-top:2mm">1. 主推方案逐项对账：{esc(reco['name'])}</h2>
+      <h2 class="section-title" style="margin-top:2mm">1. 主推方案逐项对账：{esc(ledger.option_name)}</h2>
 {ledger_table}
       {fx_footer_note}"""
-    page2_body = f"""      <h1 class="page-title">{page_title} (2/2)</h1>
+    return f"""      <h1 class="page-title">{page_title} (2/2)</h1>
 {delta_section}
 {assump_section}"""
-    return [
-        ("costs-ledger", page1_body, "costs costs-ledger"),
-        ("costs-ledger-2", page2_body, "costs costs-ledger"),
-    ]
 
 
 # ---------------------------------------------------------------------------
-# Section 3: Daily Plans (Dual-Column + Boarding Pass + Compact / D{n} (续))
+# Section 3: Daily Plans (Plan + Project, Boarding Pass + Compact / D{n} (续))
 # ---------------------------------------------------------------------------
 
 
-def _detect_flight_idl_crossing(dep_at: str, arr_at: str, flight_details: dict[str, Any]) -> str:
-    """Detect International Date Line crossing from departure/arrival UTC offsets or explicit metadata."""
-    if dep_at and arr_at:
+def _build_flight_card(tkt_rec: ResolvedTicket, leg: ResolvedLeg | None, ctx: _PlanContext) -> dict[str, Any]:
+    tkt = tkt_rec.raw
+    orig_hub = tkt.get("origin_hub") if isinstance(tkt.get("origin_hub"), Mapping) else {}
+    dest_hub = tkt.get("destination_hub") if isinstance(tkt.get("destination_hub"), Mapping) else {}
+    fd = tkt.get("flight_details") if isinstance(tkt.get("flight_details"), Mapping) else {}
+    segments = fd.get("segments") if isinstance(fd.get("segments"), (list, tuple)) else ()
+
+    first_seg = segments[0] if segments and isinstance(segments[0], Mapping) else {}
+    last_seg = segments[-1] if segments and isinstance(segments[-1], Mapping) else {}
+
+    orig_iata = str(orig_hub.get("code") or first_seg.get("origin_code") or "").strip()
+    orig_term = str(orig_hub.get("terminal") or "").strip()
+    from_code = f"{orig_iata} {orig_term}".strip() or place_name_zh(orig_hub)[:4] or "出发"
+
+    dest_iata = str(dest_hub.get("code") or last_seg.get("destination_code") or "").strip()
+    dest_term = str(dest_hub.get("terminal") or "").strip()
+    to_code = f"{dest_iata} {dest_term}".strip() or place_name_zh(dest_hub)[:4] or "抵达"
+
+    dep_at = str(tkt.get("depart_at") or "")
+    arr_at = str(tkt.get("arrive_at") or "")
+    dep_hhmm = dep_at[11:16] if len(dep_at) >= 16 else ""
+    arr_hhmm = arr_at[11:16] if len(arr_at) >= 16 else ""
+
+    day_delta: int | None = None
+    arrive_offset = ""
+    if len(dep_at) >= 10 and len(arr_at) >= 10:
         try:
-            dep_dt = datetime.fromisoformat(dep_at.replace("Z", "+00:00"))
-            arr_dt = datetime.fromisoformat(arr_at.replace("Z", "+00:00"))
-            dep_off = dep_dt.utcoffset()
-            arr_off = arr_dt.utcoffset()
-            if dep_off is not None and arr_off is not None:
-                offset_delta_h = (arr_off - dep_off).total_seconds() / 3600.0
-                day_delta = (arr_dt.date() - dep_dt.date()).days
-                if offset_delta_h >= 12.0:
-                    return f"跨国际日期变更线 · 西行+{day_delta}天" if day_delta > 0 else "跨国际日期变更线 · 西行"
-                if offset_delta_h <= -12.0:
-                    return f"跨国际日期变更线 · 东行{day_delta}天" if day_delta < 0 else "跨国际日期变更线 · 东行同日"
+            day_delta = (date.fromisoformat(arr_at[:10]) - date.fromisoformat(dep_at[:10])).days
+            if day_delta > 0:
+                arrive_offset = f"+{day_delta}天"
+            elif day_delta < 0:
+                arrive_offset = f"{day_delta}天"
         except ValueError:
-            pass
-    if flight_details.get("date_line_crossing") is True:
-        return "跨国际日期变更线"
-    return ""
+            day_delta = None
+
+    dep_tz_lbl = iso_utc_offset_label(dep_at, orig_hub.get("timezone"))
+    arr_tz_lbl = iso_utc_offset_label(arr_at, dest_hub.get("timezone"))
+    show_tz = ctx.gates.multi_tz or (bool(dep_tz_lbl and arr_tz_lbl) and dep_tz_lbl != arr_tz_lbl)
+
+    dep_off_min = _parse_iso_offset_minutes(dep_at)
+    arr_off_min = _parse_iso_offset_minutes(arr_at)
+    idl_note = ""
+    if dep_off_min is not None and arr_off_min is not None and day_delta is not None:
+        offset_delta_h = (arr_off_min - dep_off_min) / 60.0
+        if offset_delta_h >= 12.0:
+            idl_note = f"跨国际日期变更线 · 西行+{day_delta}天" if day_delta > 0 else "跨国际日期变更线 · 西行"
+        elif offset_delta_h <= -12.0:
+            idl_note = f"跨国际日期变更线 · 东行{day_delta}天" if day_delta < 0 else "跨国际日期变更线 · 东行同日"
+    if not idl_note and fd.get("date_line_crossing") is True:
+        idl_note = "跨国际日期变更线"
+
+    stops = int(fd.get("stops") or (max(0, len(segments) - 1) if segments else 0))
+    stops_lbl = "直飞" if stops == 0 else f"经停/中转 {stops} 次"
+    dur_lbl = fmt_min(tkt_rec.duration_min if tkt_rec.duration_min is not None else tkt.get("duration_min"))
+    service_no = display(tkt.get("service_no"), "航班")
+    carrier = str(tkt.get("carrier") or "").strip()
+    fno_line = f"{service_no} · {stops_lbl} · {dur_lbl}"
+
+    bag = fd.get("checked_baggage") if isinstance(fd.get("checked_baggage"), Mapping) else {}
+    if bag.get("included") is True:
+        allow = str(bag.get("allowance") or "").strip()
+        bag_line = f"含托运 {allow}".strip() if allow else "含托运行李"
+    elif bag.get("included") is False:
+        ef = bag.get("extra_fee")
+        if isinstance(ef, Mapping) and ef.get("amount") not in (None, ""):
+            bag_line = f"不含托运 · 加购 {fmt_orig_money(ef['amount'], str(ef.get('currency') or ctx.settlement))}"
+        else:
+            bag_line = "不含托运行李"
+    else:
+        bag_line = "托运行李待核验"
+    if carrier:
+        bag_line = f"{carrier} · {bag_line}"
+
+    raw_conn = leg.raw.get("connection") if (leg is not None and isinstance(leg.raw.get("connection"), Mapping)) else {}
+    is_self_transfer = bool(fd.get("is_self_transfer") is True or raw_conn.get("is_self_transfer") is True)
+    self_transfer_note = ""
+    if is_self_transfer:
+        min_conn = raw_conn.get("min_connection_min")
+        self_transfer_note = (
+            f"自助中转警示 · 需重提行李与值机（间隔 {min_conn}m）"
+            if min_conn not in (None, "")
+            else "自助中转警示 · 需重提行李与值机"
+        )
+
+    from_name = place_name_zh(orig_hub)
+    if ctx.gates.is_overseas and place_local_name(orig_hub):
+        from_name = f"{from_name} · {place_local_name(orig_hub)}"
+    to_name = place_name_zh(dest_hub)
+    if ctx.gates.is_overseas and place_local_name(dest_hub):
+        to_name = f"{to_name} · {place_local_name(dest_hub)}"
+
+    return {
+        "from_code": from_code,
+        "to_code": to_code,
+        "depart_time": dep_hhmm,
+        "arrive_time": arr_hhmm,
+        "arrive_offset": arrive_offset,
+        "depart_tz": dep_tz_lbl if show_tz else "",
+        "arrive_tz": arr_tz_lbl if show_tz else "",
+        "from_name": from_name,
+        "to_name": to_name,
+        "fno_line": fno_line,
+        "bag_line": bag_line,
+        "idl_note": idl_note,
+        "is_self_transfer": is_self_transfer,
+        "self_transfer_note": self_transfer_note,
+    }
 
 
-def _extract_day_flights(day: dict[str, Any], ctx: dict[str, Any]) -> list[dict[str, Any]]:
-    """Derive boarding-pass flight card descriptors from canonical tickets[] and legs[]."""
+def _extract_day_flights(day: ResolvedDailyPlan, ctx: _PlanContext) -> tuple[dict[str, Any], ...]:
+    """Derive boarding-pass flight card descriptors from canonical indexed tickets and legs."""
     seen_tickets: set[str] = set()
     flights: list[dict[str, Any]] = []
-
-    candidate_legs: list[dict[str, Any]] = []
+    candidate_legs: list[ResolvedLeg] = []
     seen_leg_ids: set[str] = set()
 
     def _add_leg_id(lid: Any) -> None:
@@ -1660,136 +2015,43 @@ def _extract_day_flights(day: dict[str, Any], ctx: dict[str, Any]) -> list[dict[
         lid_s = str(lid)
         if lid_s in seen_leg_ids:
             return
-        leg = ctx["primary_legs_by_id"].get(lid_s) or ctx["all_legs_by_id"].get(lid_s)
-        if leg:
+        leg = _lookup_leg(ctx, lid_s)
+        if leg is not None:
             seen_leg_ids.add(lid_s)
             candidate_legs.append(leg)
 
-    for lid in day.get("leg_ids") or []:
+    for lid in day.leg_ids:
         _add_leg_id(lid)
-    for item in day.get("timeline") or []:
-        if isinstance(item, dict):
+    for item in day.raw.get("timeline") or ():
+        if isinstance(item, Mapping):
             _add_leg_id(item.get("leg_id"))
 
-    def _build_card(tkt: dict[str, Any], leg: dict[str, Any] | None) -> dict[str, Any]:
-        orig_hub = tkt.get("origin_hub") if isinstance(tkt.get("origin_hub"), dict) else {}
-        dest_hub = tkt.get("destination_hub") if isinstance(tkt.get("destination_hub"), dict) else {}
-        fd = tkt.get("flight_details") if isinstance(tkt.get("flight_details"), dict) else {}
-        segments = fd.get("segments") if isinstance(fd.get("segments"), list) else []
-
-        orig_iata = str(orig_hub.get("code") or (segments[0].get("origin_code") if segments and isinstance(segments[0], dict) else "") or "").strip()
-        orig_term = str(orig_hub.get("terminal") or "").strip()
-        from_code = f"{orig_iata} {orig_term}".strip() or place_name_zh(orig_hub)[:4] or "出发"
-
-        dest_iata = str(dest_hub.get("code") or (segments[-1].get("destination_code") if segments and isinstance(segments[-1], dict) else "") or "").strip()
-        dest_term = str(dest_hub.get("terminal") or "").strip()
-        to_code = f"{dest_iata} {dest_term}".strip() or place_name_zh(dest_hub)[:4] or "抵达"
-
-        dep_at = str(tkt.get("depart_at") or "")
-        arr_at = str(tkt.get("arrive_at") or "")
-        dep_hhmm = dep_at[11:16] if len(dep_at) >= 16 else ""
-        arr_hhmm = arr_at[11:16] if len(arr_at) >= 16 else ""
-
-        arrive_offset = ""
-        if len(dep_at) >= 10 and len(arr_at) >= 10:
-            try:
-                delta = (date.fromisoformat(arr_at[:10]) - date.fromisoformat(dep_at[:10])).days
-                if delta > 0:
-                    arrive_offset = f"+{delta}天"
-                elif delta < 0:
-                    arrive_offset = f"{delta}天"
-            except ValueError:
-                pass
-
-        dep_tz_lbl = iso_utc_offset_label(dep_at, orig_hub.get("timezone"))
-        arr_tz_lbl = iso_utc_offset_label(arr_at, dest_hub.get("timezone"))
-        show_tz = ctx["multi_tz"] or (bool(dep_tz_lbl and arr_tz_lbl) and dep_tz_lbl != arr_tz_lbl)
-        idl_note = _detect_flight_idl_crossing(dep_at, arr_at, fd)
-
-        stops = int(fd.get("stops") or (max(0, len(segments) - 1) if segments else 0))
-        stops_lbl = "直飞" if stops == 0 else f"经停/中转 {stops} 次"
-        dur_lbl = fmt_min(tkt.get("duration_min"))
-        service_no = display(tkt.get("service_no"), "航班")
-        carrier = str(tkt.get("carrier") or "").strip()
-        fno_line = f"{service_no} · {stops_lbl} · {dur_lbl}"
-
-        bag = fd.get("checked_baggage") if isinstance(fd.get("checked_baggage"), dict) else {}
-        if bag.get("included") is True:
-            allow = str(bag.get("allowance") or "").strip()
-            bag_line = f"含托运 {allow}".strip() if allow else "含托运行李"
-        elif bag.get("included") is False:
-            ef = bag.get("extra_fee")
-            if isinstance(ef, dict) and ef.get("amount") not in (None, ""):
-                bag_line = f"不含托运 · 加购 {fmt_orig_money(ef['amount'], str(ef.get('currency') or ctx['settlement']))}"
-            else:
-                bag_line = "不含托运行李"
-        else:
-            bag_line = "托运行李待核验"
-        if carrier:
-            bag_line = f"{carrier} · {bag_line}"
-
-        conn = leg.get("connection") if (isinstance(leg, dict) and isinstance(leg.get("connection"), dict)) else {}
-        is_self_transfer = bool(fd.get("is_self_transfer") is True or conn.get("is_self_transfer") is True)
-        self_transfer_note = ""
-        if is_self_transfer:
-            min_conn = conn.get("min_connection_min")
-            self_transfer_note = (
-                f"自助中转警示 · 需重提行李与值机（间隔 {min_conn}m）"
-                if min_conn not in (None, "")
-                else "自助中转警示 · 需重提行李与值机"
-            )
-
-        from_name = place_name_zh(orig_hub)
-        if ctx["is_overseas"] and place_local_name(orig_hub):
-            from_name = f"{from_name} · {place_local_name(orig_hub)}"
-        to_name = place_name_zh(dest_hub)
-        if ctx["is_overseas"] and place_local_name(dest_hub):
-            to_name = f"{to_name} · {place_local_name(dest_hub)}"
-
-        return {
-            "from_code": from_code,
-            "to_code": to_code,
-            "depart_time": dep_hhmm,
-            "arrive_time": arr_hhmm,
-            "arrive_offset": arrive_offset,
-            "depart_tz": dep_tz_lbl if show_tz else "",
-            "arrive_tz": arr_tz_lbl if show_tz else "",
-            "from_name": from_name,
-            "to_name": to_name,
-            "fno_line": fno_line,
-            "bag_line": bag_line,
-            "idl_note": idl_note,
-            "is_self_transfer": is_self_transfer,
-            "self_transfer_note": self_transfer_note,
-        }
-
     for leg in candidate_legs:
-        t_id = leg.get("ticket_id")
-        if not t_id or str(t_id) in seen_tickets:
+        t_id = leg.ticket_id
+        if not t_id or t_id in seen_tickets:
             continue
-        tkt = ctx["tickets_by_id"].get(str(t_id))
-        if not tkt:
+        tkt = leg.ticket or ctx.bundle.tickets.get(t_id)
+        if tkt is None:
             continue
-        if leg.get("mode") == "flight" or tkt.get("transport_type") == "flight":
-            seen_tickets.add(str(t_id))
-            flights.append(_build_card(tkt, leg))
+        if leg.mode == "flight" or tkt.transport_type == "flight":
+            seen_tickets.add(t_id)
+            flights.append(_build_flight_card(tkt, leg, ctx))
 
-    # Also check direct timeline ticket_ids in case a day didn't list leg_ids
-    for item in day.get("timeline") or []:
-        if not isinstance(item, dict):
+    for item in day.raw.get("timeline") or ():
+        if not isinstance(item, Mapping):
             continue
         t_id = item.get("ticket_id")
         if not t_id or str(t_id) in seen_tickets:
             continue
-        tkt = ctx["tickets_by_id"].get(str(t_id))
-        if tkt and tkt.get("transport_type") == "flight":
+        tkt = ctx.bundle.tickets.get(str(t_id))
+        if tkt is not None and tkt.transport_type == "flight":
             seen_tickets.add(str(t_id))
-            flights.append(_build_card(tkt, None))
+            flights.append(_build_flight_card(tkt, None, ctx))
 
-    return flights
+    return tuple(flights)
 
 
-def _render_boarding_strip(fc: dict[str, Any]) -> str:
+def _render_boarding_strip(fc: Mapping[str, Any]) -> str:
     cls = "f-boarding is-self-transfer" if fc["is_self_transfer"] else "f-boarding"
     dep_tz_html = f" <em>{esc(fc['depart_tz'])}</em>" if fc["depart_tz"] else ""
     arr_tz_html = f" <em>{esc(fc['arrive_tz'])}</em>" if fc["arrive_tz"] else ""
@@ -1825,29 +2087,27 @@ def _render_boarding_strip(fc: dict[str, Any]) -> str:
     )
 
 
-def _day_energy_display(day: dict[str, Any], ctx: dict[str, Any]) -> tuple[str, str]:
-    """Return (energy_conclusion_text, optional_return_refuel_reminder_text) for a day's left rail."""
-    energy = day.get("energy") if isinstance(day.get("energy"), dict) else {}
-    driving = day.get("driving") if isinstance(day.get("driving"), dict) else {}
+def _day_energy_display(day: ResolvedDailyPlan, ctx: _PlanContext) -> tuple[str, str]:
+    raw_day = day.raw
+    energy = raw_day.get("energy") if isinstance(raw_day.get("energy"), Mapping) else {}
+    driving = raw_day.get("driving") if isinstance(raw_day.get("driving"), Mapping) else {}
     conclusion = display(energy.get("conclusion"), "不适用（无自驾段）")
 
-    # Find matching energy_plan.v2 legs for this day
-    day_idx = day.get("day_index")
-    matched_ep_legs: list[dict[str, Any]] = []
+    matched_ep_legs: list[Mapping[str, Any]] = []
     seen_ep: set[int] = set()
-    for lid in [*(day.get("leg_ids") or []), *(driving.get("leg_ids") or [])]:
-        ep = ctx["energy_leg_by_id"].get(str(lid))
+    for lid in [*day.leg_ids, *(driving.get("leg_ids") or ())]:
+        ep = ctx.energy_leg_by_id.get(str(lid))
         if ep is not None and id(ep) not in seen_ep:
             seen_ep.add(id(ep))
             matched_ep_legs.append(ep)
-    for rid in [driving.get("route_id"), *(driving.get("route_ids") or [])]:
+    for rid in [driving.get("route_id"), *(driving.get("route_ids") or ())]:
         if rid:
-            ep = ctx["energy_leg_by_route"].get(str(rid))
+            ep = ctx.energy_leg_by_route.get(str(rid))
             if ep is not None and id(ep) not in seen_ep:
                 seen_ep.add(id(ep))
                 matched_ep_legs.append(ep)
-    if day_idx not in (None, ""):
-        for ep in ctx["energy_legs_by_day"].get(int(day_idx), []):
+    if day.day_index is not None:
+        for ep in ctx.energy_legs_by_day.get(day.day_index, ()):
             if id(ep) not in seen_ep:
                 seen_ep.add(id(ep))
                 matched_ep_legs.append(ep)
@@ -1859,31 +2119,30 @@ def _day_energy_display(day: dict[str, Any], ctx: dict[str, Any]) -> tuple[str, 
             break
     if not reminder and energy.get("return_refuel_reminder") is True:
         reminder = "还车满油/满电提醒：还车前请核验油量/电量政策并完成补能。"
-    if not reminder and (ctx["last_rental_leg_id"] or ctx["last_rental_route_id"]):
-        day_lids = {str(x) for x in [*(day.get("leg_ids") or []), *(driving.get("leg_ids") or [])] if x}
-        day_rids = {str(x) for x in [driving.get("route_id"), *(driving.get("route_ids") or [])] if x}
-        if (ctx["last_rental_leg_id"] and ctx["last_rental_leg_id"] in day_lids) or (
-            ctx["last_rental_route_id"] and ctx["last_rental_route_id"] in day_rids
-        ):
+    if not reminder and (ctx.last_rental_leg_ids or ctx.last_rental_route_ids):
+        day_lids = {str(x) for x in [*day.leg_ids, *(driving.get("leg_ids") or ())] if x}
+        day_rids = {str(x) for x in [driving.get("route_id"), *(driving.get("route_ids") or ())] if x}
+        if (ctx.last_rental_leg_ids & day_lids) or (ctx.last_rental_route_ids & day_rids):
             reminder = "还车满油/满电提醒：末段租车行程，还车前请核验满油/满电政策并补能。"
 
     return conclusion, reminder
 
 
-def _render_timeline_item(item: dict[str, Any], day: dict[str, Any], ctx: dict[str, Any]) -> tuple[str, float]:
+def _timeline_item_plan(item: Mapping[str, Any], day: ResolvedDailyPlan, ctx: _PlanContext) -> tuple[dict[str, Any], float]:
+    raw_day = day.raw
     time_str = display(item.get("time"), "")
-    tz_sub = ""
-    if ctx["multi_tz"]:
+    tz_sub_text = ""
+    if ctx.gates.multi_tz:
         parts: list[str] = []
-        base_tz = day.get("timezone")
+        base_tz = day.timezone or raw_day.get("timezone")
         item_tz = item.get("timezone")
         if item_tz and item_tz != base_tz:
-            tz_short, _ = tz_utc_offset(item_tz, day.get("date"))
+            tz_short, _ = tz_utc_offset(item_tz, raw_day.get("date"))
             parts.append(tz_short)
         end_tz = item.get("end_timezone")
         ref_start_tz = item_tz or base_tz
         if end_tz and end_tz != ref_start_tz:
-            end_tz_short, _ = tz_utc_offset(end_tz, day.get("date"))
+            end_tz_short, _ = tz_utc_offset(end_tz, raw_day.get("date"))
             parts.append(f"→ {end_tz_short}")
         day_off = item.get("day_offset")
         if day_off in (None, "", 0):
@@ -1892,117 +2151,312 @@ def _render_timeline_item(item: dict[str, Any], day: dict[str, Any], ctx: dict[s
             d_int = int(day_off)
             parts.append(f"+{d_int}天" if d_int > 0 else f"{d_int}天")
         if parts:
-            tz_sub = f"<span>{esc(' '.join(parts))}</span>"
+            tz_sub_text = " ".join(parts)
 
     kind = str(item.get("kind") or "")
-    pill_html = ""
-    extra_units = 0
-    if kind in TIMELINE_KIND_LABELS:
-        k_lbl, k_cls = TIMELINE_KIND_LABELS[kind]
-        pill_html = f"<span class='kind-pill {k_cls}'>{esc(k_lbl)}</span> "
-        extra_units = 6
-
+    extra_units = 6 if kind in TIMELINE_KIND_LABELS else 0
     act = display(item.get("activity"), "")
-    html_str = (
+    lines = max(1, (visual_width(act) + extra_units + 43) // 44)
+    if tz_sub_text:
+        lines = max(lines, 2)
+    return {"time": time_str, "tz_sub": tz_sub_text, "kind": kind, "activity": act}, lines * 4.4 + 2.6
+
+
+def _render_timeline_item(entry: Mapping[str, Any]) -> str:
+    tz_sub = f"<span>{esc(entry['tz_sub'])}</span>" if entry["tz_sub"] else ""
+    pill_html = ""
+    if entry["kind"] in TIMELINE_KIND_LABELS:
+        k_lbl, k_cls = TIMELINE_KIND_LABELS[entry["kind"]]
+        pill_html = f"<span class='kind-pill {k_cls}'>{esc(k_lbl)}</span> "
+    return (
         f"<div class='c-tl-item'>"
-        f"<div class='c-tl-time'><strong>{esc(time_str)}</strong>{tz_sub}</div>"
-        f"<div class='c-tl-body'>{pill_html}{esc(act)}</div>"
+        f"<div class='c-tl-time'><strong>{esc(entry['time'])}</strong>{tz_sub}</div>"
+        f"<div class='c-tl-body'>{pill_html}{esc(entry['activity'])}</div>"
         f"</div>"
     )
-    lines = max(1, (visual_width(act) + extra_units + 43) // 44)
-    if tz_sub:
-        lines = max(lines, 2)
-    return html_str, lines * 4.4 + 2.6
 
 
-def _render_food_row(food: dict[str, Any], ctx: dict[str, Any]) -> tuple[str, float]:
+def _food_row_plan(food: Mapping[str, Any], ctx: _PlanContext) -> tuple[dict[str, Any], float]:
     name_zh = display(food.get("name") or food.get("name_zh"), "")
     category = display(food.get("category"), "")
     local_name = display(food.get("local_name"), "")
     addr = display(food.get("area_or_address") or food.get("address"), "")
     reason = display(food.get("reason"), "")
-    price_txt = fmt_price_hint(food.get("price_hint"), ctx["settlement"])
+    price_txt = fmt_price_hint(food.get("price_hint"), ctx.settlement)
 
-    if ctx["is_overseas"]:
+    if ctx.gates.is_overseas:
         has_price = price_txt != "—"
         if has_price and reason:
-            attr_cell = f"<strong>{esc(price_txt)}</strong><div class='sub-local'>{esc(reason)}</div>"
             attr_lines = est_lines(price_txt, 14) + est_lines(reason, 16)
         elif has_price:
-            attr_cell = f"<strong>{esc(price_txt)}</strong>"
             attr_lines = est_lines(price_txt, 14)
         elif reason:
-            attr_cell = esc(reason)
             attr_lines = est_lines(reason, 16)
         else:
-            attr_cell = "—"
             attr_lines = 1
-        row_html = (
-            f"<tr><td><strong>{esc(name_zh)}</strong>"
-            + (f"<div class='sub-local'>{esc(category)}</div>" if category else "")
-            + f"</td><td>{esc(local_name or name_zh)}<div class='sub-local'>{esc(addr)}</div></td>"
-            f"<td>{attr_cell}</td></tr>"
-        )
         row_lines = max(
             est_lines(name_zh, 14) + (1 if category else 0),
             est_lines(local_name or name_zh, 26) + est_lines(addr, 28),
             attr_lines,
         )
     else:
-        row_html = (
-            f"<tr><td><strong>{esc(name_zh)}</strong>"
-            + (f"<div class='sub-local'>{esc(category)}</div>" if category else "")
-            + f"</td><td>{esc(addr)}</td><td>{esc(reason)}</td><td class='num'>{esc(price_txt)}</td></tr>"
-        )
         row_lines = max(
             est_lines(name_zh, 12) + (1 if category else 0),
             est_lines(addr, 12),
             est_lines(reason, 18),
             est_lines(price_txt, 10),
         )
-    return row_html, row_lines * 4.2 + 3.2
+
+    entry = {
+        "name_zh": name_zh,
+        "category": category,
+        "local_name": local_name,
+        "addr": addr,
+        "reason": reason,
+        "price_txt": price_txt,
+    }
+    return entry, row_lines * 4.2 + 3.2
 
 
-def _build_day_rail_html(
-    day: dict[str, Any],
-    ctx: dict[str, Any],
+def _render_food_row(entry: Mapping[str, Any], is_overseas: bool) -> str:
+    name_zh = entry["name_zh"]
+    category = entry["category"]
+    local_name = entry["local_name"]
+    addr = entry["addr"]
+    reason = entry["reason"]
+    price_txt = entry["price_txt"]
+
+    if is_overseas:
+        has_price = price_txt != "—"
+        if has_price and reason:
+            attr_cell = f"<strong>{esc(price_txt)}</strong><div class='sub-local'>{esc(reason)}</div>"
+        elif has_price:
+            attr_cell = f"<strong>{esc(price_txt)}</strong>"
+        elif reason:
+            attr_cell = esc(reason)
+        else:
+            attr_cell = "—"
+        return (
+            f"<tr><td><strong>{esc(name_zh)}</strong>"
+            + (f"<div class='sub-local'>{esc(category)}</div>" if category else "")
+            + f"</td><td>{esc(local_name or name_zh)}<div class='sub-local'>{esc(addr)}</div></td>"
+            f"<td>{attr_cell}</td></tr>"
+        )
+    return (
+        f"<tr><td><strong>{esc(name_zh)}</strong>"
+        + (f"<div class='sub-local'>{esc(category)}</div>" if category else "")
+        + f"</td><td>{esc(addr)}</td><td>{esc(reason)}</td><td class='num'>{esc(price_txt)}</td></tr>"
+    )
+
+
+def _pack_daily_overflow(
     *,
-    d_idx: str,
-    d_date: str,
-    lg_type_lbl: str,
-    lg_name: str,
-    lg_local: str,
-    lg_addr: str,
-) -> str:
+    bp_zh: str,
+    bp_local: str,
+    d_idx_str: str,
+    flights: tuple[dict[str, Any], ...],
+    tl_entries: list[tuple[dict[str, Any], float]],
+    food_entries: list[tuple[dict[str, Any], float]],
+    note_entries: list[tuple[str, float]],
+    title_mm: float,
+    flights_mm: float,
+    tl_title: str,
+    food_title: str,
+) -> list[list[tuple[str, Any]]]:
+    """Pack extreme-overflow day sections into compact subpages (`D{n}` + `D{n} (续)`)."""
+    scale = DAILY_COMPACT_SCALE
+    subpages: list[list[tuple[str, Any]]] = [[("title", (bp_zh, bp_local))]]
+    if flights:
+        subpages[0].append(("flights", flights))
+    cur_mm = (title_mm + flights_mm) * scale
+
+    def _start_cont_page() -> None:
+        nonlocal cur_mm
+        subpages.append([("cont_title", (bp_zh, d_idx_str))])
+        cur_mm = 11.0
+
+    def _pack_section(
+        kind: str,
+        entries: Sequence[tuple[Any, float]],
+        title: str,
+        *,
+        min_start_mm: float,
+        header_mm: float,
+        guard_non_empty_first_page: bool = False,
+    ) -> None:
+        nonlocal cur_mm
+        if not entries:
+            return
+        buf: list[Any] = []
+        continued = False
+        if cur_mm + min_start_mm > DAILY_COMPACT_PAGE_MM and (
+            not guard_non_empty_first_page or len(subpages[-1]) > 1
+        ):
+            _start_cont_page()
+        cur_mm += header_mm
+        for item, item_mm in entries:
+            c_mm = item_mm * scale
+            if buf and (cur_mm + c_mm > DAILY_COMPACT_PAGE_MM):
+                heading = f"{title}（续）" if continued else title
+                subpages[-1].append((kind, (heading, tuple(buf))))
+                buf = []
+                continued = True
+                _start_cont_page()
+                cur_mm += header_mm
+            buf.append(item)
+            cur_mm += c_mm
+        if buf:
+            heading = f"{title}（续）" if continued else title
+            subpages[-1].append((kind, (heading, tuple(buf))))
+
+    _pack_section("timeline", tl_entries, tl_title, min_start_mm=16.0, header_mm=7.0, guard_non_empty_first_page=True)
+    _pack_section("food", food_entries, food_title, min_start_mm=20.0, header_mm=13.0)
+    _pack_section("notes", note_entries, "备注", min_start_mm=16.0, header_mm=7.0)
+    return subpages
+
+
+def _plan_daily_pages(ctx: _PlanContext) -> list[_PageSpec]:
+    specs: list[_PageSpec] = []
+    is_overseas = ctx.gates.is_overseas
+    food_title = "美食双语对照" if is_overseas else "美食推荐"
+    tl_title = "中文主线时间轴" if is_overseas else "当日时间轴"
+
+    for day in ctx.daily_plans:
+        raw_day = day.raw
+        d_idx_str = display(raw_day.get("day_index"), "")
+        d_idx_int = day.day_index
+        bp = raw_day.get("base_place") if isinstance(raw_day.get("base_place"), Mapping) else {}
+        bp_zh = display(bp.get("name_zh") or raw_day.get("location"), "当日行程")
+        bp_local = place_local_name(bp) if is_overseas else ""
+
+        flights = _extract_day_flights(day, ctx)
+        flights_mm = sum(
+            22.0 + (5.0 if fc["is_self_transfer"] else 0.0) + (4.5 if fc.get("idl_note") else 0.0)
+            for fc in flights
+        )
+        tl_entries = [
+            _timeline_item_plan(it, day, ctx)
+            for it in (raw_day.get("timeline") or ())
+            if isinstance(it, Mapping)
+        ]
+        food_entries = [
+            _food_row_plan(f, ctx)
+            for f in (raw_day.get("food_recommendations") or ())
+            if isinstance(f, Mapping)
+        ]
+        note_entries = [
+            (str(n), est_lines(n, 56) * 4.3 + 1.8)
+            for n in (raw_day.get("notes") or ())
+            if display(n, "")
+        ]
+
+        title_mm = 11.5 + (4.0 if bp_local else 0.0)
+        tl_total_mm = (8.0 + sum(h for _, h in tl_entries)) if tl_entries else 8.0
+        food_total_mm = (15.5 + sum(h for _, h in food_entries)) if food_entries else 10.0
+        notes_total_mm = (8.0 + sum(h for _, h in note_entries)) if note_entries else 0.0
+        total_normal_mm = title_mm + flights_mm + tl_total_mm + food_total_mm + notes_total_mm
+
+        if total_normal_mm <= DAILY_NORMAL_MAX_MM or (total_normal_mm * DAILY_COMPACT_SCALE <= DAILY_NORMAL_MAX_MM):
+            compact = total_normal_mm > DAILY_NORMAL_MAX_MM
+            specs.append(
+                _PageSpec(
+                    section="daily",
+                    page_id=f"day-{d_idx_str}",
+                    css_class="daily daily-compact" if compact else "daily",
+                    payload={
+                        "mode": "single",
+                        "day": day,
+                        "d_idx_str": d_idx_str,
+                        "bp_zh": bp_zh,
+                        "bp_local": bp_local,
+                        "flights": flights,
+                        "timeline": tuple(item for item, _ in tl_entries),
+                        "food": tuple(item for item, _ in food_entries),
+                        "notes": tuple(item for item, _ in note_entries),
+                    },
+                    compact=compact,
+                    is_continuation=False,
+                    item_count=len(tl_entries) + len(food_entries) + len(note_entries),
+                    day_index=d_idx_int,
+                    subkind="compact" if compact else "normal",
+                )
+            )
+            continue
+
+        subpages = _pack_daily_overflow(
+            bp_zh=bp_zh,
+            bp_local=bp_local,
+            d_idx_str=d_idx_str,
+            flights=flights,
+            tl_entries=tl_entries,
+            food_entries=food_entries,
+            note_entries=note_entries,
+            title_mm=title_mm,
+            flights_mm=flights_mm,
+            tl_title=tl_title,
+            food_title=food_title,
+        )
+        for sp_idx, fragments in enumerate(subpages, start=1):
+            is_cont = sp_idx > 1
+            pid = f"day-{d_idx_str}" if not is_cont else f"day-{d_idx_str}-cont-{sp_idx - 1}"
+            sp_items = sum(len(data[1]) for kind, data in fragments if kind in ("timeline", "food", "notes"))
+            specs.append(
+                _PageSpec(
+                    section="daily",
+                    page_id=pid,
+                    css_class="daily daily-compact",
+                    payload={
+                        "mode": "overflow",
+                        "day": day,
+                        "d_idx_str": d_idx_str,
+                        "sp_idx": sp_idx,
+                        "bp_zh": bp_zh,
+                        "fragments": tuple(fragments),
+                    },
+                    compact=True,
+                    is_continuation=is_cont,
+                    item_count=sp_items,
+                    day_index=d_idx_int,
+                    subkind="continuation" if is_cont else "compact",
+                )
+            )
+    return specs
+
+
+def _build_day_rail_html(day: ResolvedDailyPlan, ctx: _PlanContext, d_idx_str: str) -> str:
+    raw_day = day.raw
+    d_date = display(raw_day.get("date"), "")
+    day_tz = day.timezone or raw_day.get("timezone")
     tz_rail = ""
-    if ctx["multi_tz"] and day.get("timezone"):
-        tz_short, _ = tz_utc_offset(day.get("timezone"), d_date)
-        tz_rail = f"<div class='c-day-tz'>{esc(day['timezone'])}<br>({esc(tz_short)})</div>"
+    if ctx.gates.multi_tz and day_tz:
+        tz_short, _ = tz_utc_offset(day_tz, d_date)
+        tz_rail = f"<div class='c-day-tz'>{esc(day_tz)}<br>({esc(tz_short)})</div>"
 
     idl_rail = ""
-    if day.get("date_repeat_reason") == "date_line_crossing":
+    if raw_day.get("date_repeat_reason") == "date_line_crossing":
         idl_rail = "<div class='c-day-idl'>跨国际日期变更线 · 同日重复<br><span class='mono'>date_line_crossing</span></div>"
-    elif day.get("date_gap_reason") == "date_line_crossing":
+    elif raw_day.get("date_gap_reason") == "date_line_crossing":
         idl_rail = "<div class='c-day-idl'>跨国际日期变更线 · 跳日衔接<br><span class='mono'>date_line_crossing</span></div>"
 
-    weather = day.get("weather") if isinstance(day.get("weather"), dict) else {}
+    weather = raw_day.get("weather") if isinstance(raw_day.get("weather"), Mapping) else {}
     weather_tag = ""
     if weather.get("coverage_status") == "historical_climate":
         weather_tag = "<div class='sub-local'><span class='pill-muted'>历史同期气候参考</span></div>"
     elif weather.get("coverage_status") == "fallback_unavailable":
         weather_tag = "<div class='sub-local'><span class='pill-muted'>兜底天气参考</span></div>"
 
+    lg_type_lbl, lg_name, lg_local, lg_addr = _lodging_display(day, ctx)
     lg_local_html = f"<div class='sub-local'>{esc(lg_local)}</div>" if lg_local else ""
     lg_addr_html = f"<div class='sub-local'>{esc(lg_addr)}</div>" if lg_addr else ""
 
-    driving = day.get("driving") if isinstance(day.get("driving"), dict) else {}
+    driving = raw_day.get("driving") if isinstance(raw_day.get("driving"), Mapping) else {}
     driving_summary = display(driving.get("summary"), "不适用（无自驾段）")
 
     energy_conclusion, refuel_reminder = _day_energy_display(day, ctx)
     reminder_html = f"<div class='rail-reminder'>{esc(refuel_reminder)}</div>" if refuel_reminder else ""
 
     return f"""        <aside class="c-day-rail">
-          <div class="c-day-badge">DAY {esc(d_idx)}</div>
+          <div class="c-day-badge">DAY {esc(d_idx_str)}</div>
           <div class="c-day-date">{esc(d_date)}</div>
           {tz_rail}
           {idl_rail}
@@ -2029,10 +2483,11 @@ def _build_day_rail_html(
         </aside>"""
 
 
-def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
-    pages: list[tuple[str, str, str]] = []
-    is_overseas = ctx["is_overseas"]
-
+def _project_daily_page(spec: _PageSpec, ctx: _PlanContext) -> str:
+    payload = spec.payload
+    is_overseas = ctx.gates.is_overseas
+    day: ResolvedDailyPlan = payload["day"]
+    d_idx_str: str = payload["d_idx_str"]
     food_head = (
         '<thead><tr><th style="width:24%">中文名称</th><th style="width:48%">当地原文与地址（导航用）</th><th style="width:28%">人均与特色</th></tr></thead>'
         if is_overseas
@@ -2041,78 +2496,32 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
     food_title = "美食双语对照" if is_overseas else "美食推荐"
     tl_title = "中文主线时间轴" if is_overseas else "当日时间轴"
 
-    for day in ctx["daily_plans"]:
-        d_idx = display(day.get("day_index"), "")
-        d_date = display(day.get("date"), "")
-        bp = day.get("base_place") if isinstance(day.get("base_place"), dict) else {}
-        bp_zh = display(bp.get("name_zh") or day.get("location"), "当日行程")
-        bp_local = place_local_name(bp) if is_overseas else ""
-        bp_local_html = f"<span>{esc(bp_local)}</span>" if bp_local else ""
-
-        lg_type_lbl, lg_name, lg_local, lg_addr = _lodging_display(day, ctx)
-        full_rail = _build_day_rail_html(
-            day,
-            ctx,
-            d_idx=d_idx,
-            d_date=d_date,
-            lg_type_lbl=lg_type_lbl,
-            lg_name=lg_name,
-            lg_local=lg_local,
-            lg_addr=lg_addr,
+    if payload["mode"] == "single":
+        full_rail = _build_day_rail_html(day, ctx, d_idx_str)
+        bp_local_html = f"<span>{esc(payload['bp_local'])}</span>" if payload["bp_local"] else ""
+        flights_html = "\n".join(_render_boarding_strip(fc) for fc in payload["flights"])
+        tl_items = payload["timeline"]
+        tl_block = (
+            f'<div class="c-tl-list">{"".join(_render_timeline_item(it) for it in tl_items)}</div>'
+            if tl_items
+            else '<p class="empty">暂无时间轴安排。</p>'
         )
-
-        # Right column pieces & height estimate
-        flights = _extract_day_flights(day, ctx)
-        flights_html = "\n".join(_render_boarding_strip(fc) for fc in flights)
-        flights_mm = sum(
-            22.0 + (5.0 if fc["is_self_transfer"] else 0.0) + (4.5 if fc.get("idl_note") else 0.0)
-            for fc in flights
+        food_items = payload["food"]
+        food_block = (
+            f'<table class="compact-table">{food_head}<tbody>{"".join(_render_food_row(f, is_overseas) for f in food_items)}</tbody></table>'
+            if food_items
+            else '<p class="empty">当日无推荐餐饮（纯移动/返程日）。</p>'
         )
-
-        tl_entries = [
-            _render_timeline_item(it, day, ctx)
-            for it in (day.get("timeline") or [])
-            if isinstance(it, dict)
-        ]
-        food_entries = [
-            _render_food_row(f, ctx)
-            for f in (day.get("food_recommendations") or [])
-            if isinstance(f, dict)
-        ]
-        note_entries = [
-            (f"<li>{esc(n)}</li>", est_lines(n, 56) * 4.3 + 1.8)
-            for n in (day.get("notes") or [])
-            if display(n, "")
-        ]
-
-        title_mm = 11.5 + (4.0 if bp_local else 0.0)
-        tl_total_mm = (8.0 + sum(h for _, h in tl_entries)) if tl_entries else 8.0
-        food_total_mm = (15.5 + sum(h for _, h in food_entries)) if food_entries else 10.0
-        notes_total_mm = (8.0 + sum(h for _, h in note_entries)) if note_entries else 0.0
-        total_normal_mm = title_mm + flights_mm + tl_total_mm + food_total_mm + notes_total_mm
-
-        # Tier 1: Normal 1-page day; Tier 2: Compact density 1-page day
-        if total_normal_mm <= DAILY_NORMAL_MAX_MM or (total_normal_mm * DAILY_COMPACT_SCALE <= DAILY_NORMAL_MAX_MM):
-            page_cls = "daily" if total_normal_mm <= DAILY_NORMAL_MAX_MM else "daily daily-compact"
-            tl_block = (
-                f'<div class="c-tl-list">{"".join(h for h, _ in tl_entries)}</div>'
-                if tl_entries
-                else '<p class="empty">暂无时间轴安排。</p>'
-            )
-            food_block = (
-                f'<table class="compact-table">{food_head}<tbody>{"".join(h for h, _ in food_entries)}</tbody></table>'
-                if food_entries
-                else '<p class="empty">当日无推荐餐饮（纯移动/返程日）。</p>'
-            )
-            notes_block = (
-                f'<h2 class="section-title">备注</h2><ul class="notes-list">{"".join(h for h, _ in note_entries)}</ul>'
-                if note_entries
-                else ""
-            )
-            body = f"""      <div class="c-day-split">
+        notes = payload["notes"]
+        notes_block = (
+            f'<h2 class="section-title">备注</h2><ul class="notes-list">{"".join(f"<li>{esc(n)}</li>" for n in notes)}</ul>'
+            if notes
+            else ""
+        )
+        return f"""      <div class="c-day-split">
 {full_rail}
         <div class="c-day-main">
-          <h1 class="c-day-title">{esc(bp_zh)} {bp_local_html}</h1>
+          <h1 class="c-day-title">{esc(payload['bp_zh'])} {bp_local_html}</h1>
 {flights_html}
           <h2 class="section-title" style="margin-top:2.2mm">{tl_title}</h2>
           {tl_block}
@@ -2121,126 +2530,72 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
           {notes_block}
         </div>
       </div>"""
-            pages.append((f"day-{d_idx}", body, page_cls))
-            continue
 
-        # Tier 3: Extreme overflow -> compact density + deterministic split into D{n} & D{n} (续)
-        scale = DAILY_COMPACT_SCALE
-        subpages: list[list[str]] = [[]]
-        cur_mm = (title_mm + flights_mm) * scale
-        subpages[0].append(f'<h1 class="c-day-title">{esc(bp_zh)} {bp_local_html}</h1>')
-        if flights_html:
-            subpages[0].append(flights_html)
-
-        def _start_cont_page(
-            _subpages: list[list[str]] = subpages,
-            _bp_zh: str = bp_zh,
-            _d_idx: int = d_idx,
-        ) -> None:
-            nonlocal cur_mm
-            _subpages.append([f'<h1 class="c-day-title">{esc(_bp_zh)} · D{esc(_d_idx)} (续)</h1>'])
-            cur_mm = 11.0
-
-        def _pack_daily_section(
-            entries: list[tuple[str, float]],
-            title: str,
-            wrap_fn: Any,
-            *,
-            min_start_mm: float,
-            header_mm: float,
-            guard_non_empty_first_page: bool = False,
-            _subpages: list[list[str]] = subpages,
-            _scale: float = scale,
-        ) -> None:
-            nonlocal cur_mm
-            if not entries:
-                return
-            buf: list[str] = []
-            continued = False
-            if cur_mm + min_start_mm > DAILY_COMPACT_PAGE_MM and (
-                not guard_non_empty_first_page or len(_subpages[-1]) > 1
-            ):
-                _start_cont_page()
-            cur_mm += header_mm
-            for entry_html, entry_mm in entries:
-                c_mm = entry_mm * _scale
-                if buf and (cur_mm + c_mm > DAILY_COMPACT_PAGE_MM):
-                    heading = f"{title}（续）" if continued else title
-                    _subpages[-1].append(wrap_fn(heading, "".join(buf)))
-                    buf = []
-                    continued = True
-                    _start_cont_page()
-                    cur_mm += header_mm
-                buf.append(entry_html)
-                cur_mm += c_mm
-            if buf:
-                heading = f"{title}（续）" if continued else title
-                _subpages[-1].append(wrap_fn(heading, "".join(buf)))
-
-        _pack_daily_section(
-            tl_entries,
-            tl_title,
-            lambda h, b: f'<h2 class="section-title">{h}</h2><div class="c-tl-list">{b}</div>',
-            min_start_mm=16.0,
-            header_mm=7.0,
-            guard_non_empty_first_page=True,
-        )
-        _pack_daily_section(
-            food_entries,
-            food_title,
-            lambda h, b: f'<h2 class="section-title">{h}</h2><table class="compact-table">{food_head}<tbody>{b}</tbody></table>',
-            min_start_mm=20.0,
-            header_mm=13.0,
-        )
-        _pack_daily_section(
-            note_entries,
-            "备注",
-            lambda h, b: f'<h2 class="section-title">{h}</h2><ul class="notes-list">{b}</ul>',
-            min_start_mm=16.0,
-            header_mm=7.0,
-        )
-
-        for sp_idx, fragments in enumerate(subpages, start=1):
-            if sp_idx == 1:
-                rail_html = full_rail
-                pid = f"day-{d_idx}"
-            else:
-                cont_tag = f"DAY {d_idx} (续)" if sp_idx == 2 else f"DAY {d_idx} (续 {sp_idx - 1})"
-                rail_html = f"""        <aside class="c-day-rail">
+    sp_idx: int = payload["sp_idx"]
+    if sp_idx == 1:
+        rail_html = _build_day_rail_html(day, ctx, d_idx_str)
+    else:
+        d_date = display(day.raw.get("date"), "")
+        lg_type_lbl, lg_name, _, _ = _lodging_display(day, ctx)
+        cont_tag = f"DAY {d_idx_str} (续)" if sp_idx == 2 else f"DAY {d_idx_str} (续 {sp_idx - 1})"
+        rail_html = f"""        <aside class="c-day-rail">
           <div class="c-day-badge">{esc(cont_tag)}</div>
           <div class="c-day-date">{esc(d_date)}</div>
           <div class="c-rail-card">
             <label>续页说明</label>
-            <div>接上页 {esc(bp_zh)} 当日行程安排。</div>
+            <div>接上页 {esc(payload['bp_zh'])} 当日行程安排。</div>
           </div>
           <div class="c-rail-card">
             <label>住宿 · {esc(lg_type_lbl)}</label>
             <div><strong>{esc(lg_name)}</strong></div>
           </div>
         </aside>"""
-                pid = f"day-{d_idx}-cont-{sp_idx - 1}"
-            body = f"""      <div class="c-day-split">
+
+    rendered_frags: list[str] = []
+    for kind, data in payload["fragments"]:
+        if kind == "title":
+            bp_zh, bp_local = data
+            bp_local_html = f"<span>{esc(bp_local)}</span>" if bp_local else ""
+            rendered_frags.append(f'<h1 class="c-day-title">{esc(bp_zh)} {bp_local_html}</h1>')
+        elif kind == "cont_title":
+            bp_zh, d_idx_s = data
+            rendered_frags.append(f'<h1 class="c-day-title">{esc(bp_zh)} · D{esc(d_idx_s)} (续)</h1>')
+        elif kind == "flights":
+            rendered_frags.append("\n".join(_render_boarding_strip(fc) for fc in data))
+        elif kind == "timeline":
+            heading, items = data
+            inner = "".join(_render_timeline_item(it) for it in items)
+            rendered_frags.append(f'<h2 class="section-title">{heading}</h2><div class="c-tl-list">{inner}</div>')
+        elif kind == "food":
+            heading, items = data
+            inner = "".join(_render_food_row(f, is_overseas) for f in items)
+            rendered_frags.append(
+                f'<h2 class="section-title">{heading}</h2><table class="compact-table">{food_head}<tbody>{inner}</tbody></table>'
+            )
+        elif kind == "notes":
+            heading, items = data
+            inner = "".join(f"<li>{esc(n)}</li>" for n in items)
+            rendered_frags.append(f'<h2 class="section-title">{heading}</h2><ul class="notes-list">{inner}</ul>')
+
+    return f"""      <div class="c-day-split">
 {rail_html}
         <div class="c-day-main">
-          {''.join(fragments)}
+          {''.join(rendered_frags)}
         </div>
       </div>"""
-            pages.append((pid, body, "daily daily-compact"))
-
-    return pages
 
 
 # ---------------------------------------------------------------------------
-# Section 4: Hotel Overview (<= 5 hotels/page, friendly empty hotels[])
+# Section 4: Hotel Overview (Plan + Project, <= 5 hotels/page)
 # ---------------------------------------------------------------------------
 
 
-def _lodging_reconciliation_text(ctx: dict[str, Any]) -> str:
+def _lodging_reconciliation_text(ctx: _PlanContext) -> str:
     parts: list[str] = []
     hotel_days = 0
-    for day in ctx["daily_plans"]:
-        d_idx = display(day.get("day_index"), "")
-        lg = day.get("lodging") if isinstance(day.get("lodging"), dict) else {}
+    for day in ctx.daily_plans:
+        d_idx = display(day.raw.get("day_index"), "")
+        lg = day.raw.get("lodging") if isinstance(day.raw.get("lodging"), Mapping) else {}
         ltype = str(lg.get("type") or "")
         lbl = LODGING_TYPE_LABELS.get(ltype, "住宿")
         if ltype == "hotel":
@@ -2249,179 +2604,234 @@ def _lodging_reconciliation_text(ctx: dict[str, Any]) -> str:
         else:
             parts.append(f"D{d_idx} {lbl}(0晚)")
 
-    primary_opt_id = ctx["primary_option_id"]
-    primary_hotels = [
-        h
-        for h in (ctx["working"].get("hotels") or [])
-        if isinstance(h, dict) and (not h.get("option_ids") or not primary_opt_id or primary_opt_id in h["option_ids"])
-    ]
-    total_nights = sum(int(h.get("nights") or 0) for h in primary_hotels)
-    early_nights = sum(1 for h in primary_hotels if h.get("includes_early_checkin_night") is True)
+    if ctx.primary_option is not None:
+        primary_hotels = ctx.primary_option.applicable_hotels
+    else:
+        primary_hotels = tuple(
+            h for h in ctx.bundle.hotels.items if (not ctx.primary_option_id) or h.applies_to(ctx.primary_option_id)
+        )
+    total_nights = sum(int(h.raw.get("nights") or 0) for h in primary_hotels)
+    early_nights = sum(1 for h in primary_hotels if h.raw.get("includes_early_checkin_night") is True)
     extra_early = f"（含提前入住夜 +{early_nights} 晚）" if early_nights else ""
     summary = " + ".join(parts) if parts else "无住宿记录"
     return f"房晚对账：{summary} = 共 {total_nights if primary_hotels else hotel_days} 晚酒店{extra_early}。"
 
 
-def _hotel_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
-    working = ctx["working"]
-    hotels = [h for h in (working.get("hotels") or []) if isinstance(h, dict)]
-    is_overseas = ctx["is_overseas"]
-    settlement = ctx["settlement"]
-    fx_rates = working.get("fx_rates") or ctx["cc"]["fx_rates_used"]
+def _build_hotel_row_plan(h: Mapping[str, Any], ctx: _PlanContext) -> tuple[dict[str, str], list[str]]:
+    is_overseas = ctx.gates.is_overseas
+    settlement = ctx.settlement
+
+    city = display(h.get("city") or h.get("city_zh"), "")
+    name_zh = display(h.get("name") or h.get("name_zh"), "酒店")
+    local_name = display(h.get("local_name"), "")
+    addr = display(h.get("address"), "见来源记录")
+    check_in = display(h.get("check_in"), "")
+    check_out = display(h.get("check_out"), "")
+    nights = h.get("nights")
+    nights_txt = f"（{nights}晚）" if nights not in (None, "") else ""
+    rating = display(h.get("rating"), "—")
+    parking = display(h.get("parking_note") or h.get("parking"), "")
+    if not parking and (h.get("free_parking") is True or h.get("parking_included") is True):
+        parking = "含免费停车"
+    early_flag = " · 含早到提前入住夜" if h.get("includes_early_checkin_night") is True else ""
+
+    tax_parts: list[str] = []
+    if h.get("taxes_included") is True:
+        tax_parts.append("含税")
+    elif h.get("taxes_included") is False:
+        tax_parts.append("不含税/到店另付")
+    if h.get("extra_taxes_per_night") is not None:
+        ea, ec = parse_money(h["extra_taxes_per_night"])
+        tax_parts.append(f"到店城市/附加税 {fmt_orig_money(ea, ec)}/晚")
+    city_tax_extra = display(h.get("city_tax_note") or h.get("tax_note"), "")
+    if city_tax_extra and city_tax_extra not in " ".join(tax_parts):
+        tax_parts.append(city_tax_extra)
+    tax_note = " · ".join(tax_parts)
+
+    nr = h.get("nightly_rate")
+    if nr is not None:
+        try:
+            rate_amt, rate_cur = parse_money(nr, default_currency=settlement)
+            orig_rate = fmt_settlement_money(rate_amt, rate_cur) if rate_cur == settlement else fmt_orig_money(rate_amt, rate_cur)
+            conv_note = ""
+            if is_overseas and rate_cur != settlement:
+                try:
+                    money_payload = {"amount": str(rate_amt), "currency": rate_cur}
+                    if ctx.bundle.fx_rates:
+                        conv_dec, _ = ctx.bundle.convert_money(
+                            money_payload,
+                            settlement_currency=settlement,
+                            quantize=True,
+                        )
+                    else:
+                        conv_dec, _ = convert_money(money_payload, settlement, ctx.cc["fx_rates_used"], quantize=True)
+                    conv_note = f"（≈ {fmt_settlement_money(conv_dec, settlement)}）"
+                except FxRateMissingError:
+                    pass
+        except ValueError:
+            orig_rate, conv_note = display(nr, "—"), ""
+    else:
+        orig_rate, conv_note = "—", ""
+
+    spec = {
+        "city": city,
+        "name_zh": name_zh,
+        "local_name": local_name,
+        "addr": addr,
+        "check_in": check_in,
+        "check_out": check_out,
+        "nights_txt": nights_txt,
+        "rating": rating,
+        "parking": parking,
+        "early_flag": early_flag,
+        "tax_note": tax_note,
+        "orig_rate": orig_rate,
+        "conv_note": conv_note,
+    }
+    if is_overseas:
+        row_cells = [
+            f"{city + ' · ' if city else ''}{name_zh}\n{check_in} 至 {check_out}{nights_txt} · 评分 {rating}{early_flag}",
+            f"{local_name or name_zh}\n{addr}",
+            "\n".join(p for p in (f"{orig_rate}{conv_note}", tax_note, f"停车：{parking}" if parking else "") if p),
+        ]
+    else:
+        row_cells = [f"{city} {name_zh}", f"{addr} {parking}", f"{check_in} 至 {check_out}", f"{orig_rate} {rating}"]
+    return spec, row_cells
+
+
+def _plan_hotel_pages(ctx: _PlanContext) -> list[_PageSpec]:
     reconcile = _lodging_reconciliation_text(ctx)
-    title_base = "住宿总览（中 / 当地原名对照表）" if is_overseas else "住宿总览"
-
+    is_overseas = ctx.gates.is_overseas
+    hotels = [h.raw for h in ctx.bundle.hotels.items]
     if not hotels:
-        body = f"""      <h1 class="page-title">{title_base}</h1>
-      <div class="b-lodging-reconcile">{esc(reconcile)}</div>
-      <div class="alert-info">本行程无需酒店预订（单日行程或所有晚间均为途中过夜 / 返程抵家 / 自行安排）。</div>"""
-        return [("hotels-1", body, "hotels")]
-
-    # Build normalized hotel row tuples + estimated lines
-    row_specs: list[tuple[str, list[Any]]] = []
-    for h in hotels:
-        city = display(h.get("city") or h.get("city_zh"), "")
-        name_zh = display(h.get("name") or h.get("name_zh"), "酒店")
-        local_name = display(h.get("local_name"), "")
-        addr = display(h.get("address"), "见来源记录")
-        check_in = display(h.get("check_in"), "")
-        check_out = display(h.get("check_out"), "")
-        nights = h.get("nights")
-        nights_txt = f"（{nights}晚）" if nights not in (None, "") else ""
-        rating = display(h.get("rating"), "—")
-        parking = display(h.get("parking_note") or h.get("parking"), "")
-        if not parking and (h.get("free_parking") is True or h.get("parking_included") is True):
-            parking = "含免费停车"
-        early_flag = " · 含早到提前入住夜" if h.get("includes_early_checkin_night") is True else ""
-
-        tax_parts: list[str] = []
-        if h.get("taxes_included") is True:
-            tax_parts.append("含税")
-        elif h.get("taxes_included") is False:
-            tax_parts.append("不含税/到店另付")
-        if h.get("extra_taxes_per_night") is not None:
-            ea, ec = parse_money(h["extra_taxes_per_night"])
-            tax_parts.append(f"到店城市/附加税 {fmt_orig_money(ea, ec)}/晚")
-        city_tax_extra = display(h.get("city_tax_note") or h.get("tax_note"), "")
-        if city_tax_extra and city_tax_extra not in " ".join(tax_parts):
-            tax_parts.append(city_tax_extra)
-        tax_note = " · ".join(tax_parts)
-
-        nr = h.get("nightly_rate")
-        if nr is not None:
-            try:
-                rate_amt, rate_cur = parse_money(nr, default_currency=settlement)
-                orig_rate = fmt_settlement_money(rate_amt, rate_cur) if rate_cur == settlement else fmt_orig_money(rate_amt, rate_cur)
-                conv_note = ""
-                if is_overseas and rate_cur != settlement:
-                    try:
-                        conv_dec, _ = convert_money({"amount": str(rate_amt), "currency": rate_cur}, settlement, fx_rates, quantize=True)
-                        conv_note = f"（≈ {fmt_settlement_money(conv_dec, settlement)}）"
-                    except FxRateMissingError:
-                        pass
-            except ValueError:
-                orig_rate, conv_note = display(nr, "—"), ""
-        else:
-            orig_rate, conv_note = "—", ""
-
-        if is_overseas:
-            row_html = (
-                f"<tr>"
-                f"<td><strong>{esc(city + ' · ' if city else '')}{esc(name_zh)}</strong>"
-                f"<div class='sub-local'>{esc(check_in)} 至 {esc(check_out)}{esc(nights_txt)} · 评分 {esc(rating)}{esc(early_flag)}</div></td>"
-                f"<td><strong>{esc(local_name or name_zh)}</strong><div class='sub-local'>{esc(addr)}</div></td>"
-                f"<td><strong>{esc(orig_rate)}</strong>{esc(conv_note)}"
-                + (f"<div class='sub-local'>{esc(tax_note)}</div>" if tax_note else "")
-                + (f"<div class='sub-local'>停车：{esc(parking)}</div>" if parking else "")
-                + "</td></tr>"
+        return [
+            _PageSpec(
+                section="hotels",
+                page_id="hotels-1",
+                css_class="hotels",
+                payload={"empty": True, "reconcile": reconcile},
+                is_continuation=False,
+                item_count=0,
+                subkind="empty",
             )
-            row_cells = [
-                f"{city + ' · ' if city else ''}{name_zh}\n{check_in} 至 {check_out}{nights_txt} · 评分 {rating}{early_flag}",
-                f"{local_name or name_zh}\n{addr}",
-                "\n".join(p for p in (f"{orig_rate}{conv_note}", tax_note, f"停车：{parking}" if parking else "") if p),
-            ]
-        else:
-            row_html = (
-                f"<tr>"
-                f"<td><strong>{esc(city + ' · ' if city else '')}{esc(name_zh)}</strong></td>"
-                f"<td>{esc(addr)}"
-                + (f"<div class='sub-local'>停车：{esc(parking)}</div>" if parking else "")
-                + f"</td>"
-                f"<td>{esc(check_in)} 至 {esc(check_out)}{esc(nights_txt)}{esc(early_flag)}</td>"
-                f"<td class='num'><strong>{esc(orig_rate)}</strong><div class='sub-local'>评分 {esc(rating)}"
-                + (f" · {esc(tax_note)}" if tax_note else "")
-                + "</div></td></tr>"
-            )
-            row_cells = [f"{city} {name_zh}", f"{addr} {parking}", f"{check_in} 至 {check_out}", f"{orig_rate} {rating}"]
-        row_specs.append((row_html, row_cells))
+        ]
 
+    row_plans = [_build_hotel_row_plan(h, ctx) for h in hotels]
     col_widths = [28, 34, 30] if is_overseas else [24, 34, 22, 18]
-    # Pack chunks respecting BOTH MAX_HOTELS_PER_PAGE = 5 and HOTEL_TABLE_MAX_LINES
-    chunks: list[list[str]] = []
-    cur_chunk: list[str] = []
+    chunks: list[list[dict[str, str]]] = []
+    cur_chunk: list[dict[str, str]] = []
     cur_lines = 0
-    for row_html, row_cells in row_specs:
+    for row_spec, row_cells in row_plans:
         r_lines = estimated_table_row_lines(row_cells, col_widths) + 2
         if cur_chunk and (len(cur_chunk) >= MAX_HOTELS_PER_PAGE or cur_lines + r_lines > HOTEL_TABLE_MAX_LINES):
             chunks.append(cur_chunk)
             cur_chunk = []
             cur_lines = 0
-        cur_chunk.append(row_html)
+        cur_chunk.append(row_spec)
         cur_lines += r_lines
     if cur_chunk:
         chunks.append(cur_chunk)
 
+    total_chunks = len(chunks)
+    subkind = "bilingual" if is_overseas else "standard"
+    return [
+        _PageSpec(
+            section="hotels",
+            page_id=f"hotels-{idx}",
+            css_class="hotels",
+            payload={
+                "empty": False,
+                "idx": idx,
+                "total_chunks": total_chunks,
+                "reconcile": reconcile,
+                "rows": tuple(chunk),
+            },
+            is_continuation=idx > 1,
+            item_count=len(chunk),
+            subkind=subkind,
+        )
+        for idx, chunk in enumerate(chunks, start=1)
+    ]
+
+
+def _render_hotel_row(row: Mapping[str, str], is_overseas: bool) -> str:
+    city_prefix = f"{row['city']} · " if row["city"] else ""
+    if is_overseas:
+        return (
+            f"<tr>"
+            f"<td><strong>{esc(city_prefix)}{esc(row['name_zh'])}</strong>"
+            f"<div class='sub-local'>{esc(row['check_in'])} 至 {esc(row['check_out'])}{esc(row['nights_txt'])} · 评分 {esc(row['rating'])}{esc(row['early_flag'])}</div></td>"
+            f"<td><strong>{esc(row['local_name'] or row['name_zh'])}</strong><div class='sub-local'>{esc(row['addr'])}</div></td>"
+            f"<td><strong>{esc(row['orig_rate'])}</strong>{esc(row['conv_note'])}"
+            + (f"<div class='sub-local'>{esc(row['tax_note'])}</div>" if row["tax_note"] else "")
+            + (f"<div class='sub-local'>停车：{esc(row['parking'])}</div>" if row["parking"] else "")
+            + "</td></tr>"
+        )
+    return (
+        f"<tr>"
+        f"<td><strong>{esc(city_prefix)}{esc(row['name_zh'])}</strong></td>"
+        f"<td>{esc(row['addr'])}"
+        + (f"<div class='sub-local'>停车：{esc(row['parking'])}</div>" if row["parking"] else "")
+        + "</td>"
+        f"<td>{esc(row['check_in'])} 至 {esc(row['check_out'])}{esc(row['nights_txt'])}{esc(row['early_flag'])}</td>"
+        f"<td class='num'><strong>{esc(row['orig_rate'])}</strong><div class='sub-local'>评分 {esc(row['rating'])}"
+        + (f" · {esc(row['tax_note'])}" if row["tax_note"] else "")
+        + "</div></td></tr>"
+    )
+
+
+def _project_hotel_page(spec: _PageSpec, ctx: _PlanContext) -> str:
+    payload = spec.payload
+    is_overseas = ctx.gates.is_overseas
+    title_base = "住宿总览（中 / 当地原名对照表）" if is_overseas else "住宿总览"
+    if payload["empty"]:
+        return f"""      <h1 class="page-title">{title_base}</h1>
+      <div class="b-lodging-reconcile">{esc(payload['reconcile'])}</div>
+      <div class="alert-info">本行程无需酒店预订（单日行程或所有晚间均为途中过夜 / 返程抵家 / 自行安排）。</div>"""
+
+    idx = payload["idx"]
+    total_chunks = payload["total_chunks"]
+    suffix = f" ({idx}/{total_chunks})" if total_chunks > 1 else ""
+    reconcile_html = f'<div class="b-lodging-reconcile">{esc(payload["reconcile"])}</div>' if idx == 1 else ""
     h_head = (
         '<thead><tr><th style="width:30%">中文名与入住日期</th><th style="width:37%">当地原文名与导航地址</th><th style="width:33%">价格、税费与停车说明</th></tr></thead>'
         if is_overseas
         else '<thead><tr><th style="width:26%">城市与酒店</th><th style="width:34%">地址与停车依据</th><th style="width:22%">入住日期</th><th style="width:18%">每晚价格 / 评分</th></tr></thead>'
     )
-
-    checklist_html = (
-        '<h2 class="section-title">预订核对项</h2>'
-        + list_html(
-            [
-                "预订前按实际出行日期复核免费取消截止时间与含税总价。",
-                "确认停车位归属（酒店自有或公共车位）、是否免费过夜及限高要求。",
-                "如涉及新能源车，提前核实充电桩可用性、计费方式与所需 App。",
-            ]
+    tail_html = ""
+    if idx == total_chunks:
+        tail_html = (
+            '<h2 class="section-title">预订核对项</h2>'
+            + list_html(
+                [
+                    "预订前按实际出行日期复核免费取消截止时间与含税总价。",
+                    "确认停车位归属（酒店自有或公共车位）、是否免费过夜及限高要求。",
+                    "如涉及新能源车，提前核实充电桩可用性、计费方式与所需 App。",
+                ]
+            )
         )
-    )
-
-    pages: list[tuple[str, str, str]] = []
-    total_chunks = len(chunks)
-    for idx, chunk in enumerate(chunks, start=1):
-        suffix = f" ({idx}/{total_chunks})" if total_chunks > 1 else ""
-        reconcile_html = f'<div class="b-lodging-reconcile">{esc(reconcile)}</div>' if idx == 1 else ""
-        tail_html = checklist_html if idx == total_chunks else ""
-        body = f"""      <h1 class="page-title">{title_base}{suffix}</h1>
+    rows_html = "".join(_render_hotel_row(row, is_overseas) for row in payload["rows"])
+    return f"""      <h1 class="page-title">{title_base}{suffix}</h1>
       {reconcile_html}
       <table class="compact-table">
         {h_head}
-        <tbody>{''.join(chunk)}</tbody>
+        <tbody>{rows_html}</tbody>
       </table>
       {tail_html}"""
-        pages.append((f"hotels-{idx}", body, "hotels"))
-    return pages
 
 
 # ---------------------------------------------------------------------------
-# Conditional Section 4.5: Travel Prep Checklist Skeleton (split if > 4)
+# Conditional Section 4.5: Travel Prep Checklist Skeleton (Plan + Project)
 # ---------------------------------------------------------------------------
 
 
-def _render_entry_advisory(item: dict[str, Any]) -> str:
+def _render_entry_advisory(item: Mapping[str, Any]) -> str:
     title = _entry_advisory_title(item)
-    jurs = _entry_advisory_jurisdictions(item)
-    jurs_txt = "/".join(jurs)
-    scope = str(item.get("scope") or "").strip()
-    scope_lbl = ENTRY_SCOPE_LABELS.get(scope, "")
+    jurs_txt = "/".join(_entry_advisory_jurisdictions(item))
+    scope_lbl = ENTRY_SCOPE_LABELS.get(str(item.get("scope") or "").strip(), "")
 
     basis_raw = item.get("passport_basis") or item.get("passport_jurisdictions")
-    if isinstance(basis_raw, list):
-        basis = "/".join(str(x) for x in basis_raw)
-    else:
-        basis = display(basis_raw, "")
+    basis = "/".join(str(x) for x in basis_raw) if isinstance(basis_raw, (list, tuple)) else display(basis_raw, "")
 
     meta_bits: list[str] = []
     if scope_lbl and scope_lbl not in title:
@@ -2443,18 +2853,16 @@ def _render_entry_advisory(item: dict[str, Any]) -> str:
 def _format_restricted_zones(zone_raw: Any) -> str:
     if zone_raw is None:
         return ""
-    if isinstance(zone_raw, dict):
+    if isinstance(zone_raw, Mapping):
         summary = display(zone_raw.get("summary"), "")
         if summary:
             return summary
         zones = zone_raw.get("zones")
-        if isinstance(zones, list):
-            return _format_restricted_zones(zones)
-        return ""
-    if isinstance(zone_raw, list):
+        return _format_restricted_zones(zones) if isinstance(zones, (list, tuple)) else ""
+    if isinstance(zone_raw, (list, tuple)):
         parts: list[str] = []
         for item in zone_raw:
-            if isinstance(item, dict):
+            if isinstance(item, Mapping):
                 name = display(item.get("name") or item.get("zone"), "")
                 summary = display(item.get("summary") or item.get("details"), "")
                 if name and summary:
@@ -2469,9 +2877,9 @@ def _format_restricted_zones(zone_raw: Any) -> str:
     return display(zone_raw, "")
 
 
-def _format_toll_system(da: dict[str, Any]) -> str:
+def _format_toll_system(da: Mapping[str, Any]) -> str:
     toll_raw = da.get("toll_system")
-    if isinstance(toll_raw, dict):
+    if isinstance(toll_raw, Mapping):
         summary = display(toll_raw.get("summary"), "")
         guidance = display(toll_raw.get("payment_guidance"), "")
         if summary and guidance and guidance not in summary:
@@ -2480,7 +2888,7 @@ def _format_toll_system(da: dict[str, Any]) -> str:
     return display(toll_raw or da.get("tolling_notes"), "")
 
 
-def _render_driving_advisory(da: dict[str, Any]) -> str:
+def _render_driving_advisory(da: Mapping[str, Any]) -> str:
     j_name = display(da.get("jurisdiction_name") or da.get("jurisdiction"), "目的地")
     side = TRAFFIC_SIDE_LABELS.get(str(da.get("traffic_side") or ""), display(da.get("traffic_side"), ""))
     raw_speed = display(da.get("speed_unit"), "")
@@ -2495,20 +2903,15 @@ def _render_driving_advisory(da: dict[str, Any]) -> str:
     lic_basis = display(da.get("license_basis"), "")
     elig_line = f"持 {lic_basis} 驾照 · {elig}" if (lic_basis and elig) else (elig or (f"持 {lic_basis} 驾照" if lic_basis else ""))
 
-    docs = [str(d) for d in (da.get("required_documents") or []) if d]
+    docs = [str(d) for d in (da.get("required_documents") or ()) if d]
     docs_html = f"<ul>{''.join(f'<li>[ ] {esc(d)}</li>' for d in docs)}</ul>" if docs else ""
 
-    toll_txt = _format_toll_system(da)
-    zone_txt = _format_restricted_zones(da.get("restricted_zones"))
-    rules_txt = " ".join(p for p in (toll_txt, zone_txt) if p)
+    rules_txt = " ".join(p for p in (_format_toll_system(da), _format_restricted_zones(da.get("restricted_zones"))) if p)
     rules_html = f"<p><b>收费/限行：</b>{esc(rules_txt)}</p>" if rules_txt else ""
-
     parking_rules = display(da.get("parking_rules_summary"), "")
     parking_html = f"<p><b>停车规范：</b>{esc(parking_rules)}</p>" if parking_rules else ""
-
     ev_guidance = display(da.get("ev_charging_guidance"), "")
     ev_html = f"<p><b>纯电补能：</b>{esc(ev_guidance)}</p>" if ev_guidance else ""
-
     portal = display(da.get("official_portal_url"), "")
     portal_html = f"<div class='mono sub-local'>{esc(portal)}</div>" if portal else ""
 
@@ -2526,244 +2929,388 @@ def _render_driving_advisory(da: dict[str, Any]) -> str:
 
 
 def _render_practical_essentials(pe: Any) -> str:
-    if not isinstance(pe, dict) or not pe:
+    if not isinstance(pe, Mapping) or not pe:
         return ""
-    payments = display(pe.get("payments"), "—")
-    connectivity = display(pe.get("connectivity"), "—")
-    power = display(pe.get("power_and_plugs"), "—")
-    emergency = display(pe.get("emergency_and_local_rules"), "—")
     return f"""      <table class="compact-table">
         <tbody>
-          <tr><th style="width:18%">支付与货币</th><td>{esc(payments)}</td><th style="width:18%">通讯与流量</th><td>{esc(connectivity)}</td></tr>
-          <tr><th>电源与插头</th><td>{esc(power)}</td><th>急救与习俗</th><td>{esc(emergency)}</td></tr>
+          <tr><th style="width:18%">支付与货币</th><td>{esc(display(pe.get('payments'), '—'))}</td><th style="width:18%">通讯与流量</th><td>{esc(display(pe.get('connectivity'), '—'))}</td></tr>
+          <tr><th>电源与插头</th><td>{esc(display(pe.get('power_and_plugs'), '—'))}</td><th>急救与习俗</th><td>{esc(display(pe.get('emergency_and_local_rules'), '—'))}</td></tr>
         </tbody>
       </table>"""
 
 
-def _travel_prep_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
-    tp = ctx["travel_prep"]
+def _plan_travel_prep_pages(ctx: _PlanContext) -> list[_PageSpec]:
+    tp = ctx.travel_prep
     if not tp:
         return []
 
-    entry_advisories = [e for e in (tp.get("entry_advisories") or []) if isinstance(e, dict)]
-    driving_advisories = [d for d in (tp.get("driving_advisories") or []) if isinstance(d, dict)]
-    pe = tp.get("practical_essentials") or {}
+    entry_advs = tuple(e for e in (tp.get("entry_advisories") or ()) if isinstance(e, Mapping))
+    driving_advs = tuple(d for d in (tp.get("driving_advisories") or ()) if isinstance(d, Mapping))
+    pe = tp.get("practical_essentials") if isinstance(tp.get("practical_essentials"), Mapping) else {}
     disclaimer = display(
         tp.get("disclaimer"),
         "以上入境与自驾信息仅供参考，出发前请务必通过目的地使领馆、官方出入境网站及承运航司复核最新要求。",
     )
-    pe_html = _render_practical_essentials(pe)
+    total_advisories = len(entry_advs) + len(driving_advs)
 
-    total_advisories = len(entry_advisories) + len(driving_advisories)
     if total_advisories <= TRAVEL_PREP_SPLIT_THRESHOLD:
+        has_rich_driving = len(driving_advs) >= 3 or (
+            len(driving_advs) >= 2 and any(d.get("ev_charging_guidance") for d in driving_advs)
+        )
+        compact = has_rich_driving and bool(entry_advs or pe)
+        return [
+            _PageSpec(
+                section="travel_prep",
+                page_id="travel-prep-1",
+                css_class="travel-prep travel-prep-compact" if compact else "travel-prep",
+                payload={
+                    "kind": "combined",
+                    "entry_advisories": entry_advs,
+                    "driving_advisories": driving_advs,
+                    "practical_essentials": pe,
+                    "disclaimer": disclaimer,
+                },
+                compact=compact,
+                is_continuation=False,
+                item_count=total_advisories,
+                subkind="combined",
+            )
+        ]
+
+    if entry_advs and driving_advs:
+        p2_compact = len(driving_advs) >= 4
+        return [
+            _PageSpec(
+                section="travel_prep",
+                page_id="travel-prep-1",
+                css_class="travel-prep",
+                payload={
+                    "kind": "entry_and_practical",
+                    "entry_advisories": entry_advs,
+                    "practical_essentials": pe,
+                    "disclaimer": disclaimer,
+                },
+                compact=False,
+                is_continuation=False,
+                item_count=len(entry_advs),
+                subkind="entry_and_practical",
+            ),
+            _PageSpec(
+                section="travel_prep",
+                page_id="travel-prep-2",
+                css_class="travel-prep travel-prep-compact" if p2_compact else "travel-prep",
+                payload={
+                    "kind": "driving",
+                    "driving_advisories": driving_advs,
+                    "disclaimer": disclaimer,
+                },
+                compact=p2_compact,
+                is_continuation=True,
+                item_count=len(driving_advs),
+                subkind="driving",
+            ),
+        ]
+
+    if entry_advs:
+        mid = (len(entry_advs) + 1) // 2
+        return [
+            _PageSpec(
+                section="travel_prep",
+                page_id="travel-prep-1",
+                css_class="travel-prep",
+                payload={"kind": "entry_part_1", "entry_advisories": entry_advs[:mid]},
+                is_continuation=False,
+                item_count=mid,
+                subkind="entry_part_1",
+            ),
+            _PageSpec(
+                section="travel_prep",
+                page_id="travel-prep-2",
+                css_class="travel-prep",
+                payload={
+                    "kind": "entry_part_2",
+                    "entry_advisories": entry_advs[mid:],
+                    "practical_essentials": pe,
+                    "disclaimer": disclaimer,
+                },
+                is_continuation=True,
+                item_count=len(entry_advs) - mid,
+                subkind="entry_part_2",
+            ),
+        ]
+
+    mid = (len(driving_advs) + 1) // 2
+    return [
+        _PageSpec(
+            section="travel_prep",
+            page_id="travel-prep-1",
+            css_class="travel-prep",
+            payload={"kind": "driving_part_1", "driving_advisories": driving_advs[:mid]},
+            is_continuation=False,
+            item_count=mid,
+            subkind="driving_part_1",
+        ),
+        _PageSpec(
+            section="travel_prep",
+            page_id="travel-prep-2",
+            css_class="travel-prep",
+            payload={
+                "kind": "driving_part_2",
+                "driving_advisories": driving_advs[mid:],
+                "practical_essentials": pe,
+                "disclaimer": disclaimer,
+            },
+            is_continuation=True,
+            item_count=len(driving_advs) - mid,
+            subkind="driving_part_2",
+        ),
+    ]
+
+
+def _project_travel_prep_page(spec: _PageSpec, _ctx: _PlanContext) -> str:
+    payload = spec.payload
+    kind = payload["kind"]
+    pe_html = _render_practical_essentials(payload.get("practical_essentials"))
+    disclaimer = payload.get("disclaimer", "")
+
+    if kind == "combined":
         sec_idx = 1
         blocks: list[str] = []
-        if entry_advisories:
+        if payload["entry_advisories"]:
             blocks.append(
                 f'<h2 class="section-title" style="margin-top:2mm">{sec_idx}. 签证与过境核对（Entry Advisories）</h2>'
-                f'<ul class="c-checklist">{"".join(_render_entry_advisory(e) for e in entry_advisories)}</ul>'
+                f'<ul class="c-checklist">{"".join(_render_entry_advisory(e) for e in payload["entry_advisories"])}</ul>'
             )
             sec_idx += 1
-        if driving_advisories:
+        if payload["driving_advisories"]:
             blocks.append(
                 f'<h2 class="section-title">{sec_idx}. 境外自驾证件与法规核对（Driving Advisories）</h2>'
-                f'<div class="b-two-col">{"".join(_render_driving_advisory(d) for d in driving_advisories)}</div>'
+                f'<div class="b-two-col">{"".join(_render_driving_advisory(d) for d in payload["driving_advisories"])}</div>'
             )
             sec_idx += 1
         if pe_html:
-            blocks.append(
-                f'<h2 class="section-title">{sec_idx}. 支付、通讯、电源与紧急备忘</h2>{pe_html}'
-            )
-        has_rich_driving = len(driving_advisories) >= 3 or (
-            len(driving_advisories) >= 2 and any(d.get("ev_charging_guidance") for d in driving_advisories)
-        )
-        tp_cls = "travel-prep travel-prep-compact" if (has_rich_driving and (entry_advisories or pe_html)) else "travel-prep"
-        body = f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 条件页）</h1>
+            blocks.append(f'<h2 class="section-title">{sec_idx}. 支付、通讯、电源与紧急备忘</h2>{pe_html}')
+        return f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 条件页）</h1>
       {''.join(blocks)}
       <div class="alert-warn" style="margin-top:2.5mm">{esc(disclaimer)}</div>"""
-        return [("travel-prep-1", body, tp_cls)]
 
-    # Split into 2 pages when len(entry_advisories) + len(driving_advisories) > 4
-    if entry_advisories and driving_advisories:
-        # Canonical ADR-0006 split: Page 1 = Entry Advisories + Practical Essentials; Page 2 = Driving Advisories
+    if kind == "entry_and_practical":
         p1_blocks = [
             '<h2 class="section-title" style="margin-top:2mm">1. 签证与过境核对（Entry Advisories）</h2>',
-            f'<ul class="c-checklist">{"".join(_render_entry_advisory(e) for e in entry_advisories)}</ul>',
+            f'<ul class="c-checklist">{"".join(_render_entry_advisory(e) for e in payload["entry_advisories"])}</ul>',
         ]
         if pe_html:
             p1_blocks.append('<h2 class="section-title">2. 支付、通讯、电源与紧急备忘</h2>')
             p1_blocks.append(pe_html)
-        p1_body = f"""      <h1 class="page-title">出发前跨境核对清单 · 入境与实用（Travel Prep · 1/2）</h1>
+        return f"""      <h1 class="page-title">出发前跨境核对清单 · 入境与实用（Travel Prep · 1/2）</h1>
       {''.join(p1_blocks)}
       <div class="alert-warn" style="margin-top:3mm">{esc(disclaimer)}</div>"""
 
-        p2_cls = "travel-prep travel-prep-compact" if len(driving_advisories) >= 4 else "travel-prep"
-        p2_body = f"""      <h1 class="page-title">出发前跨境核对清单 · 境外自驾合规（Travel Prep · 2/2）</h1>
+    if kind == "driving":
+        return f"""      <h1 class="page-title">出发前跨境核对清单 · 境外自驾合规（Travel Prep · 2/2）</h1>
       <h2 class="section-title" style="margin-top:2mm">境外自驾证件与法规核对（Driving Advisories）</h2>
-      <div class="b-two-col">{"".join(_render_driving_advisory(d) for d in driving_advisories)}</div>
+      <div class="b-two-col">{"".join(_render_driving_advisory(d) for d in payload["driving_advisories"])}</div>
       <div class="alert-warn" style="margin-top:2.5mm">{esc(disclaimer)}</div>"""
-        return [
-            ("travel-prep-1", p1_body, "travel-prep"),
-            ("travel-prep-2", p2_body, p2_cls),
-        ]
 
-    # Single-type overflow (>4 entries of one kind) -> split cleanly across 2 pages
-    if entry_advisories:
-        mid = (len(entry_advisories) + 1) // 2
-        p1_body = f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 1/2）</h1>
+    if kind == "entry_part_1":
+        return f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 1/2）</h1>
       <h2 class="section-title" style="margin-top:2mm">1. 签证与过境核对（Entry Advisories · 上）</h2>
-      <ul class="c-checklist">{"".join(_render_entry_advisory(e) for e in entry_advisories[:mid])}</ul>"""
-        p2_body = f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 2/2）</h1>
+      <ul class="c-checklist">{"".join(_render_entry_advisory(e) for e in payload["entry_advisories"])}</ul>"""
+
+    if kind == "entry_part_2":
+        return f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 2/2）</h1>
       <h2 class="section-title" style="margin-top:2mm">1. 签证与过境核对（Entry Advisories · 下）</h2>
-      <ul class="c-checklist">{"".join(_render_entry_advisory(e) for e in entry_advisories[mid:])}</ul>
+      <ul class="c-checklist">{"".join(_render_entry_advisory(e) for e in payload["entry_advisories"])}</ul>
       {('<h2 class="section-title">2. 支付、通讯、电源与紧急备忘</h2>' + pe_html) if pe_html else ''}
       <div class="alert-warn" style="margin-top:3mm">{esc(disclaimer)}</div>"""
-        return [
-            ("travel-prep-1", p1_body, "travel-prep"),
-            ("travel-prep-2", p2_body, "travel-prep"),
-        ]
 
-    mid = (len(driving_advisories) + 1) // 2
-    p1_body = f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 1/2）</h1>
+    if kind == "driving_part_1":
+        return f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 1/2）</h1>
       <h2 class="section-title" style="margin-top:2mm">境外自驾证件与法规核对（上）</h2>
-      <div class="b-two-col">{"".join(_render_driving_advisory(d) for d in driving_advisories[:mid])}</div>"""
-    p2_body = f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 2/2）</h1>
+      <div class="b-two-col">{"".join(_render_driving_advisory(d) for d in payload["driving_advisories"])}</div>"""
+
+    return f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 2/2）</h1>
       <h2 class="section-title" style="margin-top:2mm">境外自驾证件与法规核对（下）</h2>
-      <div class="b-two-col">{"".join(_render_driving_advisory(d) for d in driving_advisories[mid:])}</div>
+      <div class="b-two-col">{"".join(_render_driving_advisory(d) for d in payload["driving_advisories"])}</div>
       {('<h2 class="section-title">支付、通讯、电源与紧急备忘</h2>' + pe_html) if pe_html else ''}
       <div class="alert-warn" style="margin-top:3mm">{esc(disclaimer)}</div>"""
-    return [
-        ("travel-prep-1", p1_body, "travel-prep"),
-        ("travel-prep-2", p2_body, "travel-prep"),
-    ]
 
 
 # ---------------------------------------------------------------------------
-# Section 5a: Tiered Risk Appendix (Height-Chunked + not_applicable + inspiration)
+# Section 5a: Tiered Risk Appendix (Plan + Project)
 # ---------------------------------------------------------------------------
 
 
-def _infer_risk_severity(risk: dict[str, Any]) -> str:
-    raw = str(risk.get("severity") or "").strip().lower()
-    if raw in ("high", "medium", "low", "info"):
-        return raw
-    code = str(risk.get("code") or "").strip().lower()
-    return RISK_CODE_SEVERITY.get(code, "medium")
+def _resolve_planned_risks(ctx: _PlanContext) -> tuple[PlannedRisk, ...]:
+    resolved_by_idx = {r.index: r for r in ctx.bundle.risks.items}
+    raw_risks = ctx.bundle.raw.get("risks")
+    if not isinstance(raw_risks, (list, tuple)):
+        return ()
 
-
-def _risk_appendix_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
-    working = ctx["working"]
-    not_app = ctx["cc"]["not_applicable"]
-
-    # Build height-estimated blocks: list[(html_snippet, est_mm)]
-    blocks: list[tuple[str, float]] = []
-
-    for item in working.get("risks") or []:
-        if isinstance(item, dict):
-            sev = _infer_risk_severity(item)
-            title = display(item.get("title") or item.get("code") or item.get("option_id"), "风险提示")
-            details = display(item.get("details"), "")
-            meta_bits = []
-            if item.get("code"):
-                meta_bits.append(str(item["code"]))
-            if item.get("date"):
-                meta_bits.append(str(item["date"]))
-            elif item.get("day_index") is not None:
-                meta_bits.append(f"D{item['day_index']}")
-            if item.get("option_id"):
-                meta_bits.append(str(item["option_id"]))
-            meta_span = f" <span class='mono muted'>[{esc(' · '.join(meta_bits))}]</span>" if meta_bits else ""
-            card_html = (
-                f"<div class='b-risk-row sev-border-{esc(sev)}'>"
-                f"<div class='b-risk-head'><span class='sev-{esc(sev)}'>{esc(sev.upper())}</span> "
-                f"<strong>{esc(title)}</strong>{meta_span}</div>"
-                f"<p>{esc(details)}</p>"
-                f"</div>"
+    planned: list[PlannedRisk] = []
+    for idx, raw_item in enumerate(raw_risks):
+        resolved = resolved_by_idx.get(idx)
+        if resolved is not None:
+            raw_map = resolved.raw
+            sev = normalize_risk_severity(resolved)
+            title = display(raw_map.get("title") or raw_map.get("code") or raw_map.get("option_id"), "风险提示")
+            details = display(raw_map.get("details"), "")
+            meta_bits: list[str] = []
+            if raw_map.get("code"):
+                meta_bits.append(str(raw_map["code"]))
+            if raw_map.get("date"):
+                meta_bits.append(str(raw_map["date"]))
+            elif raw_map.get("day_index") is not None:
+                meta_bits.append(f"D{raw_map['day_index']}")
+            if raw_map.get("option_id"):
+                meta_bits.append(str(raw_map["option_id"]))
+            planned.append(
+                PlannedRisk(
+                    code=resolved.code,
+                    severity=sev,
+                    title=title,
+                    details=details,
+                    option_id=resolved.option_id,
+                    day_index=resolved.day_index,
+                    date=resolved.date,
+                    meta_bits=tuple(meta_bits),
+                )
             )
-            mm = 8.0 + est_lines(details, 84) * 4.2 + 3.0
-            blocks.append((card_html, mm))
-        elif display(item, ""):
-            text = str(item)
-            card_html = (
-                f"<div class='b-risk-row sev-border-medium'>"
-                f"<div class='b-risk-head'><span class='sev-medium'>MEDIUM</span> <strong>风险提示</strong></div>"
-                f"<p>{esc(text)}</p>"
-                f"</div>"
+        elif not isinstance(raw_item, Mapping) and display(raw_item, ""):
+            planned.append(
+                PlannedRisk(
+                    code="",
+                    severity="medium",
+                    title="风险提示",
+                    details=str(raw_item),
+                )
             )
-            mm = 8.0 + est_lines(text, 84) * 4.2 + 3.0
-            blocks.append((card_html, mm))
+    return tuple(planned)
+
+
+def _plan_risk_appendix_pages(ctx: _PlanContext) -> tuple[tuple[PlannedRisk, ...], list[_PageSpec]]:
+    planned_risks = _resolve_planned_risks(ctx)
+    not_app = ctx.cc["not_applicable"]
+    blocks: list[tuple[tuple[str, Any], float]] = []
+
+    for risk in planned_risks:
+        mm = 8.0 + est_lines(risk.details, 84) * 4.2 + 3.0
+        blocks.append((("risk", risk), mm))
 
     if not_app:
-        na_items = [
+        na_items = tuple(
             f"「{o['name']}」：{display(o.get('not_applicable_reason'), '不适用')}"
             for o in not_app
-        ]
-        na_html = (
-            '<h2 class="section-title">未采纳方案淘汰理由（not_applicable）</h2>'
-            + list_html(na_items, "notes-list")
         )
         na_mm = 9.0 + sum(est_lines(t, 82) * 4.3 + 1.8 for t in na_items)
-        blocks.append((na_html, na_mm))
+        blocks.append((("not_applicable", na_items), na_mm))
 
     inspiration_rows = [
         [
             item.get("theme"),
             item.get("summary"),
             item.get("source_id"),
-            ", ".join(item.get("verified_source_ids") or []),
+            ", ".join(item.get("verified_source_ids") or ()),
         ]
-        for item in (working.get("inspiration_notes") or [])
-        if isinstance(item, dict)
+        for item in (ctx.bundle.raw.get("inspiration_notes") or ())
+        if isinstance(item, Mapping)
     ]
     if inspiration_rows:
         insp_chunks = chunk_rows_by_estimated_height(inspiration_rows, [18, 40, 18, 20], 24)
         for i_idx, i_chunk in enumerate(insp_chunks, start=1):
             sub_t = "灵感记录" if i_idx == 1 else f"灵感记录（续 {i_idx}）"
-            insp_html = (
-                f'<h2 class="section-title">{sub_t}</h2>'
-                + table(["主题", "摘要", "来源", "核验来源"], i_chunk, "compact-table")
-            )
             insp_mm = 16.0 + sum((estimated_table_row_lines(r, [18, 40, 18, 20]) + 1) * 4.5 for r in i_chunk)
-            blocks.append((insp_html, insp_mm))
+            blocks.append((("inspiration", (sub_t, tuple(tuple(r) for r in i_chunk))), insp_mm))
 
     if not blocks:
-        blocks.append(('<p class="empty">暂无风险记录。</p>', 10.0))
+        return planned_risks, [
+            _PageSpec(
+                section="risks",
+                page_id="risk-appendix-1",
+                css_class="appendix",
+                payload={"idx": 1, "total": 1, "blocks": (), "empty": True},
+                is_continuation=False,
+                item_count=0,
+                subkind="empty",
+            )
+        ]
 
-    # Chunk blocks deterministically by RISK_PAGE_MAX_MM
-    page_groups: list[list[str]] = []
-    cur_group: list[str] = []
+    page_groups: list[list[tuple[str, Any]]] = []
+    cur_group: list[tuple[str, Any]] = []
     cur_mm = 0.0
-    for snippet, mm in blocks:
+    for block_spec, mm in blocks:
         if cur_group and cur_mm + mm > RISK_PAGE_MAX_MM:
             page_groups.append(cur_group)
             cur_group = []
             cur_mm = 0.0
-        cur_group.append(snippet)
+        cur_group.append(block_spec)
         cur_mm += mm
     if cur_group:
         page_groups.append(cur_group)
 
-    pages: list[tuple[str, str, str]] = []
     total = len(page_groups)
-    for idx, group in enumerate(page_groups, start=1):
-        suffix = f" ({idx}/{total})" if total > 1 else ""
-        body = f"""      <h1 class="page-title">风险附录与未采纳方案{suffix}</h1>
-      {''.join(group)}"""
-        pages.append((f"risk-appendix-{idx}", body, "appendix"))
-    return pages
+    specs = [
+        _PageSpec(
+            section="risks",
+            page_id=f"risk-appendix-{idx}",
+            css_class="appendix",
+            payload={"idx": idx, "total": total, "blocks": tuple(group), "empty": False},
+            is_continuation=idx > 1,
+            item_count=len(group),
+            subkind="appendix",
+        )
+        for idx, group in enumerate(page_groups, start=1)
+    ]
+    return planned_risks, specs
+
+
+def _project_risk_appendix_page(spec: _PageSpec, _ctx: _PlanContext) -> str:
+    payload = spec.payload
+    idx = payload["idx"]
+    total = payload["total"]
+    suffix = f" ({idx}/{total})" if total > 1 else ""
+    if payload["empty"]:
+        return f"""      <h1 class="page-title">风险附录与未采纳方案{suffix}</h1>
+      <p class="empty">暂无风险记录。</p>"""
+
+    snippets: list[str] = []
+    for kind, data in payload["blocks"]:
+        if kind == "risk":
+            risk: PlannedRisk = data
+            meta_span = f" <span class='mono muted'>[{esc(' · '.join(risk.meta_bits))}]</span>" if risk.meta_bits else ""
+            snippets.append(
+                f"<div class='b-risk-row sev-border-{esc(risk.severity)}'>"
+                f"<div class='b-risk-head'><span class='sev-{esc(risk.severity)}'>{esc(risk.severity.upper())}</span> "
+                f"<strong>{esc(risk.title)}</strong>{meta_span}</div>"
+                f"<p>{esc(risk.details)}</p>"
+                f"</div>"
+            )
+        elif kind == "not_applicable":
+            snippets.append(
+                '<h2 class="section-title">未采纳方案淘汰理由（not_applicable）</h2>'
+                + list_html(data, "notes-list")
+            )
+        elif kind == "inspiration":
+            sub_t, rows = data
+            snippets.append(
+                f'<h2 class="section-title">{sub_t}</h2>'
+                + table(["主题", "摘要", "来源", "核验来源"], rows, "compact-table")
+            )
+
+    return f"""      <h1 class="page-title">风险附录与未采纳方案{suffix}</h1>
+      {''.join(snippets)}"""
 
 
 # ---------------------------------------------------------------------------
-# Section 5b: Source Index & Dynamic Required Legal Attributions
+# Section 5b: Source Index & Legal Attributions (Plan + Project)
 # ---------------------------------------------------------------------------
 
 
-def _collect_legal_attributions(sources: list[dict[str, Any]]) -> list[str]:
+def _collect_legal_attributions(ctx: _PlanContext) -> tuple[str, ...]:
     attrs: list[str] = []
     seen: set[str] = set()
-    for src in sources:
-        if not isinstance(src, dict):
-            continue
+    for src_rec in ctx.bundle.sources.items:
+        src = src_rec.raw
         explicit = str(src.get("attribution") or "").strip()
         if explicit and explicit not in seen:
             seen.add(explicit)
@@ -2775,15 +3322,14 @@ def _collect_legal_attributions(sources: list[dict[str, Any]]) -> list[str]:
             if req and req not in seen:
                 seen.add(req)
                 attrs.append(req)
-    return attrs
+    return tuple(attrs)
 
 
-def _source_index_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
-    sources = [s for s in (ctx["working"].get("sources") or []) if isinstance(s, dict)]
-    attributions = _collect_legal_attributions(sources)
-
+def _plan_source_index_pages(ctx: _PlanContext) -> tuple[tuple[str, ...], list[_PageSpec]]:
+    attributions = _collect_legal_attributions(ctx)
     rows: list[list[Any]] = []
-    for src in sources:
+    for src_rec in ctx.bundle.sources.items:
+        src = src_rec.raw
         details = display(src.get("details"), "")
         attr = str(src.get("attribution") or "").strip()
         if attr and attr not in details:
@@ -2803,397 +3349,289 @@ def _source_index_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
     max_lines = SOURCE_TABLE_MAX_LINES - attr_lines
     chunks = chunk_rows_by_estimated_height(rows, col_widths, max(14, max_lines))
 
+    total = len(chunks)
+    specs = [
+        _PageSpec(
+            section="sources",
+            page_id=f"source-index-{idx}",
+            css_class="appendix source-index",
+            payload={
+                "idx": idx,
+                "total": total,
+                "rows": tuple(tuple(r) for r in chunk),
+                "attributions": attributions,
+            },
+            is_continuation=idx > 1,
+            item_count=len(chunk),
+            subkind="empty" if not chunk else "index",
+        )
+        for idx, chunk in enumerate(chunks, start=1)
+    ]
+    return attributions, specs
+
+
+def _project_source_index_page(spec: _PageSpec, _ctx: _PlanContext) -> str:
+    payload = spec.payload
+    idx = payload["idx"]
+    total = payload["total"]
+    rows = payload["rows"]
+    attributions = payload["attributions"]
+    suffix = f" ({idx}/{total})" if total > 1 else ""
+
     attr_html = ""
-    if attributions:
+    if attributions and idx == 1:
         attr_html = (
             '<div class="attr-box"><strong>数据许可与法定署名：</strong>'
             + esc("；".join(attributions))
             + "</div>"
         )
 
-    total = len(chunks)
-    pages: list[tuple[str, str, str]] = []
-    for index, chunk in enumerate(chunks, start=1):
-        suffix = f" ({index}/{total})" if total > 1 else ""
-        row_html = "".join(
-            f"<tr><td class='mono'>{esc(display(r[0], ''))}</td>"
-            f"<td>{esc(display(r[1], ''))}</td>"
-            f"<td>{esc(display(r[2], ''))}</td>"
-            f"<td class='mono'>{esc(display(r[3], ''))}</td>"
-            f"<td>{esc(display(r[4], ''))}</td></tr>"
-            for r in chunk
-        )
-        tbl = (
-            f'<table class="source-table">'
-            f'<thead><tr><th style="width:19%">ID</th><th style="width:15%">数据来源</th>'
-            f'<th style="width:22%">标签</th><th style="width:16%">检索时间</th>'
-            f'<th style="width:28%">详情与署名</th></tr></thead>'
-            f"<tbody>{row_html}</tbody></table>"
-            if chunk
-            else '<p class="empty">暂无来源记录。</p>'
-        )
-        body = f"""      <h1 class="page-title">来源索引{suffix}</h1>
+    row_html = "".join(
+        f"<tr><td class='mono'>{esc(display(r[0], ''))}</td>"
+        f"<td>{esc(display(r[1], ''))}</td>"
+        f"<td>{esc(display(r[2], ''))}</td>"
+        f"<td class='mono'>{esc(display(r[3], ''))}</td>"
+        f"<td>{esc(display(r[4], ''))}</td></tr>"
+        for r in rows
+    )
+    tbl = (
+        f'<table class="source-table">'
+        f'<thead><tr><th style="width:19%">ID</th><th style="width:15%">数据来源</th>'
+        f'<th style="width:22%">标签</th><th style="width:16%">检索时间</th>'
+        f'<th style="width:28%">详情与署名</th></tr></thead>'
+        f"<tbody>{row_html}</tbody></table>"
+        if rows
+        else '<p class="empty">暂无来源记录。</p>'
+    )
+    return f"""      <h1 class="page-title">来源索引{suffix}</h1>
       <p class="source-note">每条路线、票务、住宿、天气、价格、POI 和灵感事实均对应下列可审计 Source Entry。</p>
-      {attr_html if index == 1 else ''}
+      {attr_html}
       {tbl}"""
-        pages.append((f"source-index-{index}", body, "appendix source-index"))
-    return pages
 
 
 # ---------------------------------------------------------------------------
-# Two-pass deterministic page assembly
+# Stage 1 (plan_document), Stage 2 (render_html), Stage 3 (publish_pdf) & CLI
 # ---------------------------------------------------------------------------
 
 
-def render_pages(bundle: dict[str, Any]) -> str:
-    ctx = _build_render_context(bundle)
-    footer = trip_footer(ctx["trip"])
+def plan_document(bundle: TripBundle | Mapping[str, Any]) -> PlannedDocument:
+    """Pure in-process Stage-1 document planner (zero disk I/O, zero `cost_compare` calls)."""
+    tb = _load_canonical_trip_bundle(bundle)
+    ctx = _build_plan_context(tb)
 
-    page_specs: list[tuple[str, str, str]] = []
-    page_specs.extend(_overview_pages(ctx))
-    page_specs.extend(_cost_dashboard_pages(ctx))
-    page_specs.extend(_ledger_pages(ctx))
-    page_specs.extend(_daily_pages(ctx))
-    page_specs.extend(_hotel_pages(ctx))
-    page_specs.extend(_travel_prep_pages(ctx))
-    page_specs.extend(_risk_appendix_pages(ctx))
-    page_specs.extend(_source_index_pages(ctx))
+    page_specs: list[_PageSpec] = []
+    page_specs.extend(_plan_overview_pages(ctx))
+    page_specs.extend(_plan_cost_dashboard_pages(ctx))
+    ledger, ledger_specs = _plan_ledger_section(ctx)
+    page_specs.extend(ledger_specs)
+    page_specs.extend(_plan_daily_pages(ctx))
+    page_specs.extend(_plan_hotel_pages(ctx))
+    page_specs.extend(_plan_travel_prep_pages(ctx))
+    risks, risk_specs = _plan_risk_appendix_pages(ctx)
+    page_specs.extend(risk_specs)
+    attributions, source_specs = _plan_source_index_pages(ctx)
+    page_specs.extend(source_specs)
 
     total_pages = len(page_specs)
-    return "\n".join(
-        page_shell(pid, body, footer, page_no, total_pages, css_cls)
-        for page_no, (pid, body, css_cls) in enumerate(page_specs, start=1)
+    pages = tuple(
+        PlannedPage(
+            section=spec.section,
+            page_id=spec.page_id,
+            css_class=spec.css_class,
+            page_number=page_no,
+            total_pages=total_pages,
+            footer=f"第 {page_no} / {total_pages} 页",
+            compact=spec.compact,
+            is_continuation=spec.is_continuation,
+            item_count=spec.item_count,
+            day_index=spec.day_index,
+            subkind=spec.subkind,
+        )
+        for page_no, spec in enumerate(page_specs, start=1)
+    )
+
+    return PlannedDocument(
+        title=display(ctx.trip.get("title"), "旅行方案"),
+        footer_title=trip_footer(ctx.trip),
+        settlement_currency=ctx.settlement,
+        gates=ctx.gates,
+        pages=pages,
+        ledger=ledger,
+        risks=risks,
+        legal_attributions=attributions,
+        recommended_option_id=ctx.cc["recommended_option_id"],
+        recommendation_status=ctx.cc["recommendation_status"],
+        primary_option_id=ctx.primary_option_id,
+        _render_state=_RenderState(ctx=ctx, page_specs=tuple(page_specs)),
     )
 
 
-def render_html(bundle: dict[str, Any]) -> str:
-    template = TEMPLATE.read_text(encoding="utf-8")
-    css = CSS.read_text(encoding="utf-8")
-    trip = (bundle.get("trip") or {}) if isinstance(bundle, dict) else {}
+def _project_page_body(spec: _PageSpec, ctx: _PlanContext) -> str:
+    if spec.section == "overview":
+        return _project_overview_page(spec, ctx)
+    if spec.section == "costs":
+        return _project_cost_dashboard_page(spec, ctx)
+    if spec.section == "ledger":
+        return _project_ledger_page(spec, ctx)
+    if spec.section == "daily":
+        return _project_daily_page(spec, ctx)
+    if spec.section == "hotels":
+        return _project_hotel_page(spec, ctx)
+    if spec.section == "travel_prep":
+        return _project_travel_prep_page(spec, ctx)
+    if spec.section == "risks":
+        return _project_risk_appendix_page(spec, ctx)
+    if spec.section == "sources":
+        return _project_source_index_page(spec, ctx)
+    raise ValueError(f"unknown planned section: {spec.section!r}")
+
+
+def render_pages(source: PlannedDocument | TripBundle | Mapping[str, Any]) -> str:
+    """Pure Stage-2 HTML `<section>` pages projection from a `PlannedDocument` or Trip Bundle."""
+    doc = source if isinstance(source, PlannedDocument) else plan_document(source)
+    state = doc._render_state
+    if state is None:
+        raise ValueError("PlannedDocument is missing internal render state")
+    return "\n".join(
+        page_shell(
+            page.page_id,
+            _project_page_body(spec, state.ctx),
+            doc.footer_title,
+            page.page_number,
+            page.total_pages,
+            page.css_class,
+        )
+        for page, spec in zip(doc.pages, state.page_specs, strict=True)
+    )
+
+
+def render_html(
+    source: PlannedDocument | TripBundle | Mapping[str, Any],
+    *,
+    template_text: str | None = None,
+    css_text: str | None = None,
+) -> str:
+    """Pure Stage-2 full HTML projection with optional zero-I/O template and CSS overrides."""
+    doc = source if isinstance(source, PlannedDocument) else plan_document(source)
+    template = TEMPLATE.read_text(encoding="utf-8") if template_text is None else template_text
+    css = CSS.read_text(encoding="utf-8") if css_text is None else css_text
     replacements = {
-        "{{ trip.title }}": esc(trip.get("title") or "旅行方案"),
+        "{{ trip.title }}": esc(doc.title),
         "{{ css }}": css,
-        "{{ pages }}": render_pages(bundle),
+        "{{ pages }}": render_pages(doc),
     }
     for token, value in replacements.items():
         template = template.replace(token, value)
     return template
 
 
-# ---------------------------------------------------------------------------
-# Upgraded TemplateTextParser, Adobe-GB1-2 simple PDF writer & PDF page counter
-# ---------------------------------------------------------------------------
-
-
-class TemplateTextParser(HTMLParser):
-    """HTML-to-lines parser preserving 1:1 `<section class='page'>` boundaries without text gluing."""
-
-    BLOCK_TAGS = frozenset(
-        {
-            "h1",
-            "h2",
-            "h3",
-            "h4",
-            "p",
-            "tr",
-            "li",
-            "table",
-            "ul",
-            "ol",
-            "div",
-            "aside",
-            "header",
-            "footer",
-            "article",
-            "nav",
-            "section",
-            "br",
-        }
+def _hoist_fx_component_breakdown(working: dict[str, Any]) -> None:
+    """Hoist fallback multi-currency `original_currency_components` reconciliation once before planning."""
+    cc = working.get("cost_comparison")
+    if not isinstance(cc, dict):
+        return
+    reco_id = cc.get("recommended_option_id")
+    if not reco_id:
+        return
+    options = cc.get("options")
+    if not isinstance(options, list):
+        return
+    reco = next(
+        (opt for opt in options if isinstance(opt, dict) and (opt.get("option_id") or opt.get("id")) == reco_id),
+        None,
     )
-    INLINE_SEP_TAGS = frozenset({"span", "b", "strong", "em", "i", "label", "a", "code", "small"})
-    SKIP_TAGS = frozenset({"head", "style", "script"})
+    if reco is None:
+        return
+    existing_orig = reco.get("original_currency_components")
+    if isinstance(existing_orig, dict) and existing_orig:
+        return
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.lines: list[str] = []
-        self.current: list[str] = []
-        self.section_breaks: list[int] = []
-        self.pages: list[list[str]] = []
-        self._in_page_section = False
-        self._skip_depth = 0
-
-    def _append_space_if_needed(self) -> None:
-        if self.current and not self.current[-1].endswith((" ", "\t")):
-            self.current.append(" ")
-
-    def flush(self) -> None:
-        text = " ".join("".join(self.current).split())
-        if text:
-            self.lines.append(text)
-            if self._in_page_section and self.pages:
-                self.pages[-1].append(text)
-        self.current = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        tag = tag.lower()
-        if tag in self.SKIP_TAGS:
-            self._skip_depth += 1
-            return
-        if self._skip_depth > 0:
-            return
-
-        if tag == "section":
-            attrs_dict = {key: value or "" for key, value in attrs}
-            classes = attrs_dict.get("class", "").split()
-            if "page" in classes:
-                self.flush()
-                self.section_breaks.append(len(self.lines))
-                self.pages.append([])
-                self._in_page_section = True
-                return
-
-        if tag in self.BLOCK_TAGS:
-            self.flush()
-        if tag == "li":
-            self.current.append("- ")
-        elif tag in ("td", "th"):
-            if self.current:
-                self.current.append(" | ")
-        elif tag in self.INLINE_SEP_TAGS:
-            self._append_space_if_needed()
-
-    def handle_endtag(self, tag: str) -> None:
-        tag = tag.lower()
-        if tag in self.SKIP_TAGS:
-            if self._skip_depth > 0:
-                self._skip_depth -= 1
-            return
-        if self._skip_depth > 0:
-            return
-
-        if tag in self.BLOCK_TAGS:
-            self.flush()
-        elif tag in self.INLINE_SEP_TAGS:
-            self._append_space_if_needed()
-
-    def handle_data(self, data: str) -> None:
-        if self._skip_depth > 0:
-            return
-        if data.strip():
-            self.current.append(data)
-
-    def close(self) -> None:
-        super().close()
-        self.flush()
-
-
-def sanitize_simple_pdf_text(text: str) -> str:
-    """Normalize Unicode symbols outside Adobe-GB1-2 to safe ASCII/Chinese fallbacks."""
-    cleaned = text
-    for symbol, replacement in SIMPLE_PDF_SYMBOL_FALLBACKS.items():
-        if symbol in cleaned:
-            cleaned = cleaned.replace(symbol, replacement)
-    # Strip/replace any remaining non-BMP characters (surrogate pairs break UCS-2 /UniGB-UCS2-H)
-    if any(ord(ch) > 0xFFFF for ch in cleaned):
-        cleaned = "".join("?" if ord(ch) > 0xFFFF else ch for ch in cleaned)
-    return cleaned
-
-
-def html_to_text_pages(html_text: str) -> list[list[str]]:
-    """Convert pre-paginated HTML into 1:1 text pages (one page per `<section class='page'>`)."""
-    parser = TemplateTextParser()
-    parser.feed(html_text)
-    parser.close()
-
-    if parser.pages:
-        pages: list[list[str]] = []
-        for raw_section_lines in parser.pages:
-            wrapped: list[str] = []
-            for line in raw_section_lines:
-                wrapped.extend(textwrap.wrap(sanitize_simple_pdf_text(line), width=86) or [""])
-            pages.append(wrapped or [""])
-        return pages
-
-    # Fallback when given plain HTML fragment without <section class="page">
-    fallback_lines: list[str] = []
-    for line in parser.lines:
-        fallback_lines.extend(textwrap.wrap(sanitize_simple_pdf_text(line), width=86) or [""])
-    if not fallback_lines:
-        return [["Travel plan"]]
-    return [fallback_lines[i : i + 58] for i in range(0, len(fallback_lines), 58)]
-
-
-def pdf_hex(text: str) -> str:
-    return sanitize_simple_pdf_text(text).encode("utf-16-be", errors="replace").hex().upper()
-
-
-def write_simple_pdf(pages: list[list[str]], output: Path) -> None:
-    """Write a valid PDF-1.4 document with 1 PDF page per entry in `pages` and GB1-2 safe symbols."""
-    objects: list[bytes] = []
-    page_object_ids: list[int] = []
-    font_id = 3
-    next_id = 5
-
-    objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
-    objects.append(b"")  # filled after page objects are assembled
-    objects.append(
-        b"<< /Type /Font /Subtype /Type0 /BaseFont /STSong-Light "
-        b"/Encoding /UniGB-UCS2-H /DescendantFonts [4 0 R] >>"
-    )
-    objects.append(
-        b"<< /Type /Font /Subtype /CIDFontType0 /BaseFont /STSong-Light "
-        b"/CIDSystemInfo << /Registry (Adobe) /Ordering (GB1) /Supplement 2 >> >>"
-    )
-
-    for raw_lines in pages:
-        lines = [sanitize_simple_pdf_text(line) for line in raw_lines]
-        line_count = max(1, len(lines))
-        if line_count <= 58:
-            font_pt = 9.5
-            leading = 13.0
-            start_y = 795
-        else:
-            leading = max(6.0, 780.0 / line_count)
-            font_pt = max(5.2, min(9.5, leading * 0.78))
-            start_y = 808
-
-        content_lines = ["BT", f"/F1 {font_pt:.2f} Tf", f"42 {start_y} Td", f"{leading:.2f} TL"]
-        for line in lines:
-            content_lines.append(f"<{pdf_hex(line)}> Tj")
-            content_lines.append("T*")
-        content_lines.append("ET")
-        stream = "\n".join(content_lines).encode("ascii")
-        content_id = next_id
-        next_id += 1
-        page_id = next_id
-        next_id += 1
-        objects.append(
-            b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n" + stream + b"\nendstream"
-        )
-        objects.append(
-            (
-                f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
-                f"/Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {content_id} 0 R >>"
-            ).encode("ascii")
-        )
-        page_object_ids.append(page_id)
-
-    kids = " ".join(f"{page_id} 0 R" for page_id in page_object_ids)
-    objects[1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(page_object_ids)} >>".encode("ascii")
-
-    data = bytearray(b"%PDF-1.4\n")
-    offsets = [0]
-    for obj_id, obj in enumerate(objects, start=1):
-        offsets.append(len(data))
-        data.extend(f"{obj_id} 0 obj\n".encode("ascii"))
-        data.extend(obj)
-        data.extend(b"\nendobj\n")
-    xref_offset = len(data)
-    data.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
-    data.extend(b"0000000000 65535 f \n")
-    for offset in offsets[1:]:
-        data.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
-    data.extend(
-        (
-            f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
-            f"startxref\n{xref_offset}\n%%EOF\n"
-        ).encode("ascii")
-    )
-    output.write_bytes(bytes(data))
-
-
-def _extract_pages_count(blob: bytes) -> int | None:
-    patterns = (
-        rb"/Type\s*/Pages\b[^>]{0,400}?/Count\s+(\d+)",
-        rb"/Count\s+(\d+)[^>]{0,400}?/Type\s*/Pages\b",
-    )
-    counts: list[int] = []
-    for pattern in patterns:
-        for match in re.finditer(pattern, blob, re.S):
-            counts.append(int(match.group(1)))
-    if counts:
-        return max(counts)
-    leaf_pages = re.findall(rb"/Type\s*/Page\b(?!s)", blob)
-    if leaf_pages:
-        return len(leaf_pages)
-    return None
-
-
-def count_pdf_pages(pdf_bytes: bytes) -> int:
-    """Pure-Python PDF page count parser supporting uncompressed and FlateDecode object streams."""
-    if not pdf_bytes.startswith(b"%PDF"):
-        raise ValueError("input does not start with %PDF header")
-
-    direct = _extract_pages_count(pdf_bytes)
-    if direct is not None:
-        return direct
-
-    decompressed_chunks: list[bytes] = []
-    for match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", pdf_bytes, re.S):
-        raw = match.group(1)
-        try:
-            decompressed_chunks.append(zlib.decompress(raw))
-        except zlib.error:
-            continue
-    if decompressed_chunks:
-        from_streams = _extract_pages_count(b"\n".join(decompressed_chunks))
-        if from_streams is not None:
-            return from_streams
-
-    raise ValueError("could not determine PDF page count")
-
-
-# ---------------------------------------------------------------------------
-# Chrome engine & CLI entrypoint
-# ---------------------------------------------------------------------------
-
-
-def command_output(completed: subprocess.CompletedProcess[bytes], limit: int = 2000) -> str:
-    stdout = completed.stdout.decode("utf-8", errors="replace").strip()
-    stderr = completed.stderr.decode("utf-8", errors="replace").strip()
-    combined = "\n".join(part for part in (stdout, stderr) if part)
-    if not combined:
-        return "no stdout/stderr"
-    if len(combined) > limit:
-        return combined[-limit:]
-    return combined
-
-
-def render_with_chrome(html_path: Path, output: Path) -> bool:
-    browser = (
-        shutil.which("google-chrome")
-        or shutil.which("chromium")
-        or shutil.which("chromium-browser")
-    )
-    if not browser:
-        return False
-    output = output.resolve()
-    if output.exists():
-        output.unlink()
-    command = [
-        browser,
-        "--headless",
-        "--disable-gpu",
-        "--no-sandbox",
-        "--disable-dev-shm-usage",
-        f"--print-to-pdf={output}",
-        html_path.resolve().as_uri(),
-    ]
+    trip = working.get("trip") if isinstance(working.get("trip"), dict) else {}
     try:
-        completed = subprocess.run(command, check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
-    except subprocess.TimeoutExpired as exc:
-        raise ChromeRenderError("Chrome/Chromium PDF rendering timed out after 60s") from exc
-    except OSError as exc:
-        raise ChromeRenderError(f"Chrome/Chromium PDF rendering could not start: {exc}") from exc
-    if completed.returncode != 0:
-        command_text = " ".join(shlex.quote(part) for part in command)
-        raise ChromeRenderError(
-            f"Chrome/Chromium exited with code {completed.returncode}. "
-            f"Command: {command_text}. Output: {command_output(completed)}"
+        settlement = validate_currency(
+            cc.get("settlement_currency") or cc.get("currency") or trip.get("currency") or "CNY"
         )
-    if not output.exists() or not output.read_bytes().startswith(b"%PDF"):
-        raise ChromeRenderError("Chrome/Chromium finished but did not create a valid PDF")
-    return True
+    except ValueError:
+        settlement = "CNY"
+    has_fx = bool(cc.get("fx_rates_used")) or any(
+        isinstance(opt, dict)
+        and opt.get("applicability", "applicable") == "applicable"
+        and any(cur != settlement for cur in (opt.get("original_currency_totals") or {}))
+        for opt in options
+    )
+    if not has_fx:
+        return
+
+    import cost_compare
+
+    try:
+        recomputed = cost_compare.compare(working)
+    except Exception:  # noqa: BLE001
+        return
+    matched = next(
+        (
+            opt
+            for opt in (recomputed.get("options") or ())
+            if isinstance(opt, Mapping) and opt.get("option_id") == reco_id
+        ),
+        None,
+    )
+    if isinstance(matched, Mapping) and isinstance(matched.get("original_currency_components"), Mapping):
+        reco["original_currency_components"] = dict(matched["original_currency_components"])
+
+
+def publish_pdf(
+    bundle: Mapping[str, Any],
+    output: str | Path,
+    *,
+    html_output: str | Path | None = None,
+    engine: str | PdfEnginePort = "auto",
+    skip_validation: bool = False,
+    on_warning: Callable[[dict[str, Any]], None] | None = None,
+) -> Path:
+    """Cross-seam Stage-3 PDF publication orchestrator.
+
+    Execution order:
+    1. Optional validation raising `BundleValidationError` BEFORE any disk write.
+    2. Resolve PDF backend adapter (`auto` / `chrome` / `simple` or `PdfEnginePort`).
+    3. Adapt to a non-destructive v2 working copy and hoist fallback FX breakdown once if needed.
+    4. Run pure `plan_document` -> pure `render_html`.
+    5. Write optional HTML preview (`html_output`).
+    6. Delegate PDF emission to `adapter.render(html_text, output, html_path=html_path)`.
+    """
+    raw_bundle = dict(bundle)
+    if not skip_validation:
+        errors, warnings = validate_bundle(raw_bundle)
+        if errors:
+            raise BundleValidationError(errors, warnings)
+        if on_warning is not None:
+            for warn in warnings:
+                on_warning(warn)
+
+    adapter = resolve_pdf_engine(engine)
+    working = adapt_bundle_v1_to_v2(raw_bundle)
+    _hoist_fx_component_breakdown(working)
+
+    doc = plan_document(working)
+    html_text = render_html(doc)
+
+    html_path: Path | None = None
+    if html_output is not None:
+        html_path = Path(html_output)
+        html_path.parent.mkdir(parents=True, exist_ok=True)
+        html_path.write_text(html_text, encoding="utf-8")
+
+    out_path = Path(output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    return Path(adapter.render(html_text, out_path, html_path=html_path))
+
+
+def _format_warning_line(warn: Mapping[str, Any]) -> str:
+    day_tag = f" [day {warn['day_index']}]" if warn.get("day_index") is not None else ""
+    return (
+        f"warning ({warn.get('severity', 'medium')}) [{warn.get('code', 'unknown')}]{day_tag}: "
+        f"{warn.get('details', '')}"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -3207,42 +3645,16 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         bundle = json.loads(Path(args.input).read_text(encoding="utf-8"))
-        if not args.skip_validation:
-            errors, warnings = validate_bundle(bundle)
-            if errors:
-                raise ValueError("bundle validation failed: " + "; ".join(errors))
-            for warn in warnings:
-                day_tag = f" [day {warn['day_index']}]" if warn.get("day_index") is not None else ""
-                print(
-                    f"warning ({warn.get('severity', 'medium')}) [{warn.get('code', 'unknown')}]{day_tag}: "
-                    f"{warn.get('details', '')}",
-                    file=sys.stderr,
-                )
-        html_text = render_html(bundle)
         output = Path(args.output)
-        output.parent.mkdir(parents=True, exist_ok=True)
         html_output = Path(args.html_output) if args.html_output else output.with_suffix(".html")
-        html_output.parent.mkdir(parents=True, exist_ok=True)
-        html_output.write_text(html_text, encoding="utf-8")
-
-        rendered = False
-        if args.pdf_engine in ("auto", "chrome"):
-            try:
-                rendered = render_with_chrome(html_output, output)
-            except ChromeRenderError as exc:
-                if args.pdf_engine == "chrome":
-                    raise
-                raise RuntimeError(
-                    "Chrome/Chromium is installed but PDF rendering failed; refusing to use "
-                    f"the text-only fallback for final layout. Use --pdf-engine simple only "
-                    f"when a degraded PDF is acceptable. {exc}"
-                ) from exc
-            if args.pdf_engine == "chrome" and not rendered:
-                raise RuntimeError("Chrome/Chromium is unavailable")
-        if not rendered:
-            write_simple_pdf(html_to_text_pages(html_text), output)
-        if not output.exists() or not output.read_bytes().startswith(b"%PDF"):
-            raise RuntimeError("PDF output was not created correctly")
+        publish_pdf(
+            bundle,
+            output,
+            html_output=html_output,
+            engine=args.pdf_engine,
+            skip_validation=args.skip_validation,
+            on_warning=lambda warn: print(_format_warning_line(warn), file=sys.stderr),
+        )
     except Exception as exc:  # noqa: BLE001
         print(f"error: {exc}", file=sys.stderr)
         return 1
