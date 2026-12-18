@@ -1,0 +1,30 @@
+{
+  "result": "success",
+  "provider": "https://www.exchangerate-api.com",
+  "documentation": "https://www.exchangerate-api.com/docs/free",
+  "terms_of_use": "https://www.exchangerate-api.com/terms",
+  "time_last_update_unix": 1797292801,
+  "time_last_update_utc": "Tue, 15 Dec 2026 00:00:01 +0000",
+  "time_next_update_unix": 1797379201,
+  "time_next_update_utc": "Wed, 16 Dec 2026 00:00:01 +0000",
+  "time_eol_unix": 0,
+  "base_code": "CNY",
+  "rates": {
+    "CNY": 1,
+    "HKD": 1.164,
+    "MOP": 1.207,
+    "TWD": 4.949,
+    "VND": 3896.9,
+    "JPY": 22.92,
+    "KRW": 214.77,
+    "THB": 5.105,
+    "SGD": 0.2012,
+    "MYR": 0.6646,
+    "USD": 0.1496,
+    "EUR": 0.1423,
+    "GBP": 0.118,
+    "AUD": 0.2346,
+    "CAD": 0.2126,
+    "CHF": 0.1335
+  }
+}

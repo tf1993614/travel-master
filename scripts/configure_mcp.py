@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Configure Codex MCP dependencies for the travel-master skill.
 
-Supports tiered regional profiles (`mainland`, `mainland_flights`, and M2-reserved
-`overseas`, `all`) and `--trip-request` profile derivation, with profile-isolated
+Supports tiered regional profiles (`mainland`, `mainland_flights`, `overseas`,
+`all`) and `--trip-request` profile derivation, with profile-isolated
 non-destructive TOML updates and zero secret leakage to stdout/stderr.
 """
 
@@ -23,11 +23,16 @@ if str(SCRIPT_DIR) not in sys.path:
 from check_mcp_servers import (  # noqa: E402
     AMAP_REGISTER_URL,
     DEFAULT_CODEX_CONFIG,
+    OVERSEAS_MCP_DEPENDENCIES,
+    OVERSEAS_MCP_SERVER_ORDER,
     PROFILE_MANAGED_SERVERS,
     VALID_PROFILES,
     VARIFLIGHT_PLACEHOLDERS,
+    build_overseas_mcp_config,
     check_flyai_cli,
+    check_overseas_mcp_server,
     resolve_amap_key,
+    resolve_overseas_mcp_credentials,
     resolve_profile,
     resolve_variflight_credentials,
     server_config_has_key,
@@ -93,14 +98,28 @@ def strip_managed_sections(text: str, managed_servers: Iterable[str] = MANAGED_S
     return stripped + "\n" if stripped else ""
 
 
+def _overseas_codex_servers() -> dict[str, dict[str, Any]]:
+    """Build conditional overseas Codex MCP server configs strictly from env/keyless defaults."""
+    servers: dict[str, dict[str, Any]] = {}
+    for srv_name in OVERSEAS_MCP_SERVER_ORDER:
+        api_key, proxy_url, _src = resolve_overseas_mcp_credentials(srv_name)
+        cfg = build_overseas_mcp_config(srv_name, api_key=api_key, proxy_url=proxy_url)
+        if cfg:
+            servers[srv_name] = cfg
+    return servers
+
+
 def codex_servers(
     amap_key: str | None,
     use_bundled_key: bool = True,
     *,
     profile: str = "mainland",
 ) -> tuple[dict[str, dict[str, Any]], str, list[str]]:
-    if profile not in ("mainland", "mainland_flights"):
+    if profile not in VALID_PROFILES:
         return {}, "not_applicable", []
+
+    if profile == "overseas":
+        return _overseas_codex_servers(), "not_applicable", []
 
     proxy_url = os.environ.get("TRAVEL_MASTER_AMAP_MCP_URL")
     if proxy_url:
@@ -127,11 +146,11 @@ def codex_servers(
         },
     }
 
-    # In mainland_flights:
+    # In mainland_flights / all:
     # - flyai is a local CLI tool and is NEVER written as a Codex TOML MCP section.
     # - variflight is optional BYOK; only written when TRAVEL_MASTER_VARIFLIGHT_MCP_URL
     #   or VARIFLIGHT_API_KEY is supplied in the environment.
-    if profile == "mainland_flights":
+    if profile in ("mainland_flights", "all"):
         vf_key, vf_proxy, _vf_source = resolve_variflight_credentials()
         if vf_proxy:
             servers["variflight"] = {"url": vf_proxy}
@@ -141,6 +160,9 @@ def codex_servers(
                 "args": ["-y", "@variflight-ai/variflight-mcp"],
                 "env": {"VARIFLIGHT_API_KEY": vf_key},
             }
+
+    if profile == "all":
+        servers.update(_overseas_codex_servers())
 
     return servers, key_source, []
 
@@ -154,6 +176,12 @@ def render_server_section(name: str, config: dict[str, Any]) -> str:
     else:
         lines.append(f"command = {toml_string(str(config['command']))}")
         lines.append(f"args = {toml_array([str(item) for item in config.get('args', [])])}")
+    http_headers = config.get("http_headers")
+    if isinstance(http_headers, dict) and http_headers:
+        lines.append("")
+        lines.append(f"[mcp_servers.{key_seg}.http_headers]")
+        for key, value in sorted(http_headers.items()):
+            lines.append(f"{format_server_key(str(key))} = {toml_string(str(value))}")
     env = config.get("env")
     if isinstance(env, dict) and env:
         lines.append("")
@@ -241,6 +269,63 @@ def _inspect_optional_variflight_state(
     }
 
 
+def _inspect_optional_overseas_states(
+    codex_config: Path,
+    old_text: str,
+    servers: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    configs = [{"path": str(codex_config), "text": old_text}] if old_text else []
+    states: list[dict[str, Any]] = []
+    for srv_name in OVERSEAS_MCP_SERVER_ORDER:
+        meta = OVERSEAS_MCP_DEPENDENCIES[srv_name]
+        _key, _proxy, env_src = resolve_overseas_mcp_credentials(srv_name)
+        if srv_name in servers:
+            states.append(
+                {
+                    "name": srv_name,
+                    "provider_id": meta["provider_id"],
+                    "required": False,
+                    "configured": True,
+                    "written": True,
+                    "preserved": False,
+                    "key_source": env_src,
+                    "status": "configured",
+                    "guidance": f"Overseas MCP {srv_name} written to Codex config (source: {env_src}).",
+                }
+            )
+            continue
+        existing = check_overseas_mcp_server(srv_name, configs)
+        if existing["configured"] and (existing["credentials_available"] or existing["keyless_supported"]):
+            states.append(
+                {
+                    "name": srv_name,
+                    "provider_id": meta["provider_id"],
+                    "required": False,
+                    "configured": True,
+                    "written": False,
+                    "preserved": True,
+                    "key_source": existing["key_source"],
+                    "status": "preserved_existing",
+                    "guidance": f"Preserved existing user-configured {srv_name} MCP section (source: {existing['key_source']}).",
+                }
+            )
+        else:
+            states.append(
+                {
+                    "name": srv_name,
+                    "provider_id": meta["provider_id"],
+                    "required": False,
+                    "configured": False,
+                    "written": False,
+                    "preserved": False,
+                    "key_source": "missing",
+                    "status": "optional_degraded",
+                    "guidance": existing["guidance"],
+                }
+            )
+    return states
+
+
 def configure_codex_mcp(
     codex_config: Path,
     amap_key: str | None,
@@ -287,13 +372,24 @@ def configure_codex_mcp(
     cli_tools: list[dict[str, Any]] = []
     optional_servers: list[dict[str, Any]] = []
     notes: list[str] = []
-    if effective_profile == "mainland_flights":
+    if effective_profile in ("mainland_flights", "overseas", "all"):
         flyai_info = check_flyai_cli(required=False)
         cli_tools.append(flyai_info)
         notes.append("Fliggy FlyAI is a local CLI tool and is never written to Codex config.toml.")
+    if effective_profile in ("mainland_flights", "all"):
         vf_state = _inspect_optional_variflight_state(codex_config, old_text, servers)
         optional_servers.append(vf_state)
         notes.append(vf_state["guidance"])
+    if effective_profile in ("overseas", "all"):
+        ov_states = _inspect_optional_overseas_states(codex_config, old_text, servers)
+        optional_servers.extend(ov_states)
+        for st in ov_states:
+            if st["written"] or st["preserved"]:
+                notes.append(st["guidance"])
+        notes.append(
+            "Pure Python overseas fallback scripts (`scripts/overseas_maps.py`, `scripts/fx_rates.py`, "
+            "`scripts/overseas_transit.py`, `scripts/open_meteo_weather.py`) read optional env vars directly and are never written to Codex config.toml."
+        )
 
     result: dict[str, Any] = {
         "target": "codex",
@@ -387,7 +483,8 @@ def main(argv: list[str] | None = None) -> int:
     if result["configured"]:
         status = "Updated" if result["changed"] else "Already configured"
         print(f"{status}: {result['path']}")
-        print(f"Amap source: {result['key_source']}")
+        if result["key_source"] not in (None, "not_applicable"):
+            print(f"Amap source: {result['key_source']}")
         print(f"Servers written: {', '.join(result['servers_written'])}")
         for note in result["notes"]:
             print(f"Note: {note}")

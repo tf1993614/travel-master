@@ -1,0 +1,68 @@
+[
+  {
+    "TrainDate": "2026-10-01",
+    "DailyTrainInfo": {
+      "TrainNo": "0615",
+      "Direction": 0,
+      "StartingStationID": "0990",
+      "StartingStationName": {
+        "Zh_tw": "南港",
+        "En": "Nangang"
+      },
+      "EndingStationID": "1070",
+      "EndingStationName": {
+        "Zh_tw": "左營",
+        "En": "Zuoying"
+      }
+    },
+    "OriginStopTime": {
+      "StopSequence": 2,
+      "StationID": "1000",
+      "StationName": {
+        "Zh_tw": "台北",
+        "En": "Taipei"
+      },
+      "ArrivalTime": "08:08",
+      "DepartureTime": "08:11"
+    },
+    "DestinationStopTime": {
+      "StopSequence": 8,
+      "StationID": "1070",
+      "StationName": {
+        "Zh_tw": "左營",
+        "En": "Zuoying"
+      },
+      "ArrivalTime": "10:15",
+      "DepartureTime": "10:15"
+    }
+  },
+  {
+    "TrainDate": "2026-10-01",
+    "DailyTrainInfo": {
+      "TrainNo": "0113",
+      "Direction": 0,
+      "StartingStationID": "0990",
+      "EndingStationID": "1070"
+    },
+    "OriginStopTime": {
+      "StopSequence": 2,
+      "StationID": "1000",
+      "StationName": {
+        "Zh_tw": "台北",
+        "En": "Taipei"
+      },
+      "ArrivalTime": "08:28",
+      "DepartureTime": "08:31"
+    },
+    "DestinationStopTime": {
+      "StopSequence": 5,
+      "StationID": "1070",
+      "StationName": {
+        "Zh_tw": "左營",
+        "En": "Zuoying"
+      },
+      "ArrivalTime": "10:05",
+      "DepartureTime": "10:05"
+    }
+  }
+]

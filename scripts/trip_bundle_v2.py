@@ -106,6 +106,7 @@ LEG_ROLES = (
     "return",
 )
 DRIVING_MODES = frozenset({"driving", "rental_car"})
+TOLL_STATUSES_V2 = frozenset({"provided", "confirmed_zero", "missing_estimate", "pass_covered"})
 LODGING_TYPES = ("hotel", "in_transit", "return_home", "self_arranged")
 
 # Declarative template -> required leg modes shared by cost_compare.py and validate_trip_bundle.py (ADR-0002)
@@ -139,6 +140,13 @@ RISK_DRIVER_LICENSE_INELIGIBLE = "driver_license_ineligible"
 RISK_UNVERIFIED_FARE_RULES = "unverified_fare_rules"
 RISK_OVERSEAS_POI_UNVERIFIED = "overseas_poi_unverified"
 RISK_TOLL_ESTIMATE_UNVERIFIED = "toll_estimate_unverified"
+RISK_PASSPORT_JURISDICTION_ASSUMED = "passport_jurisdiction_assumed"
+RISK_DRIVER_LICENSE_JURISDICTION_ASSUMED = "driver_license_jurisdiction_assumed"
+RISK_TRANSIT_VISA_REQUIRED = "transit_visa_required"
+RISK_VIGNETTE_REQUIRED = "vignette_required"
+RISK_RESTRICTED_DRIVING_ZONE = "restricted_driving_zone"
+RISK_TRAFFIC_SIDE_SWITCH = "traffic_side_switch"
+RISK_CROSS_BORDER_RENTAL_AUTHORIZATION = "cross_border_rental_authorization"
 
 RISK_CODES_SELF_TRANSFER = frozenset(
     {
@@ -167,11 +175,18 @@ RISK_CODE_SEVERITY: dict[str, str] = {
     "self_transfer_tight_connection": "high",
     RISK_DRIVER_LICENSE_INELIGIBLE: "high",
     "license_redline": "high",
+    RISK_TRANSIT_VISA_REQUIRED: "high",
+    RISK_VIGNETTE_REQUIRED: "high",
+    RISK_RESTRICTED_DRIVING_ZONE: "high",
+    RISK_TRAFFIC_SIDE_SWITCH: "high",
+    RISK_CROSS_BORDER_RENTAL_AUTHORIZATION: "high",
     RISK_ENERGY_POI_UNAVAILABLE: "medium",
     RISK_WEATHER_WEB_FALLBACK: "medium",
     RISK_UNVERIFIED_FARE_RULES: "medium",
     RISK_OVERSEAS_POI_UNVERIFIED: "medium",
     RISK_TOLL_ESTIMATE_UNVERIFIED: "medium",
+    RISK_PASSPORT_JURISDICTION_ASSUMED: "medium",
+    RISK_DRIVER_LICENSE_JURISDICTION_ASSUMED: "medium",
     RISK_OPTION_NOT_APPLICABLE: "info",
     "transport_option_not_applicable": "info",
     RISK_RENTAL_VEHICLE_ASSUMED: "info",
@@ -528,11 +543,32 @@ def derive_trip_border_crossing(
     topo = derive_trip_topology(origin, destinations, return_to=return_to)
     stops = topo["ordered_places"]
     best = derive_border_crossing(origin, origin)
-    for first, second in zip(stops, stops[1:]):
+    for first, second in zip(stops, stops[1:], strict=False):
         candidate = derive_border_crossing(first, second)
         if _BORDER_PRIORITY[candidate["type"]] > _BORDER_PRIORITY[best["type"]]:
             best = candidate
     return best
+
+
+def resolve_leg_border_crossing_type(leg: dict[str, Any]) -> str:
+    """Resolve a Transport Leg's Border Crossing type from explicit metadata or endpoint Places."""
+    bc = leg.get("border_crossing")
+    explicit = str(bc.get("type") or "").strip().lower() if isinstance(bc, dict) else ""
+    if explicit and explicit != "none":
+        return explicit
+    origin = leg.get("origin")
+    dest = leg.get("destination")
+    if (
+        isinstance(origin, dict)
+        and isinstance(dest, dict)
+        and origin.get("jurisdiction")
+        and dest.get("jurisdiction")
+    ):
+        try:
+            return derive_border_crossing(origin, dest)["type"]
+        except ValueError:
+            pass
+    return explicit or "none"
 
 
 # ---------------------------------------------------------------------------
@@ -568,7 +604,7 @@ def parse_decimal(value: Any, field: str = "amount") -> Decimal:
     return dec
 
 
-def _decimal_to_plain_str(dec: Decimal) -> str:
+def decimal_to_plain_str(dec: Decimal) -> str:
     # Avoid scientific notation (e.g., 1E+2 -> "100") while preserving explicit decimal places.
     sign, digits, exponent = dec.as_tuple()
     if not isinstance(exponent, int):
@@ -585,10 +621,13 @@ def _decimal_to_plain_str(dec: Decimal) -> str:
     return ("-" if sign else "") + body
 
 
+_decimal_to_plain_str = decimal_to_plain_str
+
+
 def make_money(amount: Any, currency: str) -> dict[str, str]:
     dec = parse_decimal(amount, "amount")
     code = validate_currency(currency)
-    return {"amount": _decimal_to_plain_str(dec), "currency": code}
+    return {"amount": decimal_to_plain_str(dec), "currency": code}
 
 
 def parse_money(value: Any, *, default_currency: str | None = None) -> tuple[Decimal, str]:
@@ -608,7 +647,7 @@ def round_money_amount(amount: Decimal, currency: str) -> Decimal:
 
 
 def format_money_amount(amount: Decimal, currency: str) -> str:
-    return _decimal_to_plain_str(round_money_amount(amount, currency))
+    return decimal_to_plain_str(round_money_amount(amount, currency))
 
 
 def lookup_fx_rate(

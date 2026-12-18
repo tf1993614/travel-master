@@ -1,7 +1,7 @@
 interface:
   display_name: "Travel Master"
-  short_description: "Source-indexed domestic flight, HSR, and self-drive multi-option PDF travel planner"
-  default_prompt: "Use $travel-master to compare multi-option Transport Options (flights, HSR, self-drive, rentals) and create a source-indexed PDF travel plan."
+  short_description: "Source-indexed domestic, cross-border, and overseas multi-option (flights, rail, self-drive) PDF travel planner"
+  default_prompt: "Use $travel-master to compare multi-option Transport Options (domestic or overseas flights, HSR/rail, self-drive, rentals) with multi-currency FX and Travel Prep, and create a source-indexed PDF travel plan."
 dependencies:
   tools:
     - type: "mcp"
@@ -11,7 +11,7 @@ dependencies:
       proxy_env: "TRAVEL_MASTER_AMAP_MCP_URL"
     - type: "mcp"
       value: "12306"
-      description: "drfccv/mcp-server-12306 MCP for high-speed-rail ticket, schedule, and transfer queries"
+      description: "drfccv/mcp-server-12306 MCP for Mainland China and Mainland-HMT high-speed-rail ticket, schedule, and transfer queries"
       transport: "stdio"
 policy:
   allow_implicit_invocation: true

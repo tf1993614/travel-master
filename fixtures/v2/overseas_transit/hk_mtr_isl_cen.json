@@ -1,0 +1,35 @@
+{
+  "status": 1,
+  "message": "successful",
+  "sys_time": "2026-10-01 14:00:00",
+  "curr_time": "2026-10-01 14:00:00",
+  "isdelay": "N",
+  "data": {
+    "ISL-CEN": {
+      "curr_time": "2026-10-01 14:00:00",
+      "sys_time": "2026-10-01 14:00:00",
+      "UP": [
+        {
+          "seq": "1",
+          "dest": "CHW",
+          "plat": "3",
+          "time": "2026-10-01 14:03:00",
+          "ttnt": "3",
+          "valid": "Y",
+          "source": "-"
+        }
+      ],
+      "DOWN": [
+        {
+          "seq": "1",
+          "dest": "KET",
+          "plat": "4",
+          "time": "2026-10-01 14:02:00",
+          "ttnt": "2",
+          "valid": "Y",
+          "source": "-"
+        }
+      ]
+    }
+  }
+}

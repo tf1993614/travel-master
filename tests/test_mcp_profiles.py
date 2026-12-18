@@ -1,12 +1,15 @@
-"""Offline TDD contract tests for tiered MCP profiles (mainland / mainland_flights / M2 placeholders)."""
+"""Offline TDD contract tests for tiered MCP profiles (mainland / mainland_flights / overseas / all) and --probe."""
 
 from __future__ import annotations
 
+import http.server
 import importlib.util
 import json
 import os
 import socket
 import tempfile
+import threading
+import time
 import tomllib
 import unittest
 import urllib.request
@@ -190,9 +193,10 @@ args = ["--with", "mcp<2", "mcp-server-12306"]
                 "urlopen",
                 side_effect=AssertionError("HTTP probe attempted during static check"),
             ):
-                for prof in ("mainland", "mainland_flights", "overseas"):
+                for prof in ("mainland", "mainland_flights", "overseas", "all"):
                     res = check_mcp_servers.check(client="codex", codex_config=cfg, profile=prof)
                     self.assertEqual(res["probe_mode"], "static_local")
+                    self.assertEqual(res["probe_results"], [])
                     self.assertEqual(res["profile"], prof)
 
     def test_candidate_config_paths_any_client_honors_explicit_codex_config(self) -> None:
@@ -654,9 +658,9 @@ class TestTripRequestDerivationAndM2Placeholders(unittest.TestCase):
                     (non_flight_bundle, "mainland", "active", ["mainland_china"]),
                     (FIXTURES_DIR / "v2" / "sample_request_v2.json", "mainland_flights", "active", ["mainland_china"]),
                     (norm_sanya, "mainland_flights", "active", ["mainland_china"]),
-                    (norm_hmt, "all", "reserved_m2", ["mainland_china", "overseas"]),
-                    (mixed_raw, "all", "reserved_m2", ["mainland_china", "overseas"]),
-                    (norm_eu, "overseas", "reserved_m2", ["overseas"]),
+                    (norm_hmt, "all", "active", ["mainland_china", "overseas"]),
+                    (mixed_raw, "all", "active", ["mainland_china", "overseas"]),
+                    (norm_eu, "overseas", "active", ["overseas"]),
                 ]
                 for req_path, expected_profile, expected_status, expected_regions in cases:
                     with self.subTest(req=req_path.name):
@@ -707,20 +711,39 @@ class TestTripRequestDerivationAndM2Placeholders(unittest.TestCase):
                     self.assertNotEqual(bad.returncode, 0)
                     self.assertIn("error:", bad.stderr.lower())
 
-    def test_m2_reserved_overseas_and_all_placeholders_never_crash_or_mutate_config(self) -> None:
+    def test_activated_overseas_and_all_profiles_preserve_custom_sections_and_never_return_reserved_m2(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
-            codex_cfg = tmpdir / "untouched.toml"
+            codex_cfg = tmpdir / "custom.toml"
             original_content = '[mcp_servers.other]\ncommand = "keep-me"\nargs = []\n'
             codex_cfg.write_text(original_content, encoding="utf-8")
 
             with isolated_bin_env(
                 commands=(),
-                strip_env=("AMAP_MAPS_API_KEY", "AMAP_WEB_KEY", "TRAVEL_MASTER_AMAP_MCP_URL", "VARIFLIGHT_API_KEY"),
+                strip_env=(
+                    "AMAP_MAPS_API_KEY",
+                    "AMAP_WEB_KEY",
+                    "TRAVEL_MASTER_AMAP_MCP_URL",
+                    "VARIFLIGHT_API_KEY",
+                    "TRAVEL_MASTER_VARIFLIGHT_MCP_URL",
+                    "TOMTOM_API_KEY",
+                    "TRAVEL_MASTER_TOMTOM_MAPS_MCP_URL",
+                    "GOOGLE_MAPS_API_KEY",
+                    "TRAVEL_MASTER_GOOGLE_MAPS_MCP_URL",
+                    "HERE_API_KEY",
+                    "TRAVEL_MASTER_HERE_MAPS_MCP_URL",
+                    "GEOAPIFY_API_KEY",
+                    "ORS_API_KEY",
+                    "OCM_API_KEY",
+                    "SERPAPI_API_KEY",
+                    "TRAVEL_MASTER_SERPAPI_MCP_URL",
+                    "TRAVEL_MASTER_KIWI_FLIGHTS_MCP_URL",
+                    "TDX_CLIENT_ID",
+                    "TDX_CLIENT_SECRET",
+                ),
             ) as (env, _bin_dir):
                 for profile in ("overseas", "all"):
                     with self.subTest(profile=profile):
-                        # check_mcp_servers JSON + text
                         chk_json = json.loads(
                             run_cli(
                                 [
@@ -736,59 +759,69 @@ class TestTripRequestDerivationAndM2Placeholders(unittest.TestCase):
                             ).stdout
                         )
                         self.assertEqual(chk_json["profile"], profile)
-                        self.assertEqual(chk_json["profile_status"], "reserved_m2")
-                        self.assertFalse(chk_json["profile_activated"])
+                        self.assertEqual(chk_json["profile_status"], "active")
+                        self.assertTrue(chk_json["profile_activated"])
                         self.assertEqual(chk_json["profile_milestone"], "m2")
-                        self.assertEqual(chk_json["action_required"], [])
-                        self.assertTrue(chk_json["placeholder_notice"])
-                        self.assertEqual(chk_json["capability_slots"]["overseas_maps"]["status"], "reserved_m2")
+                        self.assertIsNone(chk_json["placeholder_notice"])
+                        self.assertEqual(chk_json["probe_mode"], "static_local")
+                        self.assertEqual(chk_json["capability_slots"]["overseas_maps"]["status"], "degraded_keyless")
+                        self.assertEqual(chk_json["capability_slots"]["overseas_flights"]["status"], "snapshot_only")
+                        self.assertEqual(chk_json["capability_slots"]["overseas_weather"]["status"], "ready")
+                        self.assertEqual(chk_json["capability_slots"]["overseas_fx"]["status"], "ready")
+                        self.assertEqual(chk_json["capability_slots"]["overseas_transit"]["status"], "ready")
+                        if profile == "overseas":
+                            self.assertEqual(chk_json["action_required"], [])
+                        else:
+                            self.assertEqual(set(chk_json["action_required"]), {"amap-maps", "12306"})
 
                         chk_text = run_cli(
                             [PY, "scripts/check_mcp_servers.py", "--profile", profile, "--codex-config", str(codex_cfg)],
                             env=env,
                         )
-                        self.assertIn("reserved_m2", chk_text.stdout)
+                        self.assertIn("active", chk_text.stdout)
+                        self.assertNotIn("reserved_m2", chk_text.stdout)
 
-                        # configure_mcp JSON + text (must NOT mutate codex_cfg)
-                        cfg_json = json.loads(
-                            run_cli(
-                                [
-                                    PY,
-                                    "scripts/configure_mcp.py",
-                                    "--profile",
-                                    profile,
-                                    "--codex-config",
-                                    str(codex_cfg),
-                                    "--json",
-                                ],
-                                env=env,
-                            ).stdout
-                        )
-                        self.assertEqual(cfg_json["profile_status"], "reserved_m2")
-                        self.assertFalse(cfg_json["configured"])
-                        self.assertFalse(cfg_json["changed"])
-                        self.assertEqual(cfg_json["servers_written"], [])
-                        self.assertEqual(codex_cfg.read_text(encoding="utf-8"), original_content)
+                # configure_mcp & bootstrap in overseas mode write keyless kiwi-flights and preserve [mcp_servers.other]
+                cfg_json = json.loads(
+                    run_cli(
+                        [
+                            PY,
+                            "scripts/configure_mcp.py",
+                            "--profile",
+                            "overseas",
+                            "--codex-config",
+                            str(codex_cfg),
+                            "--json",
+                        ],
+                        env=env,
+                    ).stdout
+                )
+                self.assertEqual(cfg_json["profile_status"], "active")
+                self.assertTrue(cfg_json["configured"])
+                self.assertTrue(cfg_json["changed"])
+                self.assertEqual(cfg_json["servers_written"], ["kiwi-flights"])
+                parsed = tomllib.loads(codex_cfg.read_text(encoding="utf-8"))
+                self.assertEqual(parsed["mcp_servers"]["other"]["command"], "keep-me")
+                self.assertEqual(parsed["mcp_servers"]["kiwi-flights"]["url"], "https://mcp.kiwi.com")
 
-                        # bootstrap JSON + text (must NOT mutate codex_cfg)
-                        boot_json = json.loads(
-                            run_cli(
-                                [
-                                    PY,
-                                    "scripts/bootstrap.py",
-                                    "--profile",
-                                    profile,
-                                    "--codex-config",
-                                    str(codex_cfg),
-                                    "--json",
-                                ],
-                                env=env,
-                            ).stdout
-                        )
-                        self.assertEqual(boot_json["profile_status"], "reserved_m2")
-                        self.assertFalse(boot_json["wrote_config"])
-                        self.assertFalse(boot_json["restart_required"])
-                        self.assertEqual(codex_cfg.read_text(encoding="utf-8"), original_content)
+                boot_json = json.loads(
+                    run_cli(
+                        [
+                            PY,
+                            "scripts/bootstrap.py",
+                            "--profile",
+                            "overseas",
+                            "--codex-config",
+                            str(codex_cfg),
+                            "--json",
+                        ],
+                        env=env,
+                    ).stdout
+                )
+                self.assertEqual(boot_json["profile_status"], "active")
+                self.assertTrue(boot_json["wrote_config"])
+                self.assertFalse(boot_json["restart_required"])
+                self.assertEqual(boot_json["capability_slots"]["overseas_flights"]["status"], "live_ready")
 
 
 class TestProfileIsolatedTomlUpdates(unittest.TestCase):
@@ -1245,6 +1278,975 @@ VARIFLIGHT_API_KEY = "{vf_secret}"
             )
             self.assertNotEqual(bad_st.returncode, 0)
             self.assertFalse(json.loads(bad_st.stdout)["usable"])
+
+
+OVERSEAS_CLEAN_STRIP_ENV = (
+    "AMAP_MAPS_API_KEY",
+    "AMAP_WEB_KEY",
+    "TRAVEL_MASTER_AMAP_MCP_URL",
+    "VARIFLIGHT_API_KEY",
+    "TRAVEL_MASTER_VARIFLIGHT_MCP_URL",
+    "FLYAI_API_KEY",
+    "TOMTOM_API_KEY",
+    "TRAVEL_MASTER_TOMTOM_MAPS_MCP_URL",
+    "TRAVEL_MASTER_TOMTOM_MCP_URL",
+    "GOOGLE_MAPS_API_KEY",
+    "TRAVEL_MASTER_GOOGLE_MAPS_MCP_URL",
+    "TRAVEL_MASTER_GOOGLE_MCP_URL",
+    "HERE_API_KEY",
+    "TRAVEL_MASTER_HERE_MAPS_MCP_URL",
+    "TRAVEL_MASTER_HERE_MCP_URL",
+    "GEOAPIFY_API_KEY",
+    "ORS_API_KEY",
+    "OCM_API_KEY",
+    "SERPAPI_API_KEY",
+    "TRAVEL_MASTER_SERPAPI_MCP_URL",
+    "TRAVEL_MASTER_SERPAPI_FLIGHTS_MCP_URL",
+    "TRAVEL_MASTER_KIWI_FLIGHTS_MCP_URL",
+    "TRAVEL_MASTER_KIWI_MCP_URL",
+    "TDX_CLIENT_ID",
+    "TDX_CLIENT_SECRET",
+)
+
+
+class TestOverseasAndAllCapabilitySlots(unittest.TestCase):
+    MILESTONE = "m2"
+
+    def test_overseas_maps_slot_degrades_keyless_and_satisfies_via_any_approved_provider(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            empty_cfg = tmpdir / "empty.toml"
+            empty_cfg.write_text("", encoding="utf-8")
+
+            # 1. Zero keys + empty config -> degraded_keyless, NOT hard-blocked
+            with isolated_bin_env(commands=(), strip_env=OVERSEAS_CLEAN_STRIP_ENV) as (env_empty, _):
+                res = json.loads(
+                    run_cli(
+                        [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--json", "--codex-config", str(empty_cfg)],
+                        env=env_empty,
+                    ).stdout
+                )
+                self.assertEqual(res["profile"], "overseas")
+                self.assertEqual(res["profile_status"], "active")
+                self.assertTrue(res["profile_activated"])
+                self.assertIsNone(res["placeholder_notice"])
+                self.assertEqual(res["action_required"], [])
+                self.assertIsNone(res["bundled_amap_key"])
+                self.assertNotIn("mainland_maps", res["capability_slots"])
+                self.assertEqual(
+                    set(res["capability_slots"].keys()),
+                    {"overseas_maps", "overseas_flights", "overseas_weather", "overseas_fx", "overseas_transit"},
+                )
+                maps_slot = res["capability_slots"]["overseas_maps"]
+                self.assertEqual(maps_slot["status"], "degraded_keyless")
+                self.assertFalse(maps_slot["satisfied"])
+                self.assertTrue(maps_slot["degraded"])
+                self.assertFalse(maps_slot["required"])
+                self.assertEqual(maps_slot["active_providers"], [])
+                self.assertIn("TOMTOM_API_KEY", maps_slot["guidance"])
+
+            # 2. Each approved overseas maps provider satisfies overseas_maps independently
+            provider_env_cases = [
+                ({"TOMTOM_API_KEY": "TOMTOM_KEY_TEST_1"}, "tomtom_maps"),
+                ({"TRAVEL_MASTER_TOMTOM_MAPS_MCP_URL": "https://proxy.example/tomtom/mcp"}, "tomtom_maps"),
+                ({"GOOGLE_MAPS_API_KEY": "GMAPS_KEY_TEST_1"}, "google_maps"),
+                ({"TRAVEL_MASTER_GOOGLE_MAPS_MCP_URL": "https://proxy.example/gmaps/mcp"}, "google_maps"),
+                ({"HERE_API_KEY": "HERE_KEY_TEST_1"}, "here_maps"),
+                ({"TRAVEL_MASTER_HERE_MAPS_MCP_URL": "https://proxy.example/here/mcp"}, "here_maps"),
+                ({"GEOAPIFY_API_KEY": "GEOAPIFY_KEY_TEST_1"}, "geoapify"),
+                ({"ORS_API_KEY": "ORS_KEY_TEST_1"}, "openrouteservice"),
+            ]
+            for extra_env, expected_pid in provider_env_cases:
+                with self.subTest(provider=expected_pid, env=list(extra_env)):
+                    with isolated_bin_env(
+                        commands=("npx",),
+                        extra_env=extra_env,
+                        strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+                    ) as (env_p, _):
+                        proc = run_cli(
+                            [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--json", "--codex-config", str(empty_cfg)],
+                            env=env_p,
+                        )
+                        for secret_val in extra_env.values():
+                            if not secret_val.startswith("https://"):
+                                self.assertNotIn(secret_val, proc.stdout + proc.stderr)
+                        data = json.loads(proc.stdout)
+                        slot = data["capability_slots"]["overseas_maps"]
+                        self.assertEqual(slot["status"], "satisfied")
+                        self.assertTrue(slot["satisfied"])
+                        self.assertFalse(slot["degraded"])
+                        self.assertIn(expected_pid, slot["active_providers"])
+
+            # 3. OCM_API_KEY alone enhances EV POI without falsely satisfying full maps/routing
+            with isolated_bin_env(
+                commands=(),
+                extra_env={"OCM_API_KEY": "OCM_KEY_ONLY_TEST"},
+                strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+            ) as (env_ocm, _):
+                data_ocm = json.loads(
+                    run_cli(
+                        [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--json", "--codex-config", str(empty_cfg)],
+                        env=env_ocm,
+                    ).stdout
+                )
+                self.assertEqual(data_ocm["capability_slots"]["overseas_maps"]["status"], "degraded_keyless")
+                self.assertEqual(
+                    data_ocm["capability_slots"]["overseas_maps"]["providers"]["openchargemap"]["status"],
+                    "ready",
+                )
+
+            # 4. Blacklisted @modelcontextprotocol/server-google-maps MUST NOT satisfy overseas_maps
+            legacy_cfg = tmpdir / "legacy_gmaps.toml"
+            legacy_cfg.write_text(
+                '[mcp_servers.google-maps]\ncommand = "npx"\nargs = ["-y", "@modelcontextprotocol/server-google-maps"]\n'
+                '[mcp_servers.google-maps.env]\nGOOGLE_MAPS_API_KEY = "LEGACY_KEY"\n',
+                encoding="utf-8",
+            )
+            with isolated_bin_env(commands=("npx",), strip_env=OVERSEAS_CLEAN_STRIP_ENV) as (env_leg, _):
+                data_leg = json.loads(
+                    run_cli(
+                        [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--json", "--codex-config", str(legacy_cfg)],
+                        env=env_leg,
+                    ).stdout
+                )
+                self.assertEqual(data_leg["capability_slots"]["overseas_maps"]["status"], "degraded_keyless")
+                self.assertTrue(
+                    any(b["provider_id"] == "server-google-maps" for b in data_leg["blacklisted_servers_detected"])
+                )
+
+    def test_overseas_flights_weather_fx_transit_and_all_profile_slots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            empty_cfg = tmpdir / "empty.toml"
+            empty_cfg.write_text("", encoding="utf-8")
+
+            # 1. overseas_flights: snapshot_only when kiwi unconfigured + no flyai/npx + no serpapi
+            with isolated_bin_env(commands=(), strip_env=OVERSEAS_CLEAN_STRIP_ENV) as (env_empty, _):
+                data = json.loads(
+                    run_cli(
+                        [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--json", "--codex-config", str(empty_cfg)],
+                        env=env_empty,
+                    ).stdout
+                )
+                flights = data["capability_slots"]["overseas_flights"]
+                self.assertEqual(flights["status"], "snapshot_only")
+                self.assertFalse(flights["satisfied"])
+                self.assertTrue(flights["degraded"])
+                self.assertEqual(flights["fallback_providers"], ["tripcom_snapshot"])
+                # Built-in Python scripts are ready
+                self.assertEqual(data["capability_slots"]["overseas_weather"]["status"], "ready")
+                self.assertEqual(data["capability_slots"]["overseas_fx"]["status"], "ready")
+                self.assertEqual(data["capability_slots"]["overseas_transit"]["status"], "ready")
+                self.assertEqual(
+                    data["capability_slots"]["overseas_transit"]["optional_enhancements"]["tdx_taiwan"]["status"],
+                    "optional_unconfigured",
+                )
+
+            # 2. overseas_flights becomes live_ready via kiwi proxy, flyai CLI, or SERPAPI_API_KEY
+            flight_cases = [
+                ((), {"TRAVEL_MASTER_KIWI_FLIGHTS_MCP_URL": "https://proxy.example/kiwi/mcp"}, "kiwi_flights"),
+                (("flyai",), {}, "flyai"),
+                ((), {"SERPAPI_API_KEY": "SERPAPI_TEST_KEY_1"}, "serpapi_flights"),
+            ]
+            for cmds, extra_env, expected_pid in flight_cases:
+                with self.subTest(provider=expected_pid):
+                    with isolated_bin_env(commands=cmds, extra_env=extra_env, strip_env=OVERSEAS_CLEAN_STRIP_ENV) as (env_f, _):
+                        data_f = json.loads(
+                            run_cli(
+                                [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--json", "--codex-config", str(empty_cfg)],
+                                env=env_f,
+                            ).stdout
+                        )
+                        fl = data_f["capability_slots"]["overseas_flights"]
+                        self.assertEqual(fl["status"], "live_ready")
+                        self.assertTrue(fl["satisfied"])
+                        self.assertFalse(fl["degraded"])
+                        self.assertIn(expected_pid, fl["active_providers"])
+
+            # 3. TDX enhancement state: partial vs ready
+            with isolated_bin_env(
+                commands=(),
+                extra_env={"TDX_CLIENT_ID": "TDX_ID_ONLY"},
+                strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+            ) as (env_tdx_partial, _):
+                d_part = json.loads(
+                    run_cli(
+                        [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--json", "--codex-config", str(empty_cfg)],
+                        env=env_tdx_partial,
+                    ).stdout
+                )
+                self.assertEqual(
+                    d_part["capability_slots"]["overseas_transit"]["optional_enhancements"]["tdx_taiwan"]["status"],
+                    "partial_credentials",
+                )
+
+            with isolated_bin_env(
+                commands=(),
+                extra_env={"TDX_CLIENT_ID": "TDX_ID_1", "TDX_CLIENT_SECRET": "TDX_SECRET_1"},
+                strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+            ) as (env_tdx_full, _):
+                d_full = json.loads(
+                    run_cli(
+                        [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--json", "--codex-config", str(empty_cfg)],
+                        env=env_tdx_full,
+                    ).stdout
+                )
+                self.assertEqual(
+                    d_full["capability_slots"]["overseas_transit"]["optional_enhancements"]["tdx_taiwan"]["status"],
+                    "ready",
+                )
+
+            # 4. --profile all includes ALL 4 mainland slots + ALL 5 overseas slots; mainland ready -> action_required=[]
+            all_cfg = tmpdir / "all.toml"
+            all_cfg.write_text(
+                '[mcp_servers.amap-maps]\nurl = "https://proxy.example/amap/mcp"\n\n'
+                '[mcp_servers."12306"]\ncommand = "uvx"\nargs = ["--with", "mcp<2", "mcp-server-12306"]\n\n'
+                '[mcp_servers.kiwi-flights]\nurl = "https://mcp.kiwi.com"\n',
+                encoding="utf-8",
+            )
+            with isolated_bin_env(commands=("uvx",), strip_env=OVERSEAS_CLEAN_STRIP_ENV) as (env_all, _):
+                d_all = json.loads(
+                    run_cli(
+                        [PY, "scripts/check_mcp_servers.py", "--profile", "all", "--json", "--codex-config", str(all_cfg)],
+                        env=env_all,
+                    ).stdout
+                )
+                self.assertEqual(d_all["profile"], "all")
+                self.assertEqual(d_all["profile_status"], "active")
+                self.assertEqual(d_all["action_required"], [])
+                self.assertEqual(
+                    set(d_all["capability_slots"].keys()),
+                    {
+                        "mainland_maps",
+                        "mainland_rail",
+                        "mainland_weather",
+                        "domestic_flights",
+                        "overseas_maps",
+                        "overseas_flights",
+                        "overseas_weather",
+                        "overseas_fx",
+                        "overseas_transit",
+                    },
+                )
+                self.assertEqual(d_all["capability_slots"]["mainland_maps"]["status"], "ready")
+                self.assertEqual(d_all["capability_slots"]["mainland_rail"]["status"], "ready")
+                self.assertEqual(d_all["capability_slots"]["overseas_maps"]["status"], "degraded_keyless")
+                self.assertEqual(d_all["capability_slots"]["overseas_flights"]["status"], "live_ready")
+                self.assertIn("kiwi_flights", d_all["capability_slots"]["overseas_flights"]["active_providers"])
+
+
+class TestOverseasProfileIsolatedTomlAndSecrets(unittest.TestCase):
+    MILESTONE = "m2"
+
+    def test_overseas_and_all_toml_updates_are_profile_isolated_non_destructive_and_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            codex_cfg = tmpdir / "codex.toml"
+            codex_cfg.write_text(
+                """
+model = "gpt-5"
+
+[mcp_servers.other]
+command = "custom-mcp"
+args = ["--serve"]
+
+[mcp_servers.amap-maps]
+command = "npx"
+args = ["-y", "@amap/amap-maps-mcp-server"]
+
+[mcp_servers.amap-maps.env]
+AMAP_MAPS_API_KEY = "KEEP_MAINLAND_AMAP"
+
+[mcp_servers."12306"]
+command = "uvx"
+args = ["--with", "mcp<2", "mcp-server-12306"]
+
+[mcp_servers.variflight]
+command = "npx"
+args = ["-y", "@variflight-ai/variflight-mcp"]
+
+[mcp_servers.variflight.env]
+VARIFLIGHT_API_KEY = "KEEP_MAINLAND_VF"
+""".lstrip(),
+                encoding="utf-8",
+            )
+
+            # 1. --profile overseas with TOMTOM + GOOGLE + HERE + SERPAPI keys writes ONLY kiwi + those 4; preserves mainland + other
+            with isolated_bin_env(
+                commands=("npx", "uvx"),
+                extra_env={
+                    "TOMTOM_API_KEY": "TT_SECRET_001",
+                    "GOOGLE_MAPS_API_KEY": "GM_SECRET_002",
+                    "HERE_API_KEY": "HERE_SECRET_004",
+                    "SERPAPI_API_KEY": "SP_SECRET_003",
+                },
+                strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+            ) as (env_ov, _):
+                res1 = json.loads(
+                    run_cli(
+                        [PY, "scripts/configure_mcp.py", "--profile", "overseas", "--codex-config", str(codex_cfg), "--json"],
+                        env=env_ov,
+                    ).stdout
+                )
+                self.assertTrue(res1["configured"])
+                self.assertTrue(res1["changed"])
+                self.assertEqual(
+                    res1["servers_written"],
+                    ["kiwi-flights", "tomtom-maps", "google-maps", "here-maps", "serpapi"],
+                )
+
+                parsed1 = tomllib.loads(codex_cfg.read_text(encoding="utf-8"))
+                self.assertEqual(parsed1["model"], "gpt-5")
+                self.assertEqual(parsed1["mcp_servers"]["other"]["command"], "custom-mcp")
+                self.assertEqual(parsed1["mcp_servers"]["amap-maps"]["env"]["AMAP_MAPS_API_KEY"], "KEEP_MAINLAND_AMAP")
+                self.assertEqual(parsed1["mcp_servers"]["12306"]["command"], "uvx")
+                self.assertEqual(parsed1["mcp_servers"]["variflight"]["env"]["VARIFLIGHT_API_KEY"], "KEEP_MAINLAND_VF")
+                self.assertEqual(parsed1["mcp_servers"]["kiwi-flights"]["url"], "https://mcp.kiwi.com")
+                self.assertEqual(parsed1["mcp_servers"]["tomtom-maps"]["env"]["TOMTOM_API_KEY"], "TT_SECRET_001")
+                self.assertEqual(parsed1["mcp_servers"]["google-maps"]["url"], "https://mapstools.googleapis.com/mcp")
+                self.assertEqual(parsed1["mcp_servers"]["google-maps"]["http_headers"]["X-Goog-Api-Key"], "GM_SECRET_002")
+                self.assertEqual(parsed1["mcp_servers"]["here-maps"]["url"], "https://hlr.here.ai/mcp")
+                self.assertEqual(parsed1["mcp_servers"]["here-maps"]["http_headers"]["Authorization"], "Bearer HERE_SECRET_004")
+                self.assertEqual(parsed1["mcp_servers"]["serpapi"]["url"], "https://mcp.serpapi.com/mcp")
+                self.assertEqual(parsed1["mcp_servers"]["serpapi"]["http_headers"]["Authorization"], "Bearer SP_SECRET_003")
+                self.assertNotIn("flyai", parsed1["mcp_servers"])
+
+                # Idempotency check on second identical run
+                before = codex_cfg.read_text(encoding="utf-8")
+                res2 = json.loads(
+                    run_cli(
+                        [PY, "scripts/configure_mcp.py", "--profile", "overseas", "--codex-config", str(codex_cfg), "--json"],
+                        env=env_ov,
+                    ).stdout
+                )
+                self.assertFalse(res2["changed"])
+                self.assertFalse(res2["restart_required"])
+                self.assertEqual(codex_cfg.read_text(encoding="utf-8"), before)
+
+            # 2. Strip all env vars -> check reads keys strictly from user-level config.toml; re-running overseas preserves them
+            with isolated_bin_env(commands=("npx", "uvx"), strip_env=OVERSEAS_CLEAN_STRIP_ENV) as (env_clean, _):
+                chk = json.loads(
+                    run_cli(
+                        [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--json", "--codex-config", str(codex_cfg)],
+                        env=env_clean,
+                    ).stdout
+                )
+                srv_by_name = {s["name"]: s for s in chk["servers"]}
+                self.assertTrue(srv_by_name["kiwi-flights"]["ready_hint"])
+                self.assertEqual(srv_by_name["kiwi-flights"]["key_source"], "keyless_remote")
+                self.assertTrue(srv_by_name["tomtom-maps"]["ready_hint"])
+                self.assertEqual(srv_by_name["tomtom-maps"]["key_source"], "config")
+                self.assertTrue(srv_by_name["google-maps"]["ready_hint"])
+                self.assertEqual(srv_by_name["google-maps"]["key_source"], "config")
+                self.assertTrue(srv_by_name["here-maps"]["ready_hint"])
+                self.assertEqual(srv_by_name["here-maps"]["key_source"], "config")
+                self.assertTrue(srv_by_name["serpapi"]["ready_hint"])
+                self.assertEqual(srv_by_name["serpapi"]["key_source"], "config")
+                self.assertEqual(chk["capability_slots"]["overseas_maps"]["status"], "satisfied")
+                self.assertEqual(
+                    chk["capability_slots"]["overseas_maps"]["active_providers"],
+                    ["tomtom_maps", "google_maps", "here_maps"],
+                )
+                self.assertEqual(chk["capability_slots"]["overseas_flights"]["status"], "live_ready")
+
+                res_keep = json.loads(
+                    run_cli(
+                        [PY, "scripts/configure_mcp.py", "--profile", "overseas", "--codex-config", str(codex_cfg), "--json"],
+                        env=env_clean,
+                    ).stdout
+                )
+                self.assertEqual(res_keep["servers_written"], ["kiwi-flights"])
+                opt_by_name = {o["name"]: o for o in res_keep["optional_servers"]}
+                self.assertEqual(opt_by_name["tomtom-maps"]["status"], "preserved_existing")
+                self.assertEqual(opt_by_name["google-maps"]["status"], "preserved_existing")
+                self.assertEqual(opt_by_name["serpapi"]["status"], "preserved_existing")
+                parsed_keep = tomllib.loads(codex_cfg.read_text(encoding="utf-8"))
+                self.assertEqual(parsed_keep["mcp_servers"]["tomtom-maps"]["env"]["TOMTOM_API_KEY"], "TT_SECRET_001")
+                self.assertEqual(parsed_keep["mcp_servers"]["amap-maps"]["env"]["AMAP_MAPS_API_KEY"], "KEEP_MAINLAND_AMAP")
+
+            # 3. --profile all updates mainland + proxy here-maps while preserving tomtom/google/serpapi/variflight/other
+            with isolated_bin_env(
+                commands=("npx", "uvx"),
+                extra_env={
+                    "TRAVEL_MASTER_AMAP_MCP_URL": "https://proxy.example/amap/mcp",
+                    "TRAVEL_MASTER_HERE_MAPS_MCP_URL": "https://proxy.example/here/mcp",
+                },
+                strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+            ) as (env_all, _):
+                res_all = json.loads(
+                    run_cli(
+                        [PY, "scripts/configure_mcp.py", "--profile", "all", "--codex-config", str(codex_cfg), "--json"],
+                        env=env_all,
+                    ).stdout
+                )
+                self.assertTrue(res_all["configured"])
+                self.assertEqual(res_all["servers_written"], ["amap-maps", "12306", "kiwi-flights", "here-maps"])
+                parsed_all = tomllib.loads(codex_cfg.read_text(encoding="utf-8"))
+                self.assertEqual(parsed_all["mcp_servers"]["amap-maps"]["url"], "https://proxy.example/amap/mcp")
+                self.assertEqual(parsed_all["mcp_servers"]["here-maps"]["url"], "https://proxy.example/here/mcp")
+                self.assertEqual(parsed_all["mcp_servers"]["tomtom-maps"]["env"]["TOMTOM_API_KEY"], "TT_SECRET_001")
+                self.assertEqual(parsed_all["mcp_servers"]["variflight"]["env"]["VARIFLIGHT_API_KEY"], "KEEP_MAINLAND_VF")
+                self.assertEqual(parsed_all["mcp_servers"]["other"]["command"], "custom-mcp")
+
+            # 4. Placeholder values must never satisfy overseas_maps or be written to TOML
+            placeholder_cfg = tmpdir / "placeholder.toml"
+            with isolated_bin_env(
+                commands=("npx",),
+                extra_env={
+                    "TOMTOM_API_KEY": "your-tomtom-key",
+                    "GEOAPIFY_API_KEY": "REPLACE_WITH_GEOAPIFY_API_KEY",
+                },
+                strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+            ) as (env_ph, _):
+                ph_chk = json.loads(
+                    run_cli(
+                        [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--json", "--codex-config", str(placeholder_cfg)],
+                        env=env_ph,
+                    ).stdout
+                )
+                self.assertEqual(ph_chk["capability_slots"]["overseas_maps"]["status"], "degraded_keyless")
+                ph_cfg = json.loads(
+                    run_cli(
+                        [PY, "scripts/configure_mcp.py", "--profile", "overseas", "--codex-config", str(placeholder_cfg), "--json"],
+                        env=env_ph,
+                    ).stdout
+                )
+                self.assertEqual(ph_cfg["servers_written"], ["kiwi-flights"])
+
+            # 5. Pure overseas --trip-request bootstraps cleanly with zero Amap key (--no-bundled-amap-key)
+            eu_req = tmpdir / "paris_zurich.json"
+            eu_req.write_text(
+                json.dumps(
+                    {
+                        "trip": {
+                            "origin": {"name_zh": "巴黎", "local_name": "Paris", "jurisdiction": "FR", "timezone": "Europe/Paris"},
+                            "destinations": [{"name_zh": "苏黎世", "local_name": "Zurich", "jurisdiction": "CH", "timezone": "Europe/Zurich"}],
+                            "start_date": "2026-10-01",
+                            "end_date": "2026-10-05",
+                            "travelers": 2,
+                        }
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            ov_cfg = tmpdir / "ov_trip.toml"
+            with isolated_bin_env(commands=(), strip_env=OVERSEAS_CLEAN_STRIP_ENV) as (env_bare, _):
+                boot_ov = json.loads(
+                    run_cli(
+                        [
+                            PY,
+                            "scripts/bootstrap.py",
+                            "--trip-request",
+                            str(eu_req),
+                            "--codex-config",
+                            str(ov_cfg),
+                            "--no-bundled-amap-key",
+                            "--json",
+                        ],
+                        env=env_bare,
+                    ).stdout
+                )
+                self.assertEqual(boot_ov["profile"], "overseas")
+                self.assertEqual(boot_ov["profile_source"], "trip_request")
+                self.assertTrue(boot_ov["wrote_config"])
+                self.assertEqual(boot_ov["next_actions"], [])
+                self.assertEqual(boot_ov["mcp_config"]["servers_written"], ["kiwi-flights"])
+                self.assertEqual(boot_ov["capability_slots"]["overseas_flights"]["status"], "live_ready")
+
+    def test_zero_secret_leakage_across_all_overseas_byok_env_vars_and_generic_json(self) -> None:
+        secrets = {
+            "AMAP_MAPS_API_KEY": "SECRET_AMAP_111AAA",
+            "VARIFLIGHT_API_KEY": "SECRET_VF_222BBB",
+            "TOMTOM_API_KEY": "SECRET_TOMTOM_333CCC",
+            "GEOAPIFY_API_KEY": "SECRET_GEOAPIFY_444DDD",
+            "ORS_API_KEY": "SECRET_ORS_555EEE",
+            "OCM_API_KEY": "SECRET_OCM_666FFF",
+            "SERPAPI_API_KEY": "SECRET_SERPAPI_777GGG",
+            "GOOGLE_MAPS_API_KEY": "SECRET_GMAPS_888HHH",
+            "HERE_API_KEY": "SECRET_HERE_999III",
+            "TDX_CLIENT_ID": "SECRET_TDX_ID_000JJJ",
+            "TDX_CLIENT_SECRET": "SECRET_TDX_SEC_111KKK",
+        }
+        new_byok_vars = [k for k in secrets if k != "AMAP_MAPS_API_KEY"]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmpdir = Path(tmp)
+            codex_cfg = tmpdir / "codex_all.toml"
+            ov_json = tmpdir / "overseas_mcp.json"
+            all_json = tmpdir / "all_mcp.json"
+            enc_cache_path = ROOT / "assets" / "amap_key.enc.json"
+            enc_cache_before = enc_cache_path.read_bytes() if enc_cache_path.exists() else None
+
+            with isolated_bin_env(
+                commands=("npx", "uvx", "flyai"),
+                extra_env=secrets,
+                strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+            ) as (env_sec, _):
+                cmds = [
+                    [PY, "scripts/bootstrap.py", "--profile", "overseas", "--codex-config", str(codex_cfg), "--json"],
+                    [PY, "scripts/bootstrap.py", "--profile", "overseas", "--codex-config", str(codex_cfg)],
+                    [PY, "scripts/bootstrap.py", "--profile", "all", "--codex-config", str(codex_cfg), "--json"],
+                    [PY, "scripts/bootstrap.py", "--profile", "all", "--codex-config", str(codex_cfg)],
+                    [PY, "scripts/configure_mcp.py", "--profile", "overseas", "--codex-config", str(codex_cfg), "--json"],
+                    [PY, "scripts/configure_mcp.py", "--profile", "all", "--codex-config", str(codex_cfg)],
+                    [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--codex-config", str(codex_cfg), "--json"],
+                    [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--codex-config", str(codex_cfg)],
+                    [PY, "scripts/check_mcp_servers.py", "--profile", "all", "--codex-config", str(codex_cfg), "--json"],
+                    [PY, "scripts/check_mcp_servers.py", "--profile", "all", "--codex-config", str(codex_cfg)],
+                    [PY, "scripts/check_mcp_servers.py", "--profile", "overseas", "--write-config", str(ov_json)],
+                    [PY, "scripts/check_mcp_servers.py", "--profile", "all", "--write-config", str(all_json)],
+                ]
+                for cmd in cmds:
+                    with self.subTest(cmd=" ".join(cmd[1:5])):
+                        proc = run_cli(cmd, env=env_sec)
+                        combined = proc.stdout + "\n" + proc.stderr
+                        for secret_name, secret_val in secrets.items():
+                            self.assertNotIn(secret_val, combined, f"{secret_name} leaked in output of {cmd}")
+
+                # Generic/repo JSON files MUST NEVER contain ANY new BYOK secret value or env var
+                for json_path in (ov_json, all_json):
+                    text = json_path.read_text(encoding="utf-8")
+                    for var_name in new_byok_vars:
+                        self.assertNotIn(secrets[var_name], text, f"{var_name} leaked in {json_path.name}")
+                        self.assertNotIn(var_name, text, f"{var_name} key written to {json_path.name}")
+                ov_parsed = json.loads(ov_json.read_text(encoding="utf-8"))
+                self.assertEqual(set(ov_parsed["mcpServers"].keys()), {"kiwi-flights"})
+                all_parsed = json.loads(all_json.read_text(encoding="utf-8"))
+                self.assertEqual(set(all_parsed["mcpServers"].keys()), {"amap-maps", "12306", "kiwi-flights"})
+
+            # Bundled encrypted Amap cache was NEVER modified or expanded
+            enc_cache_after = enc_cache_path.read_bytes() if enc_cache_path.exists() else None
+            self.assertEqual(enc_cache_after, enc_cache_before)
+
+
+class _LoopbackProbeHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        return
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = self.path.split("?", 1)[0]
+        if path == "/ok":
+            body = b'{"status":"ok"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/unauthorized":
+            echoed = self.headers.get("X-Goog-Api-Key", "") + " " + self.headers.get("Authorization", "")
+            body = f"unauthorized token={echoed}".encode("utf-8")
+            self.send_response(401, f"Unauthorized {echoed}".strip())
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/server-error":
+            echoed = self.headers.get("Authorization", "")
+            body = f"upstream failure {echoed}".encode("utf-8")
+            self.send_response(503, f"Service Unavailable {echoed}".strip())
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/slow":
+            time.sleep(1.2)
+            try:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"late")
+            except OSError:
+                pass
+            return
+        self.send_response(404)
+        self.end_headers()
+
+
+class TestActiveProbeLoopback(unittest.TestCase):
+    MILESTONE = "m2"
+
+    def test_probe_classifies_200_4xx_5xx_timeout_connection_error_and_redacts_secrets(self) -> None:
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _LoopbackProbeHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        # Find a guaranteed closed local port for deterministic connection_error testing
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe_sock:
+            probe_sock.bind(("127.0.0.1", 0))
+            closed_port = probe_sock.getsockname()[1]
+
+        url_secret = "URL_QUERY_SECRET_778899"
+        gmaps_secret = "GMAPS_HEADER_SECRET_445566"
+        serpapi_secret = "SERPAPI_HEADER_SECRET_112233"
+
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                codex_cfg = Path(tmp) / "probe_codex.toml"
+                codex_cfg.write_text(
+                    f"""
+[mcp_servers.kiwi-flights]
+url = "http://127.0.0.1:{port}/ok"
+
+[mcp_servers.google-maps]
+url = "http://127.0.0.1:{port}/unauthorized"
+
+[mcp_servers.google-maps.http_headers]
+X-Goog-Api-Key = "{gmaps_secret}"
+
+[mcp_servers.serpapi]
+url = "http://127.0.0.1:{port}/server-error"
+
+[mcp_servers.serpapi.http_headers]
+Authorization = "Bearer {serpapi_secret}"
+
+[mcp_servers.tomtom-maps]
+url = "http://127.0.0.1:{port}/slow?api_key={url_secret}"
+
+[mcp_servers.here-maps]
+url = "http://127.0.0.1:{closed_port}/mcp"
+""".lstrip(),
+                    encoding="utf-8",
+                )
+
+                with isolated_bin_env(
+                    commands=(),
+                    extra_env={
+                        "GOOGLE_MAPS_API_KEY": gmaps_secret,
+                        "SERPAPI_API_KEY": serpapi_secret,
+                    },
+                    strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+                ) as (env_probe, _):
+                    # 1. Active JSON probe
+                    proc_json = run_cli(
+                        [
+                            PY,
+                            "scripts/check_mcp_servers.py",
+                            "--profile",
+                            "overseas",
+                            "--probe",
+                            "--probe-timeout",
+                            "0.25",
+                            "--codex-config",
+                            str(codex_cfg),
+                            "--json",
+                        ],
+                        env=env_probe,
+                    )
+                    combined_json = proc_json.stdout + "\n" + proc_json.stderr
+                    for secret in (url_secret, gmaps_secret, serpapi_secret):
+                        self.assertNotIn(secret, combined_json)
+
+                    data = json.loads(proc_json.stdout)
+                    self.assertEqual(data["probe_mode"], "active_probe")
+                    results = {item["name"]: item for item in data["probe_results"]}
+                    self.assertEqual(
+                        set(results.keys()),
+                        {"kiwi-flights", "google-maps", "serpapi", "tomtom-maps", "here-maps"},
+                    )
+
+                    # 200 OK
+                    self.assertTrue(results["kiwi-flights"]["reachable"])
+                    self.assertEqual(results["kiwi-flights"]["status_code"], 200)
+                    self.assertIsNone(results["kiwi-flights"]["error_kind"])
+                    self.assertGreaterEqual(results["kiwi-flights"]["latency_ms"], 0.0)
+
+                    # 401 -> http_4xx
+                    self.assertFalse(results["google-maps"]["reachable"])
+                    self.assertEqual(results["google-maps"]["status_code"], 401)
+                    self.assertEqual(results["google-maps"]["error_kind"], "http_4xx")
+                    self.assertTrue(results["google-maps"]["guidance"])
+
+                    # 503 -> http_5xx
+                    self.assertFalse(results["serpapi"]["reachable"])
+                    self.assertEqual(results["serpapi"]["status_code"], 503)
+                    self.assertEqual(results["serpapi"]["error_kind"], "http_5xx")
+                    self.assertTrue(results["serpapi"]["guidance"])
+
+                    # Slow -> timeout + sanitized URL
+                    self.assertFalse(results["tomtom-maps"]["reachable"])
+                    self.assertIsNone(results["tomtom-maps"]["status_code"])
+                    self.assertEqual(results["tomtom-maps"]["error_kind"], "timeout")
+                    self.assertNotIn(url_secret, results["tomtom-maps"]["url"])
+                    self.assertTrue(results["tomtom-maps"]["guidance"])
+
+                    # Closed port -> connection_error
+                    self.assertFalse(results["here-maps"]["reachable"])
+                    self.assertIsNone(results["here-maps"]["status_code"])
+                    self.assertEqual(results["here-maps"]["error_kind"], "connection_error")
+
+                    # 2. Active text probe also redacts secrets and prints probe summary
+                    proc_text = run_cli(
+                        [
+                            PY,
+                            "scripts/check_mcp_servers.py",
+                            "--profile",
+                            "overseas",
+                            "--probe",
+                            "--probe-timeout",
+                            "0.25",
+                            "--codex-config",
+                            str(codex_cfg),
+                        ],
+                        env=env_probe,
+                    )
+                    combined_text = proc_text.stdout + "\n" + proc_text.stderr
+                    for secret in (url_secret, gmaps_secret, serpapi_secret):
+                        self.assertNotIn(secret, combined_text)
+                    self.assertIn("Probe", proc_text.stdout)
+
+                    # 3. Invalid --probe-timeout fails cleanly with non-zero exit
+                    bad_to = run_cli(
+                        [
+                            PY,
+                            "scripts/check_mcp_servers.py",
+                            "--profile",
+                            "overseas",
+                            "--probe",
+                            "--probe-timeout",
+                            "0",
+                            "--codex-config",
+                            str(codex_cfg),
+                            "--json",
+                        ],
+                        env=env_probe,
+                        check=False,
+                    )
+                    self.assertNotEqual(bad_to.returncode, 0)
+                    self.assertIn("error:", bad_to.stderr.lower())
+
+                # 4. Proxy URL env overrides probe cleanly without pre-populated TOML + bootstrap --probe passthrough
+                boot_cfg = Path(tmp) / "boot_probe.toml"
+                empty_cfg = Path(tmp) / "empty_probe.toml"
+                empty_cfg.write_text("", encoding="utf-8")
+                with isolated_bin_env(
+                    commands=(),
+                    extra_env={
+                        "TRAVEL_MASTER_KIWI_FLIGHTS_MCP_URL": f"http://127.0.0.1:{port}/ok",
+                        "TRAVEL_MASTER_TOMTOM_MAPS_MCP_URL": f"http://127.0.0.1:{port}/missing",
+                        "TRAVEL_MASTER_SERPAPI_MCP_URL": f"http://127.0.0.1:{port}/server-error",
+                    },
+                    strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+                ) as (env_env_probe, _):
+                    env_probe_data = json.loads(
+                        run_cli(
+                            [
+                                PY,
+                                "scripts/check_mcp_servers.py",
+                                "--profile",
+                                "overseas",
+                                "--probe",
+                                "--probe-timeout",
+                                "0.5",
+                                "--codex-config",
+                                str(empty_cfg),
+                                "--json",
+                            ],
+                            env=env_env_probe,
+                        ).stdout
+                    )
+                    env_res = {item["name"]: item for item in env_probe_data["probe_results"]}
+                    self.assertEqual(set(env_res.keys()), {"kiwi-flights", "tomtom-maps", "serpapi"})
+                    self.assertTrue(env_res["kiwi-flights"]["reachable"])
+                    self.assertEqual(env_res["tomtom-maps"]["status_code"], 404)
+                    self.assertEqual(env_res["tomtom-maps"]["error_kind"], "http_4xx")
+                    self.assertEqual(env_res["serpapi"]["status_code"], 503)
+                    self.assertEqual(env_res["serpapi"]["error_kind"], "http_5xx")
+
+                with isolated_bin_env(
+                    commands=(),
+                    extra_env={"TRAVEL_MASTER_KIWI_FLIGHTS_MCP_URL": f"http://127.0.0.1:{port}/ok"},
+                    strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+                ) as (env_boot, _):
+                    boot_data = json.loads(
+                        run_cli(
+                            [
+                                PY,
+                                "scripts/bootstrap.py",
+                                "--profile",
+                                "overseas",
+                                "--probe",
+                                "--probe-timeout",
+                                "1.0",
+                                "--codex-config",
+                                str(boot_cfg),
+                                "--json",
+                            ],
+                            env=env_boot,
+                        ).stdout
+                    )
+                    self.assertEqual(boot_data["probe_mode"], "active_probe")
+                    self.assertEqual(len(boot_data["probe_results"]), 1)
+                    self.assertEqual(boot_data["probe_results"][0]["name"], "kiwi-flights")
+                    self.assertTrue(boot_data["probe_results"][0]["reachable"])
+                    self.assertEqual(boot_data["probe_results"][0]["status_code"], 200)
+                    boot_text = run_cli(
+                        [
+                            PY,
+                            "scripts/bootstrap.py",
+                            "--profile",
+                            "overseas",
+                            "--probe",
+                            "--probe-timeout",
+                            "1.0",
+                            "--codex-config",
+                            str(boot_cfg),
+                        ],
+                        env=env_boot,
+                    )
+                    self.assertIn("Probe kiwi-flights", boot_text.stdout)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_c4_streamable_http_post_initialize_fallback_and_env_auth_headers_with_redaction(self) -> None:
+        gmaps_env_secret = "CUSTOM_GMAPS_ENV_SECRET_889900"
+        here_bearer_secret = "CUSTOM_HERE_BEARER_SECRET_667788"
+        bad_bearer_secret = "BAD_SERP_BEARER_SECRET_554433"
+        seen_posts: dict[str, dict[str, object]] = {}
+
+        class _StreamableMcpHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+            def do_GET(self) -> None:
+                # Streamable HTTP MCP endpoints reject GET with 405 Method Not Allowed
+                if self.path in ("/mcp-gmaps", "/mcp-here", "/mcp-serp-unauth"):
+                    self.send_response(405)
+                    self.send_header("Allow", "POST")
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def do_POST(self) -> None:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw_body = self.rfile.read(length).decode("utf-8")
+                parsed_body = json.loads(raw_body) if raw_body else {}
+                seen_posts[self.path] = {
+                    "body": parsed_body,
+                    "x_goog_api_key": self.headers.get("X-Goog-Api-Key"),
+                    "authorization": self.headers.get("Authorization"),
+                }
+                if self.path == "/mcp-gmaps":
+                    if self.headers.get("X-Goog-Api-Key") == gmaps_env_secret and parsed_body.get("method") == "initialize":
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.end_headers()
+                        self.wfile.write(b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}')
+                        return
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+                if self.path == "/mcp-here":
+                    if (
+                        self.headers.get("Authorization") == f"Bearer {here_bearer_secret}"
+                        and parsed_body.get("method") == "initialize"
+                    ):
+                        self.send_response(200)
+                        self.send_header("Content-Type", "application/json")
+                        self.end_headers()
+                        self.wfile.write(b'{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}')
+                        return
+                    self.send_response(401)
+                    self.end_headers()
+                    return
+                if self.path == "/mcp-serp-unauth":
+                    # Deliberately echo bearer token in reason phrase to verify secret redaction
+                    self.send_response(401, f"Invalid token {bad_bearer_secret}")
+                    self.end_headers()
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _StreamableMcpHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                codex_cfg = Path(tmp) / "streamable_mcp.toml"
+                codex_cfg.write_text(
+                    f"""
+[mcp_servers.kiwi-flights]
+url = "http://127.0.0.1:{port}/health"
+
+[mcp_servers.google-maps]
+url = "http://127.0.0.1:{port}/mcp-gmaps"
+
+[mcp_servers.google-maps.env_http_headers]
+X-Goog-Api-Key = "CUSTOM_GMAPS_ENV"
+
+[mcp_servers.here-maps]
+url = "http://127.0.0.1:{port}/mcp-here"
+bearer_token_env_var = "CUSTOM_HERE_BEARER"
+
+[mcp_servers.serpapi]
+url = "http://127.0.0.1:{port}/mcp-serp-unauth"
+bearer_token_env_var = "CUSTOM_SERP_BEARER"
+""".lstrip(),
+                    encoding="utf-8",
+                )
+                with isolated_bin_env(
+                    commands=(),
+                    extra_env={
+                        "CUSTOM_GMAPS_ENV": gmaps_env_secret,
+                        "CUSTOM_HERE_BEARER": here_bearer_secret,
+                        "CUSTOM_SERP_BEARER": bad_bearer_secret,
+                    },
+                    strip_env=OVERSEAS_CLEAN_STRIP_ENV,
+                ) as (env_probe, _):
+                    proc = run_cli(
+                        [
+                            PY,
+                            "scripts/check_mcp_servers.py",
+                            "--profile",
+                            "overseas",
+                            "--probe",
+                            "--probe-timeout",
+                            "1.0",
+                            "--codex-config",
+                            str(codex_cfg),
+                            "--json",
+                        ],
+                        env=env_probe,
+                    )
+                    combined = proc.stdout + "\n" + proc.stderr
+                    for secret in (gmaps_env_secret, here_bearer_secret, bad_bearer_secret):
+                        self.assertNotIn(secret, combined)
+
+                    data = json.loads(proc.stdout)
+                    # H9 part 2: openchargemap belongs exclusively to overseas_maps, NOT overseas_transit
+                    self.assertNotIn(
+                        "openchargemap",
+                        data["capability_slots"]["overseas_transit"]["optional_enhancements"],
+                    )
+                    self.assertIn("openchargemap", data["capability_slots"]["overseas_maps"]["providers"])
+
+                    results = {item["name"]: item for item in data["probe_results"]}
+                    self.assertTrue(results["kiwi-flights"]["reachable"])
+                    self.assertEqual(results["kiwi-flights"]["status_code"], 200)
+
+                    self.assertTrue(results["google-maps"]["reachable"], results["google-maps"])
+                    self.assertEqual(results["google-maps"]["status_code"], 200)
+                    self.assertEqual(seen_posts["/mcp-gmaps"]["x_goog_api_key"], gmaps_env_secret)
+                    self.assertEqual(seen_posts["/mcp-gmaps"]["body"]["method"], "initialize")
+
+                    self.assertTrue(results["here-maps"]["reachable"], results["here-maps"])
+                    self.assertEqual(results["here-maps"]["status_code"], 200)
+                    self.assertEqual(seen_posts["/mcp-here"]["authorization"], f"Bearer {here_bearer_secret}")
+
+                    self.assertFalse(results["serpapi"]["reachable"])
+                    self.assertEqual(results["serpapi"]["status_code"], 401)
+                    self.assertEqual(results["serpapi"]["error_kind"], "http_4xx")
+                    self.assertNotIn(bad_bearer_secret, str(results["serpapi"]["error_detail"]))
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

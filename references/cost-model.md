@@ -11,31 +11,35 @@ python3 scripts/cost_compare.py trip_bundle.json --merge --pretty -o trip_bundle
 Instead of hardcoding 3 fixed options, v2 evaluates all dynamic `transport_options[]`:
 
 - Require `>= 1` `applicable` **Transport Option**, and `>= 2` distinct templates unless `trip.preferences.compare_modes` explicitly specifies a single template.
-- Every excluded option keeps `applicability: "not_applicable"` with an explicit `not_applicable_reason` (and matching disclosure in `risks[]`).
+- Every excluded option keeps `applicability: "not_applicable"` with an explicit `not_applicable_reason` (and matching disclosure in `risks[]`), such as sea-crossing infeasibility or `CN → JP/KR/TW` overseas driver-license redlines.
 - Topology closure: round-trip / open-jaw requires `>= 1` `outbound` and `>= 1` `return` leg; one-way (`return_to: null`) requires `>= 1` `outbound` leg.
 
 | Option `status` | Meaning | Eligible for Recommendation? |
 | :--- | :--- | :--- |
-| `complete` | All required quotes, taxes, baggage, energy inputs, and lodging nights are exact/complete | Yes |
-| `estimated` | Complete coverage, but contains `reference_range` fares (rolls up `total_range: {min, max}`) | Yes (tie-breaker prefers `complete` over `estimated`) |
-| `incomplete` | Missing one or more required inputs (listed in `missing_required[]`) | **Never** — may trigger **Blocked Contender** |
-| `not_applicable` | Structurally excluded (`not_applicable_reason` required) | No |
+| `complete` | All required quotes (`exact` / `live_exact`), taxes, baggage, FX snapshots, energy inputs, and lodging nights are exact/complete | Yes |
+| `estimated` | Complete coverage, but contains `reference_range` fares (e.g. Shinkansen / Eurostar official ranges; rolls up `total_range: {min, max}`) | Yes (tie-breaker prefers `complete` over `estimated`) |
+| `incomplete` | Missing one or more required inputs (`unavailable_schedule_only` fare, missing flight tax/baggage, missing FX rate, missing energy price; listed in `missing_required[]`) | **Never** — may trigger **Blocked Contender** |
+| `not_applicable` | Structurally or legally excluded (`not_applicable_reason` required) | No |
 
-## 13 Canonical Cost Components (Non-Zero Only)
+## 13 Canonical Cost Components (Non-Zero Only) & Multi-Currency FX Precision
 
-Each component accumulates full-precision `Decimal` values in original currency, converts via zero-spread **FX Snapshot** (`fx_rates[]`, direct or exact reciprocal only; no multi-hop), rounds each component once (`ROUND_HALF_UP`: 2 decimals for `CNY`/`USD`/`EUR`/`HKD`/`SGD`, 0 decimals for `JPY`/`KRW`/`VND`), and sums the rounded components so printed rows reconcile 100% with `total`.
+Each component accumulates full-precision `Decimal` values in original quoted currencies, converts via zero-spread **FX Snapshot** (`fx_rates[]`, direct `orig -> settlement` or exact reciprocal `settlement -> orig` only — **no multi-hop**), rounds each component once (`ROUND_HALF_UP`) to **Settlement Currency** precision BEFORE summing so printed rows reconcile 100% with `total` (also emitting `original_currency_components` and `original_currency_totals` for PDF **Page 2b**):
 
-1. `tickets` — base ticket fares (`fare * count`; for `reference_range`, point estimate uses explicit `fare` else `(min + max) / 2`, while rolling up `total_range`).
+- **0 decimals**: `JPY`, `KRW`, `VND` (and other ISO zero-decimal currencies in `trip_bundle_v2.ZERO_DECIMAL_CURRENCIES`).
+- **3 decimals**: `BHD`, `JOD`, `KWD`, `OMR`, `TND` (`THREE_DECIMAL_CURRENCIES`).
+- **2 decimals (default)**: `CNY`, `HKD`, `MOP`, `TWD`, `USD`, `EUR`, `GBP`, `CHF`, `SGD`, `THB`, `MYR`, `AUD`, `CAD`, etc.
+
+1. `tickets` — base ticket fares (`fare * count` for `exact` / `live_exact`; for `reference_range`, point estimate uses explicit `fare` else `(min + max) / 2` while rolling up `total_range`; `unavailable_schedule_only` forces `incomplete`).
 2. `ticket_taxes_and_baggage` — flight/rail separate taxes (`taxes_and_fees * count`) plus paid checked baggage (`extra_fee * checked_baggage_count`, defaulting count to `ticket.count`).
 3. `hub_transfers` — `airport_transfer` / `station_transfer` legs, priced in priority order: linked `ticket.fare` (when `ticket_id` is priced or `pass_covered`) → `route.fare` → `cost_inputs` fallback (`hub_transfer_fare` / `hub_transfer_per_leg` / `hub_transfer_per_person` / `hub_transfers`).
 4. `hotels` — linked hotels (`nightly_rate * nights * rooms`, plus `extra_taxes_per_night` when provided). Multi-day trips (`days > 1`) with 0 linked hotel nights become `incomplete` unless covered by overnight legs or an explicit `lodging_not_required_reason` on `trip` or `transport_options[]`.
 5. `rental` — `rental_terms.daily_rate * rental_days + one_way_fee` (falling back to `cost_inputs.rental_per_day` × `rental_days` + `one_way_fee` when `rental_terms` is omitted).
 6. `driving_energy` — `distance_km / 100 * consumption * unit_price` (uses ADR-0005 conservative physical presets for unknown-model rentals; NEVER hardcodes fuel/charging unit prices—missing unit price forces `incomplete`).
 7. `tolls` — exact `route.toll` (`toll_status: "provided"` or `"confirmed_zero"`), `0` when `pass_covered`, or `distance_km * cost_inputs.toll_per_km` when `missing_estimate` (missing `toll_per_km` on `missing_estimate` forces `incomplete`).
-8. `passes` — `transport_options[].passes[]` (`rail_pass` / `transit_pass` default per-person `× travelers`; `toll_pass` default per-vehicle `1`; explicit `quantity` overrides).
+8. `passes` — `transport_options[].passes[]` (`rail_pass` / `transit_pass` default per-person `× travelers`; `toll_pass` such as Swiss/Austrian Vignette default per-vehicle `1`; explicit `quantity` overrides).
 9. `parking` — `parking_per_day * parking_days` (priority: `by_option.parking_days` → `rental_terms.rental_days` → distinct driving leg days → `trip.days` fallback for `self_drive`).
 10. `local_transit` — explicit `in_destination` non-driving legs (`ticket.fare` or `route.fare`), or `local_transit_per_day * local_transit_days` (default `days`) when an option has no owned/rental driving and no explicit `in_destination` non-driving legs (or when explicitly overridden via `cost_inputs.by_option.<opt>.local_transit_per_day`).
-11. `entry_and_option_fees` — `option_fees[]` + applicable top-level `trip_fees[]`.
+11. `entry_and_option_fees` — `option_fees[]` + applicable top-level `trip_fees[]` (e.g. visa/ETA/cross-border rental authorization fees).
 12. `meals` — `meal_per_person_day * travelers * days` (when supplied in `cost_inputs`).
 13. `misc` — `cost_inputs.misc` (when supplied).
 

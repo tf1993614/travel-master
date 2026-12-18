@@ -26,6 +26,11 @@ class TestRepoHygieneGuardrails(unittest.TestCase):
                 "v1_fixture_immutability",
                 "doc_schema_key_sync",
                 "function_length_ratchet",
+                "unreachable_branches",
+                "urllib_timeout_handlers",
+                "source_id_ref_sync",
+                "doc_cli_flags",
+                "v2_fixture_formatting",
             },
         )
 
@@ -61,6 +66,79 @@ class TestRepoHygieneGuardrails(unittest.TestCase):
                 baseline={},
             )
             self.assertTrue(any("oversized" in e for e in ratchet_errs), ratchet_errs)
+
+    def test_m2_retro_hygiene_detectors_catch_dead_branch_timeout_source_id_doc_flags_and_minified_json(self) -> None:
+        import check_repo_hygiene as hygiene
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            tmp_scripts = tmp_root / "scripts"
+            tmp_refs = tmp_root / "references"
+            tmp_fixtures_v2 = tmp_root / "fixtures" / "v2"
+            tmp_scripts.mkdir(parents=True)
+            tmp_refs.mkdir(parents=True)
+            tmp_fixtures_v2.mkdir(parents=True)
+
+            # 1. Unreachable nested branch (H1/C1 regression class)
+            (tmp_scripts / "bad_branch.py").write_text(
+                "def check(t_type, prov):\n"
+                "    if t_type == 'rail' and prov:\n"
+                "        if prov == '12306':\n"
+                "            return 1\n"
+                "        elif t_type in ('ferry', 'coach', 'transit_pass'):\n"
+                "            return 2\n"
+                "    return 0\n",
+                encoding="utf-8",
+            )
+            branch_errs = hygiene.check_unreachable_branches(tmp_scripts)
+            self.assertTrue(any("t_type in ('ferry', 'coach', 'transit_pass')" in e for e in branch_errs), branch_errs)
+
+            # 2. Bare urllib.error.URLError without TimeoutError/OSError (C7 regression class)
+            (tmp_scripts / "bad_urllib.py").write_text(
+                "import urllib.error, urllib.request\n"
+                "def fetch(url):\n"
+                "    try:\n"
+                "        return urllib.request.urlopen(url).read()\n"
+                "    except urllib.error.URLError:\n"
+                "        return b''\n",
+                encoding="utf-8",
+            )
+            timeout_errs = hygiene.check_urllib_timeout_handlers(tmp_scripts)
+            self.assertTrue(any("bad_urllib.py" in e and "TimeoutError" in e for e in timeout_errs), timeout_errs)
+
+            # 3. Untracked *_source_id in collector or v2 fixture (H2/A3 regression class)
+            (tmp_scripts / "overseas_transit.py").write_text(
+                "def build():\n    return {'ghost_source_id': 'src-1'}\n",
+                encoding="utf-8",
+            )
+            (tmp_fixtures_v2 / "sample.json").write_text(
+                '{\n  "ticket": {"untracked_source_id": "src-2"}\n}\n',
+                encoding="utf-8",
+            )
+            sid_errs = hygiene.check_source_id_ref_sync(tmp_root)
+            self.assertTrue(any("ghost_source_id" in e for e in sid_errs), sid_errs)
+            self.assertTrue(any("untracked_source_id" in e for e in sid_errs), sid_errs)
+
+            # 4. Documented CLI flag mismatch (H5/C3 regression class)
+            (tmp_scripts / "demo_cli.py").write_text(
+                "import argparse\n"
+                "p = argparse.ArgumentParser()\n"
+                "p.add_argument('--real-flag')\n"
+                "p.parse_args()\n",
+                encoding="utf-8",
+            )
+            (tmp_refs / "guide.md").write_text(
+                "```bash\npython3 scripts/demo_cli.py --real-flag x --bogus-flag y\n```\n",
+                encoding="utf-8",
+            )
+            cli_errs = hygiene.check_doc_cli_flags(tmp_root)
+            self.assertTrue(any("--bogus-flag" in e for e in cli_errs), cli_errs)
+
+            # 5. Minified single-line v2 JSON fixture
+            blob = json.dumps({"trip": {"title": "x" * 140, "days": 3}})
+            (tmp_fixtures_v2 / "minified.json").write_text(blob + "\n", encoding="utf-8")
+            fmt_errs = hygiene.check_v2_fixture_formatting(tmp_root)
+            self.assertTrue(any("minified.json" in e for e in fmt_errs), fmt_errs)
 
     def test_selftest_no_chrome_flag_and_mutual_exclusion(self) -> None:
         # --no-chrome and --require-chrome are mutually exclusive

@@ -1,0 +1,1648 @@
+{
+  "cost_comparison": {
+    "blocked_contenders": [],
+    "fx_rates_used": [
+      {
+        "base": "CNY",
+        "disclaimer": "参考中间汇率（倒数折算零隐性汇差），实际消费受发卡行货币转换费与清算当日汇率影响。",
+        "quote": "JPY",
+        "rate": "21.18",
+        "rate_date": "2026-10-01",
+        "rate_type": "reference_mid",
+        "retrieved_at": "2026-10-01T09:00:00+08:00",
+        "source_id": "src-fx-frankfurter-jp"
+      }
+    ],
+    "options": [
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "票段 tkt-shinkansen-tyo-osa 采用参考价格区间估算（13870–14920 JPY）。",
+          "市内交通按 1200 JPY/天 × 6 天估算。"
+        ],
+        "components": {
+          "hotels": "5439.09",
+          "hub_transfers": "269.12",
+          "local_transit": "339.94",
+          "tickets": "7789.99"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 1042,
+          "driving_fatigue": "none",
+          "in_destination_driving_min": 0,
+          "max_daily_driving_min": 0,
+          "self_transfer_count": 0,
+          "total_driving_km": 0.0,
+          "total_driving_min": 0,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "直飞 + 东海道新干线（のぞみ）",
+        "not_applicable_reason": null,
+        "option_id": "opt-flight-shinkansen",
+        "original_currency_components": {
+          "hotels": {
+            "JPY": "115200"
+          },
+          "hub_transfers": {
+            "JPY": "5700"
+          },
+          "local_transit": {
+            "JPY": "7200"
+          },
+          "tickets": {
+            "CNY": "6400.00",
+            "JPY": "29440"
+          }
+        },
+        "original_currency_totals": {
+          "CNY": "6400.00",
+          "JPY": "157540"
+        },
+        "scores": {
+          "badges": [
+            "估算推荐",
+            "最低总价",
+            "最快门到门",
+            "免驾车",
+            "零中转",
+            "区间估算"
+          ],
+          "cost": 100.0,
+          "driving_comfort": 100.0,
+          "duration": 100.0,
+          "total": 100.0,
+          "transfers": 100.0
+        },
+        "status": "estimated",
+        "template": "flight_transit",
+        "total": "13838.14",
+        "total_range": {
+          "max": "13857.03",
+          "min": "13757.88"
+        }
+      },
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "市内交通按 1200 JPY/天 × 6 天估算。"
+        ],
+        "components": {
+          "hotels": "5439.09",
+          "hub_transfers": "470.25",
+          "local_transit": "339.94",
+          "tickets": "8175.26"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 1125,
+          "driving_fatigue": "none",
+          "in_destination_driving_min": 0,
+          "max_daily_driving_min": 0,
+          "self_transfer_count": 0,
+          "total_driving_km": 0.0,
+          "total_driving_min": 0,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "直飞 + 日本国内航班（羽田飞伊丹）",
+        "not_applicable_reason": null,
+        "option_id": "opt-flight-domestic-jp",
+        "original_currency_components": {
+          "hotels": {
+            "JPY": "115200"
+          },
+          "hub_transfers": {
+            "JPY": "9960"
+          },
+          "local_transit": {
+            "JPY": "7200"
+          },
+          "tickets": {
+            "CNY": "6400.00",
+            "JPY": "37600"
+          }
+        },
+        "original_currency_totals": {
+          "CNY": "6400.00",
+          "JPY": "169960"
+        },
+        "scores": {
+          "badges": [
+            "免驾车",
+            "零中转"
+          ],
+          "cost": 95.9,
+          "driving_comfort": 100.0,
+          "duration": 92.6,
+          "total": 96.2,
+          "transfers": 100.0
+        },
+        "status": "complete",
+        "template": "custom",
+        "total": "14424.54",
+        "total_range": null
+      },
+      {
+        "applicability": "not_applicable",
+        "assumptions": [],
+        "components": {},
+        "is_blocked_contender": false,
+        "metrics": {},
+        "missing_required": [],
+        "name": "直飞 + 日本当地租车自驾",
+        "not_applicable_reason": "CN -> JP 驾照红线硬拦截：中国大陆未加入 1949 日内瓦道路交通公约，持中国大陆驾照及任何商业翻译件/IAA/IDL 在日本均无法合法自驾。",
+        "option_id": "opt-jp-rental",
+        "original_currency_components": {},
+        "original_currency_totals": {},
+        "scores": null,
+        "status": "not_applicable",
+        "template": "flight_rental",
+        "total": null,
+        "total_range": null
+      }
+    ],
+    "priority_profile": "balanced",
+    "recommendation_status": "estimated_recommended",
+    "recommendation_summary": {
+      "headline_zh": "区间估算推荐「直飞 + 东海道新干线（のぞみ）」（均衡优先，综合分 100.0，估算总额 13838.14 CNY（区间 13757.88–13857.03 CNY））。",
+      "reasons_zh": [
+        "在「均衡优先」权重下综合得分 100.0（成本 100.0 / 耗时 100.0 / 中转 100.0 / 驾驶轻松度 100.0）。",
+        "门到门耗时约 17小时22分钟，中转 0 次（自助中转 0 次），驾驶疲劳等级为无驾驶。"
+      ],
+      "vs_fastest": "为当前全部可比方案中门到门耗时最短方案（17小时22分钟）。",
+      "vs_lowest_cost": "为当前全部可比方案中总价最低方案（13838.14 CNY）。"
+    },
+    "recommended_option_id": "opt-flight-shinkansen",
+    "schema_version": "cost_comparison.v2",
+    "settlement_currency": "CNY",
+    "weights": {
+      "cost": 40,
+      "driving_comfort": 15,
+      "duration": 30,
+      "transfers": 15
+    }
+  },
+  "cost_inputs": {
+    "by_option": {
+      "opt-flight-domestic-jp": {
+        "local_transit_per_day": {
+          "amount": "1200",
+          "currency": "JPY"
+        }
+      },
+      "opt-flight-shinkansen": {
+        "local_transit_per_day": {
+          "amount": "1200",
+          "currency": "JPY"
+        }
+      }
+    },
+    "meals_per_person_per_day": {
+      "amount": "4500",
+      "currency": "JPY"
+    }
+  },
+  "daily_plan_option_id": "opt-flight-shinkansen",
+  "daily_plans": [
+    {
+      "base_place": {
+        "jurisdiction": "CN",
+        "local_name": "Shanghai",
+        "name_zh": "上海",
+        "timezone": "Asia/Shanghai"
+      },
+      "date": "2026-10-10",
+      "day_index": 1,
+      "food_recommendations": [],
+      "leg_ids": [
+        "leg-jp-out"
+      ],
+      "lodging": {
+        "leg_id": "leg-jp-out",
+        "name": "红眼航班 MU575 机上过夜",
+        "source_id": "src-kiwi-jp",
+        "type": "in_transit"
+      },
+      "notes": [
+        "已预订 10 月 10 日起算的早到提前入住夜，凌晨落地羽田后可直接入住新宿酒店补觉。"
+      ],
+      "timeline": [
+        {
+          "activity": "浦东机场 T1 国际航班值机、托运与边检安检",
+          "kind": "buffer",
+          "leg_id": "leg-jp-out",
+          "source_id": "src-kiwi-jp",
+          "time": "21:15-23:55"
+        },
+        {
+          "activity": "红眼航班 MU575 上海浦东 -> 东京羽田（次日凌晨落地）",
+          "end_day_offset": 1,
+          "end_timezone": "Asia/Tokyo",
+          "kind": "transport",
+          "leg_id": "leg-jp-out",
+          "source_id": "src-kiwi-jp",
+          "ticket_id": "tkt-pvg-hnd-redeye",
+          "time": "23:55-04:05"
+        }
+      ],
+      "timezone": "Asia/Shanghai",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-10",
+        "source_id": "src-openmeteo-jp",
+        "summary": "多云，17-23°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "JP",
+        "local_name": "東京 · Tokyo",
+        "name_zh": "东京",
+        "timezone": "Asia/Tokyo"
+      },
+      "date": "2026-10-11",
+      "day_index": 2,
+      "food_recommendations": [
+        {
+          "area_or_address": "東京都新宿区新宿 3-34-11 ピースビル B1F",
+          "category": "豚骨拉面",
+          "local_name": "一蘭 新宿中央東口店",
+          "name": "一兰拉面新宿中央东口店",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "2400",
+            "min": "1500"
+          },
+          "reason": "单人味集中格间，可定制面条硬度与汤底浓淡",
+          "source_id": "src-tomtom-jp"
+        },
+        {
+          "area_or_address": "東京都新宿区西新宿 1-2",
+          "category": "居酒屋烧鸟",
+          "local_name": "新宿西口思い出横丁",
+          "name": "回忆横丁炭火烧鸟",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "3500",
+            "min": "2000"
+          },
+          "reason": "昭和风情炭火串烧小巷",
+          "source_id": "src-tomtom-jp"
+        },
+        {
+          "area_or_address": "東京都渋谷区千駄ヶ谷 3-63-1",
+          "category": "柚子拉面",
+          "local_name": "AFURI 原宿",
+          "name": "AFURI 柚子盐拉面原宿店",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "2200",
+            "min": "1400"
+          },
+          "reason": "清爽柚子盐汤底与炭烤叉烧",
+          "source_id": "src-tomtom-jp"
+        }
+      ],
+      "leg_ids": [
+        "leg-hnd-city"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 35.69,
+          "lon": 139.694
+        },
+        "hotel_id": "hotel-tokyo-shinjuku",
+        "name": "东京新宿京王广场酒店",
+        "source_id": "src-tripcom-jp-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "上午先在酒店充分补觉倒时差，下午安排平缓的明治神宫与表参道步行。"
+      ],
+      "timeline": [
+        {
+          "activity": "羽田机场 T3 入境审查（出示 Visit Japan Web）、取行李与通关",
+          "kind": "buffer",
+          "leg_id": "leg-jp-out",
+          "source_id": "src-kiwi-jp",
+          "time": "04:05-05:10"
+        },
+        {
+          "activity": "利木津巴士/电车前往新宿酒店办理早到直接入住休整",
+          "kind": "transport",
+          "leg_id": "leg-hnd-city",
+          "source_id": "src-transitous-jp",
+          "time": "05:30-06:10"
+        },
+        {
+          "activity": "明治神宫参道漫步与表参道建筑街区轻游",
+          "area": "原宿/明治神宫",
+          "coords": {
+            "lat": 35.676,
+            "lon": 139.699
+          },
+          "kind": "sightseeing",
+          "source_id": "src-tomtom-jp",
+          "time": "13:30-17:30"
+        }
+      ],
+      "timezone": "Asia/Tokyo",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-11",
+        "source_id": "src-openmeteo-jp",
+        "summary": "晴，15-22°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "JP",
+        "local_name": "東京 · Tokyo",
+        "name_zh": "东京",
+        "timezone": "Asia/Tokyo"
+      },
+      "date": "2026-10-12",
+      "day_index": 3,
+      "food_recommendations": [
+        {
+          "area_or_address": "東京都台東区西浅草 3-1-12",
+          "category": "寿喜烧",
+          "local_name": "浅草今半 国際通り本店",
+          "name": "浅草今半国际通本店",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "7500",
+            "min": "4500"
+          },
+          "reason": "百年老店午间黑毛和牛寿喜烧套餐",
+          "source_id": "src-tomtom-jp"
+        },
+        {
+          "area_or_address": "東京都新宿区西新宿 1-5-1",
+          "category": "日式烤肉",
+          "local_name": "叙々苑 新宿西口ハルク店",
+          "name": "叙叙苑新宿西口店",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "8500",
+            "min": "5000"
+          },
+          "reason": "经典和牛烤肉与牛舌拼盘",
+          "source_id": "src-tomtom-jp"
+        },
+        {
+          "area_or_address": "東京都台東区浅草 1-38-10",
+          "category": "江户前天妇罗",
+          "local_name": "大黒家天麩羅 本店",
+          "name": "大黑家天妇罗浅草本店",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "3200",
+            "min": "2000"
+          },
+          "reason": "芝麻油现炸浓汁天妇罗盖饭",
+          "source_id": "src-tomtom-jp"
+        }
+      ],
+      "leg_ids": [],
+      "lodging": {
+        "coords": {
+          "lat": 35.69,
+          "lon": 139.694
+        },
+        "hotel_id": "hotel-tokyo-shinjuku",
+        "name": "东京新宿京王广场酒店",
+        "source_id": "src-tripcom-jp-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "SHIBUYA SKY 日落时段门票热门，建议提前 2 周以上在官网预约。"
+      ],
+      "timeline": [
+        {
+          "activity": "浅草寺雷门、仲见世通与隅田川畔漫步",
+          "area": "浅草",
+          "coords": {
+            "lat": 35.714,
+            "lon": 139.796
+          },
+          "kind": "sightseeing",
+          "source_id": "src-tomtom-jp",
+          "time": "09:30-12:00"
+        },
+        {
+          "activity": "SHIBUYA SKY 日落观景台俯瞰东京全景",
+          "area": "涩谷/六本木",
+          "coords": {
+            "lat": 35.658,
+            "lon": 139.702
+          },
+          "kind": "sightseeing",
+          "source_id": "src-tomtom-jp",
+          "time": "14:30-18:00"
+        }
+      ],
+      "timezone": "Asia/Tokyo",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-12",
+        "source_id": "src-openmeteo-jp",
+        "summary": "晴间多云，15-23°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "JP",
+        "local_name": "大阪 · Osaka",
+        "name_zh": "大阪",
+        "timezone": "Asia/Tokyo"
+      },
+      "date": "2026-10-13",
+      "day_index": 4,
+      "food_recommendations": [
+        {
+          "area_or_address": "大阪府大阪市中央区道頓堀 1-6-18",
+          "category": "怀石蟹料理",
+          "local_name": "かに道楽 道頓堀本店",
+          "name": "蟹道乐道顿堀本店",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "10000",
+            "min": "6000"
+          },
+          "reason": "大阪地标雪蟹怀石，建议提前在线订位",
+          "source_id": "src-tomtom-jp"
+        },
+        {
+          "area_or_address": "大阪府大阪市中央区道頓堀 1-4-15",
+          "category": "大阪烧",
+          "local_name": "美津の お好み焼き",
+          "name": "美津のお好み焼き",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "2800",
+            "min": "1800"
+          },
+          "reason": "米其林必比登推荐老字号山药烧",
+          "source_id": "src-tomtom-jp"
+        }
+      ],
+      "leg_ids": [
+        "leg-shinkansen"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 34.664,
+          "lon": 135.501
+        },
+        "hotel_id": "hotel-osaka-namba",
+        "name": "大阪难波瑞士南海酒店",
+        "source_id": "src-tripcom-jp-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "三边和 160-250cm 的特大行李乘坐东海道新干线须通过 SmartEX 提前免费预约末排特大行李席。"
+      ],
+      "timeline": [
+        {
+          "activity": "东京站东海道新干线闸机进站购便当候车",
+          "kind": "buffer",
+          "leg_id": "leg-shinkansen",
+          "source_id": "src-official-smartex",
+          "time": "09:20-10:00"
+        },
+        {
+          "activity": "东海道新干线 のぞみ 27 东京 -> 新大阪（晴天右侧 E 座可眺望富士山）",
+          "kind": "transport",
+          "leg_id": "leg-shinkansen",
+          "source_id": "src-official-smartex",
+          "ticket_id": "tkt-shinkansen-tyo-osa",
+          "time": "10:00-12:27"
+        },
+        {
+          "activity": "新大阪站出站换乘地铁御堂筋线前往难波酒店",
+          "kind": "buffer",
+          "leg_id": "leg-shinkansen",
+          "source_id": "src-official-smartex",
+          "time": "12:27-12:45"
+        },
+        {
+          "activity": "道顿堀运河、法善寺横丁与心斋桥商业街夜游",
+          "area": "道顿堀/心斋桥",
+          "coords": {
+            "lat": 34.668,
+            "lon": 135.501
+          },
+          "kind": "sightseeing",
+          "source_id": "src-tomtom-jp",
+          "time": "15:00-18:30"
+        }
+      ],
+      "timezone": "Asia/Tokyo",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-13",
+        "source_id": "src-openmeteo-jp",
+        "summary": "多云，16-24°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "JP",
+        "local_name": "大阪 · Osaka",
+        "name_zh": "大阪",
+        "timezone": "Asia/Tokyo"
+      },
+      "date": "2026-10-14",
+      "day_index": 5,
+      "food_recommendations": [
+        {
+          "area_or_address": "大阪府大阪市中央区日本橋 1-22-25",
+          "category": "海鲜刺身",
+          "local_name": "黒門三平（黒門市場）",
+          "name": "黑门三平海鲜市场",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "4500",
+            "min": "2500"
+          },
+          "reason": "现切金枪鱼刺身与炙烤扇贝",
+          "source_id": "src-tomtom-jp"
+        },
+        {
+          "area_or_address": "大阪府大阪市中央区道頓堀 1-6-4",
+          "category": "大阪炸串",
+          "local_name": "元祖串かつ だるま 道頓堀店",
+          "name": "达摩炸串道顿堀店",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "3200",
+            "min": "2000"
+          },
+          "reason": "经典酥脆大阪串炸套餐",
+          "source_id": "src-tomtom-jp"
+        },
+        {
+          "area_or_address": "大阪府大阪市中央区西心斎橋 2-7-27",
+          "category": "日式洋食",
+          "local_name": "北極星 心斎橋本店",
+          "name": "北极星蛋包饭心斋桥本店",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "2200",
+            "min": "1400"
+          },
+          "reason": "百年老店招牌滑嫩蛋包饭",
+          "source_id": "src-tomtom-jp"
+        }
+      ],
+      "leg_ids": [],
+      "lodging": {
+        "coords": {
+          "lat": 34.664,
+          "lon": 135.501
+        },
+        "hotel_id": "hotel-osaka-namba",
+        "name": "大阪难波瑞士南海酒店",
+        "source_id": "src-tripcom-jp-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "大阪城与梅田均可凭 ICOCA 刷卡直达，轻松避免市区停车难题。"
+      ],
+      "timeline": [
+        {
+          "activity": "大阪城天守阁与西之丸庭园游览",
+          "area": "大阪城公园",
+          "coords": {
+            "lat": 34.687,
+            "lon": 135.526
+          },
+          "kind": "sightseeing",
+          "source_id": "src-tomtom-jp",
+          "time": "09:30-12:00"
+        },
+        {
+          "activity": "梅田蓝天大厦空中庭园展望台与中之岛建筑漫步",
+          "area": "梅田",
+          "coords": {
+            "lat": 34.705,
+            "lon": 135.49
+          },
+          "kind": "sightseeing",
+          "source_id": "src-tomtom-jp",
+          "time": "14:30-17:30"
+        }
+      ],
+      "timezone": "Asia/Tokyo",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-14",
+        "source_id": "src-openmeteo-jp",
+        "summary": "晴，16-24°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "JP",
+        "local_name": "大阪 · Osaka",
+        "name_zh": "大阪",
+        "timezone": "Asia/Tokyo"
+      },
+      "date": "2026-10-15",
+      "day_index": 6,
+      "food_recommendations": [
+        {
+          "area_or_address": "大阪府大阪市中央区難波 3-1-34",
+          "category": "大阪咖喱饭",
+          "local_name": "自由軒 難波本店",
+          "name": "自由轩难波本店",
+          "poi_source_id": "src-tomtom-jp",
+          "price_hint": {
+            "currency": "JPY",
+            "max": "1600",
+            "min": "1000"
+          },
+          "reason": "明治创业百年招牌月见名物咖喱饭，临行前快餐方便",
+          "source_id": "src-tomtom-jp"
+        }
+      ],
+      "leg_ids": [
+        "leg-osa-kix",
+        "leg-jp-ret"
+      ],
+      "lodging": {
+        "leg_id": "leg-jp-ret",
+        "name": "返抵上海",
+        "type": "return_home"
+      },
+      "notes": [
+        "关西国际机场国际线安检排队较长，务必提前 2.5 小时以上抵达 T1 航站楼。"
+      ],
+      "timeline": [
+        {
+          "activity": "难波公园屋顶花园最后采购伴手礼",
+          "area": "难波公园",
+          "coords": {
+            "lat": 34.661,
+            "lon": 135.502
+          },
+          "kind": "sightseeing",
+          "source_id": "src-tomtom-jp",
+          "time": "10:00-11:30"
+        },
+        {
+          "activity": "南海电铁 Rapi:t 特急 难波 -> 关西国际机场 T1",
+          "kind": "transport",
+          "leg_id": "leg-osa-kix",
+          "source_id": "src-transitous-jp",
+          "time": "12:50-13:35"
+        },
+        {
+          "activity": "关西机场国际值机、免税核验与出境安检（预留 165 分钟）",
+          "kind": "buffer",
+          "leg_id": "leg-jp-ret",
+          "source_id": "src-kiwi-jp",
+          "time": "13:45-16:30"
+        },
+        {
+          "activity": "航班 MU516 大阪关西 -> 上海浦东",
+          "end_day_offset": 0,
+          "end_timezone": "Asia/Shanghai",
+          "kind": "transport",
+          "leg_id": "leg-jp-ret",
+          "source_id": "src-kiwi-jp",
+          "ticket_id": "tkt-kix-pvg-ret",
+          "time": "16:30-18:10"
+        },
+        {
+          "activity": "浦东机场入境边检、提取行李后乘车返家",
+          "kind": "buffer",
+          "leg_id": "leg-jp-ret",
+          "source_id": "src-kiwi-jp",
+          "time": "18:10-19:15",
+          "timezone": "Asia/Shanghai"
+        }
+      ],
+      "timezone": "Asia/Tokyo",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-15",
+        "source_id": "src-openmeteo-jp",
+        "summary": "晴间多云，16-23°C"
+      }
+    }
+  ],
+  "energy_plan": {
+    "options": [],
+    "primary_option_id": "opt-flight-shinkansen",
+    "schema_version": "energy_plan.v2",
+    "scope": "primary_option"
+  },
+  "fx_rates": [
+    {
+      "base": "CNY",
+      "disclaimer": "参考中间汇率（倒数折算零隐性汇差），实际消费受发卡行货币转换费与清算当日汇率影响。",
+      "quote": "JPY",
+      "rate": "21.18",
+      "rate_date": "2026-10-01",
+      "rate_type": "reference_mid",
+      "retrieved_at": "2026-10-01T09:00:00+08:00",
+      "source_id": "src-fx-frankfurter-jp"
+    }
+  ],
+  "generated_at": "2026-10-01T09:00:00+08:00",
+  "hotels": [
+    {
+      "address": "東京都新宿区西新宿 2-2-1",
+      "check_in": "2026-10-10",
+      "check_out": "2026-10-13",
+      "city": "东京",
+      "coords": {
+        "lat": 35.69,
+        "lon": 139.694
+      },
+      "extra_taxes_per_night": {
+        "amount": "200",
+        "currency": "JPY"
+      },
+      "id": "hotel-tokyo-shinjuku",
+      "includes_early_checkin_night": true,
+      "jurisdiction": "JP",
+      "local_name": "京王プラザホテル東京",
+      "name": "东京新宿京王广场酒店",
+      "nightly_rate": {
+        "amount": "22000",
+        "currency": "JPY"
+      },
+      "nights": 3,
+      "parking_note": "住客停车 JPY 2,000/晚，新宿站步行 5 分钟乘轨道交通更便捷",
+      "poi_source_id": "src-tomtom-jp",
+      "rating": "4.6",
+      "rooms": 1,
+      "source_id": "src-tripcom-jp-hotel",
+      "taxes_included": false
+    },
+    {
+      "address": "大阪府大阪市中央区難波 5-1-60",
+      "check_in": "2026-10-13",
+      "check_out": "2026-10-15",
+      "city": "大阪",
+      "coords": {
+        "lat": 34.664,
+        "lon": 135.501
+      },
+      "extra_taxes_per_night": {
+        "amount": "300",
+        "currency": "JPY"
+      },
+      "id": "hotel-osaka-namba",
+      "jurisdiction": "JP",
+      "local_name": "スイスホテル南海大阪",
+      "name": "大阪难波瑞士南海酒店",
+      "nightly_rate": {
+        "amount": "24000",
+        "currency": "JPY"
+      },
+      "nights": 2,
+      "parking_note": "直通南海难波站与地铁御堂筋线，乘 Rapi:t 直达关西机场",
+      "poi_source_id": "src-tomtom-jp",
+      "rating": "4.7",
+      "rooms": 1,
+      "source_id": "src-tripcom-jp-hotel",
+      "taxes_included": false
+    }
+  ],
+  "risks": [
+    {
+      "code": "driver_license_ineligible",
+      "details": "经 scripts/driving_rules_registry.py 核验，中国大陆未加入 1949 日内瓦公约，持内地驾照与任何商业翻译件/IAA/IDL 在日本均无法合法自驾，已依法将租车方案标记为 not_applicable。",
+      "option_id": "opt-jp-rental",
+      "severity": "high",
+      "title": "CN -> JP 驾照红线拦截：日本租车自驾不适用"
+    }
+  ],
+  "routes": [
+    {
+      "destination": {
+        "jurisdiction": "JP",
+        "local_name": "東京 · Tokyo",
+        "name_zh": "东京",
+        "timezone": "Asia/Tokyo"
+      },
+      "distance_km": 22.0,
+      "duration_min": 40,
+      "fare": {
+        "amount": "1400",
+        "currency": "JPY"
+      },
+      "id": "route-hnd-shinjuku",
+      "mode": "public_transit",
+      "origin": {
+        "code": "HND",
+        "jurisdiction": "JP",
+        "local_name": "東京国際空港（羽田）",
+        "name_zh": "东京羽田机场",
+        "terminal": "T3",
+        "timezone": "Asia/Tokyo"
+      },
+      "source_id": "src-transitous-jp",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "code": "HND",
+        "jurisdiction": "JP",
+        "local_name": "東京国際空港（羽田）",
+        "name_zh": "东京羽田机场",
+        "terminal": "T3",
+        "timezone": "Asia/Tokyo"
+      },
+      "distance_km": 22.0,
+      "duration_min": 45,
+      "fare": {
+        "amount": "1400",
+        "currency": "JPY"
+      },
+      "id": "route-shinjuku-hnd-dom",
+      "mode": "public_transit",
+      "origin": {
+        "jurisdiction": "JP",
+        "local_name": "東京 · Tokyo",
+        "name_zh": "东京",
+        "timezone": "Asia/Tokyo"
+      },
+      "source_id": "src-transitous-jp",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "JP",
+        "local_name": "大阪 · Osaka",
+        "name_zh": "大阪",
+        "timezone": "Asia/Tokyo"
+      },
+      "distance_km": 17.0,
+      "duration_min": 35,
+      "fare": {
+        "amount": "730",
+        "currency": "JPY"
+      },
+      "id": "route-itm-namba",
+      "mode": "public_transit",
+      "origin": {
+        "code": "ITM",
+        "jurisdiction": "JP",
+        "local_name": "大阪国際空港（伊丹）",
+        "name_zh": "大阪伊丹机场",
+        "terminal": "Main",
+        "timezone": "Asia/Tokyo"
+      },
+      "source_id": "src-transitous-jp",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "code": "KIX",
+        "jurisdiction": "JP",
+        "local_name": "関西国際空港",
+        "name_zh": "大阪关西机场",
+        "terminal": "T1",
+        "timezone": "Asia/Tokyo"
+      },
+      "distance_km": 48.0,
+      "duration_min": 45,
+      "fare": {
+        "amount": "1450",
+        "currency": "JPY"
+      },
+      "id": "route-osaka-kix",
+      "mode": "public_transit",
+      "origin": {
+        "jurisdiction": "JP",
+        "local_name": "大阪 · Osaka",
+        "name_zh": "大阪",
+        "timezone": "Asia/Tokyo"
+      },
+      "source_id": "src-transitous-jp",
+      "travel_regions": [
+        "overseas"
+      ]
+    }
+  ],
+  "schema_version": "trip_bundle.v2",
+  "sources": [
+    {
+      "details": "MU575 PVG->HND CNY 1650；MU516 KIX->PVG CNY 1550；NH21 HND->ITM JPY 18800（含税含托运行李）",
+      "id": "src-kiwi-jp",
+      "label": "Kiwi 中日往返与日本国内对比航班报价",
+      "provider": "Kiwi.com MCP",
+      "provider_id": "kiwi_flights",
+      "retrieved_at": "2026-10-01T09:00:00+08:00"
+    },
+    {
+      "details": "东京 -> 新大阪 のぞみ 指定席参考区间 JPY 13,870-14,920（标准票价参考 JPY 14,720）",
+      "id": "src-official-smartex",
+      "label": "JR Central SmartEX 东海道新干线参考票价区间",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-01T09:00:00+08:00",
+      "url": "https://smart-ex.jp/"
+    },
+    {
+      "attribution": "Routing by Transitous / MOTIS (public GTFS feeds)",
+      "details": "羽田/伊丹/关西机场轨道接驳方案，Routing by Transitous / MOTIS (public GTFS feeds)",
+      "id": "src-transitous-jp",
+      "label": "Transitous 日本机场铁路接驳时刻",
+      "provider": "Transitous / MOTIS",
+      "provider_id": "transitous",
+      "retrieved_at": "2026-10-01T09:00:00+08:00"
+    },
+    {
+      "details": "2026-10-01 参考中间汇率：1 CNY = 21.18 JPY",
+      "id": "src-fx-frankfurter-jp",
+      "label": "Frankfurter v2 日元倒数汇率快照",
+      "provider": "Frankfurter (ECB)",
+      "provider_id": "frankfurter",
+      "retrieved_at": "2026-10-01T09:00:00+08:00"
+    },
+    {
+      "attribution": "© TomTom",
+      "details": "新宿/浅草/道顿堀/梅田 POI 坐标核验，© TomTom",
+      "id": "src-tomtom-jp",
+      "label": "TomTom 东京、大阪酒店与餐饮 POI 核验",
+      "provider": "TomTom Maps MCP",
+      "provider_id": "tomtom_maps",
+      "retrieved_at": "2026-10-01T09:00:00+08:00"
+    },
+    {
+      "details": "新宿京王含早到夜 3 晚 JPY 22,000/晚 + JPY 200 住宿税；大阪南海 2 晚 JPY 24,000/晚 + JPY 300 住宿税",
+      "id": "src-tripcom-jp-hotel",
+      "label": "Trip.com 东京与大阪酒店离线快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-10-01T09:00:00+08:00"
+    },
+    {
+      "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)",
+      "covered_dates": [
+        "2026-10-10",
+        "2026-10-11",
+        "2026-10-12",
+        "2026-10-13",
+        "2026-10-14",
+        "2026-10-15"
+      ],
+      "details": "2026-10-10..2026-10-15 东京与大阪预报，Weather data by Open-Meteo.com (CC BY 4.0)",
+      "id": "src-openmeteo-jp",
+      "label": "Open-Meteo 日本 6 日天气预报",
+      "provider": "Open-Meteo",
+      "provider_id": "open_meteo",
+      "retrieved_at": "2026-10-01T09:00:00+08:00"
+    },
+    {
+      "details": "中国大陆护照短期滞在签证与 Visit Japan Web 申报核验",
+      "id": "src-official-jp-mofa",
+      "label": "日本外务省签证与 Visit Japan Web 官方入口",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-01T09:00:00+08:00",
+      "url": "https://www.mofa.go.jp/j_info/visit/visa/"
+    },
+    {
+      "details": "支付、通讯、Type A 100V 电源与 110/119 紧急电话基线",
+      "id": "src-bundled-jp",
+      "label": "日本稳定实用基线",
+      "provider": "Bundled reference",
+      "provider_id": "bundled_reference",
+      "retrieved_at": "2026-10-01T09:00:00+08:00"
+    }
+  ],
+  "tickets": [
+    {
+      "arrive_at": "2026-10-11T04:05:00+09:00",
+      "carrier": "中国东方航空",
+      "count": 2,
+      "depart_at": "2026-10-10T23:55:00+08:00",
+      "destination_hub": {
+        "code": "HND",
+        "jurisdiction": "JP",
+        "local_name": "東京国際空港（羽田）",
+        "name_zh": "东京羽田机场",
+        "terminal": "T3",
+        "timezone": "Asia/Tokyo"
+      },
+      "duration_min": 190,
+      "fare": {
+        "amount": "1650",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "2x23kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前可改签补差价"
+        },
+        "stops": 0
+      },
+      "id": "tkt-pvg-hnd-redeye",
+      "origin_hub": {
+        "code": "PVG",
+        "jurisdiction": "CN",
+        "local_name": "Shanghai Pudong Intl",
+        "name_zh": "上海浦东国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "Kiwi.com MCP",
+      "service_no": "MU575",
+      "source_id": "src-kiwi-jp",
+      "taxes_included": true,
+      "transport_type": "flight"
+    },
+    {
+      "arrive_at": "2026-10-13T12:27:00+09:00",
+      "cabin_or_class": "ordinary_reserved",
+      "carrier": "JR Central",
+      "count": 2,
+      "depart_at": "2026-10-13T10:00:00+09:00",
+      "destination_hub": {
+        "jurisdiction": "JP",
+        "local_name": "大阪 · Osaka",
+        "name_zh": "大阪",
+        "timezone": "Asia/Tokyo"
+      },
+      "duration_min": 147,
+      "fare": {
+        "amount": "14720",
+        "currency": "JPY"
+      },
+      "fare_range": {
+        "currency": "JPY",
+        "max": "14920",
+        "min": "13870"
+      },
+      "fare_status": "reference_range",
+      "id": "tkt-shinkansen-tyo-osa",
+      "origin_hub": {
+        "jurisdiction": "JP",
+        "local_name": "東京 · Tokyo",
+        "name_zh": "东京",
+        "timezone": "Asia/Tokyo"
+      },
+      "provider": "Official Government / Carrier Portal",
+      "service_no": "Nozomi 27",
+      "source_id": "src-official-smartex",
+      "taxes_included": true,
+      "transport_type": "rail"
+    },
+    {
+      "arrive_at": "2026-10-13T12:10:00+09:00",
+      "carrier": "ANA 全日空",
+      "count": 2,
+      "depart_at": "2026-10-13T11:00:00+09:00",
+      "destination_hub": {
+        "code": "ITM",
+        "jurisdiction": "JP",
+        "local_name": "大阪国際空港（伊丹）",
+        "name_zh": "大阪伊丹机场",
+        "terminal": "Main",
+        "timezone": "Asia/Tokyo"
+      },
+      "duration_min": 70,
+      "fare": {
+        "amount": "18800",
+        "currency": "JPY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "20kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前可改签补差价"
+        },
+        "stops": 0
+      },
+      "id": "tkt-hnd-itm-dom",
+      "origin_hub": {
+        "code": "HND",
+        "jurisdiction": "JP",
+        "local_name": "東京国際空港（羽田）",
+        "name_zh": "东京羽田机场",
+        "terminal": "T3",
+        "timezone": "Asia/Tokyo"
+      },
+      "provider": "Kiwi.com MCP",
+      "service_no": "NH21",
+      "source_id": "src-kiwi-jp",
+      "taxes_included": true,
+      "transport_type": "flight"
+    },
+    {
+      "arrive_at": "2026-10-15T18:10:00+08:00",
+      "carrier": "中国东方航空",
+      "count": 2,
+      "depart_at": "2026-10-15T16:30:00+09:00",
+      "destination_hub": {
+        "code": "PVG",
+        "jurisdiction": "CN",
+        "local_name": "Shanghai Pudong Intl",
+        "name_zh": "上海浦东国际机场",
+        "terminal": "T1",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 160,
+      "fare": {
+        "amount": "1550",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "flight_details": {
+        "checked_baggage": {
+          "allowance": "2x23kg",
+          "extra_fee": null,
+          "included": true
+        },
+        "is_self_transfer": false,
+        "refund_change_policy": {
+          "status": "verified",
+          "summary": "起飞前可改签补差价"
+        },
+        "stops": 0
+      },
+      "id": "tkt-kix-pvg-ret",
+      "origin_hub": {
+        "code": "KIX",
+        "jurisdiction": "JP",
+        "local_name": "関西国際空港",
+        "name_zh": "大阪关西机场",
+        "terminal": "T1",
+        "timezone": "Asia/Tokyo"
+      },
+      "provider": "Kiwi.com MCP",
+      "service_no": "MU516",
+      "source_id": "src-kiwi-jp",
+      "taxes_included": true,
+      "transport_type": "flight"
+    }
+  ],
+  "transport_options": [
+    {
+      "applicability": "applicable",
+      "id": "opt-flight-shinkansen",
+      "legs": [
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CN",
+            "to_jurisdiction": "JP",
+            "type": "international"
+          },
+          "day_index": 1,
+          "destination": {
+            "code": "HND",
+            "jurisdiction": "JP",
+            "local_name": "東京国際空港（羽田）",
+            "name_zh": "东京羽田机场",
+            "terminal": "T3",
+            "timezone": "Asia/Tokyo"
+          },
+          "id": "leg-jp-out",
+          "mode": "flight",
+          "origin": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "tkt-pvg-hnd-redeye"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "JP",
+            "to_jurisdiction": "JP",
+            "type": "none"
+          },
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "JP",
+            "local_name": "東京 · Tokyo",
+            "name_zh": "东京",
+            "timezone": "Asia/Tokyo"
+          },
+          "id": "leg-hnd-city",
+          "mode": "public_transit",
+          "origin": {
+            "code": "HND",
+            "jurisdiction": "JP",
+            "local_name": "東京国際空港（羽田）",
+            "name_zh": "东京羽田机场",
+            "terminal": "T3",
+            "timezone": "Asia/Tokyo"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-hnd-shinjuku"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "JP",
+            "to_jurisdiction": "JP",
+            "type": "none"
+          },
+          "day_index": 4,
+          "destination": {
+            "jurisdiction": "JP",
+            "local_name": "大阪 · Osaka",
+            "name_zh": "大阪",
+            "timezone": "Asia/Tokyo"
+          },
+          "id": "leg-shinkansen",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "JP",
+            "local_name": "東京 · Tokyo",
+            "name_zh": "东京",
+            "timezone": "Asia/Tokyo"
+          },
+          "role": "intercity",
+          "ticket_id": "tkt-shinkansen-tyo-osa"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "JP",
+            "to_jurisdiction": "JP",
+            "type": "none"
+          },
+          "day_index": 6,
+          "destination": {
+            "code": "KIX",
+            "jurisdiction": "JP",
+            "local_name": "関西国際空港",
+            "name_zh": "大阪关西机场",
+            "terminal": "T1",
+            "timezone": "Asia/Tokyo"
+          },
+          "id": "leg-osa-kix",
+          "mode": "public_transit",
+          "origin": {
+            "jurisdiction": "JP",
+            "local_name": "大阪 · Osaka",
+            "name_zh": "大阪",
+            "timezone": "Asia/Tokyo"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-osaka-kix"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "JP",
+            "to_jurisdiction": "CN",
+            "type": "international"
+          },
+          "day_index": 6,
+          "destination": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-jp-ret",
+          "mode": "flight",
+          "origin": {
+            "code": "KIX",
+            "jurisdiction": "JP",
+            "local_name": "関西国際空港",
+            "name_zh": "大阪关西机场",
+            "terminal": "T1",
+            "timezone": "Asia/Tokyo"
+          },
+          "role": "return",
+          "ticket_id": "tkt-kix-pvg-ret"
+        }
+      ],
+      "name": "直飞 + 东海道新干线（のぞみ）",
+      "template": "flight_transit"
+    },
+    {
+      "applicability": "applicable",
+      "id": "opt-flight-domestic-jp",
+      "legs": [
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CN",
+            "to_jurisdiction": "JP",
+            "type": "international"
+          },
+          "day_index": 1,
+          "destination": {
+            "code": "HND",
+            "jurisdiction": "JP",
+            "local_name": "東京国際空港（羽田）",
+            "name_zh": "东京羽田机场",
+            "terminal": "T3",
+            "timezone": "Asia/Tokyo"
+          },
+          "id": "leg-alt-jp-out",
+          "mode": "flight",
+          "origin": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "tkt-pvg-hnd-redeye"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "JP",
+            "to_jurisdiction": "JP",
+            "type": "none"
+          },
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "JP",
+            "local_name": "東京 · Tokyo",
+            "name_zh": "东京",
+            "timezone": "Asia/Tokyo"
+          },
+          "id": "leg-alt-hnd-city",
+          "mode": "public_transit",
+          "origin": {
+            "code": "HND",
+            "jurisdiction": "JP",
+            "local_name": "東京国際空港（羽田）",
+            "name_zh": "东京羽田机场",
+            "terminal": "T3",
+            "timezone": "Asia/Tokyo"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-hnd-shinjuku"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "JP",
+            "to_jurisdiction": "JP",
+            "type": "none"
+          },
+          "day_index": 4,
+          "destination": {
+            "code": "HND",
+            "jurisdiction": "JP",
+            "local_name": "東京国際空港（羽田）",
+            "name_zh": "东京羽田机场",
+            "terminal": "T3",
+            "timezone": "Asia/Tokyo"
+          },
+          "id": "leg-alt-tyo-hnd",
+          "mode": "public_transit",
+          "origin": {
+            "jurisdiction": "JP",
+            "local_name": "東京 · Tokyo",
+            "name_zh": "东京",
+            "timezone": "Asia/Tokyo"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-shinjuku-hnd-dom"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "JP",
+            "to_jurisdiction": "JP",
+            "type": "none"
+          },
+          "day_index": 4,
+          "destination": {
+            "code": "ITM",
+            "jurisdiction": "JP",
+            "local_name": "大阪国際空港（伊丹）",
+            "name_zh": "大阪伊丹机场",
+            "terminal": "Main",
+            "timezone": "Asia/Tokyo"
+          },
+          "id": "leg-alt-hnd-itm",
+          "mode": "flight",
+          "origin": {
+            "code": "HND",
+            "jurisdiction": "JP",
+            "local_name": "東京国際空港（羽田）",
+            "name_zh": "东京羽田机场",
+            "terminal": "T3",
+            "timezone": "Asia/Tokyo"
+          },
+          "role": "intercity",
+          "ticket_id": "tkt-hnd-itm-dom"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "JP",
+            "to_jurisdiction": "JP",
+            "type": "none"
+          },
+          "day_index": 4,
+          "destination": {
+            "jurisdiction": "JP",
+            "local_name": "大阪 · Osaka",
+            "name_zh": "大阪",
+            "timezone": "Asia/Tokyo"
+          },
+          "id": "leg-alt-itm-osa",
+          "mode": "public_transit",
+          "origin": {
+            "code": "ITM",
+            "jurisdiction": "JP",
+            "local_name": "大阪国際空港（伊丹）",
+            "name_zh": "大阪伊丹机场",
+            "terminal": "Main",
+            "timezone": "Asia/Tokyo"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-itm-namba"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "JP",
+            "to_jurisdiction": "JP",
+            "type": "none"
+          },
+          "day_index": 6,
+          "destination": {
+            "code": "KIX",
+            "jurisdiction": "JP",
+            "local_name": "関西国際空港",
+            "name_zh": "大阪关西机场",
+            "terminal": "T1",
+            "timezone": "Asia/Tokyo"
+          },
+          "id": "leg-alt-osa-kix",
+          "mode": "public_transit",
+          "origin": {
+            "jurisdiction": "JP",
+            "local_name": "大阪 · Osaka",
+            "name_zh": "大阪",
+            "timezone": "Asia/Tokyo"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-osaka-kix"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "JP",
+            "to_jurisdiction": "CN",
+            "type": "international"
+          },
+          "day_index": 6,
+          "destination": {
+            "code": "PVG",
+            "jurisdiction": "CN",
+            "local_name": "Shanghai Pudong Intl",
+            "name_zh": "上海浦东国际机场",
+            "terminal": "T1",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-alt-jp-ret",
+          "mode": "flight",
+          "origin": {
+            "code": "KIX",
+            "jurisdiction": "JP",
+            "local_name": "関西国際空港",
+            "name_zh": "大阪关西机场",
+            "terminal": "T1",
+            "timezone": "Asia/Tokyo"
+          },
+          "role": "return",
+          "ticket_id": "tkt-kix-pvg-ret"
+        }
+      ],
+      "name": "直飞 + 日本国内航班（羽田飞伊丹）",
+      "template": "custom"
+    },
+    {
+      "applicability": "not_applicable",
+      "id": "opt-jp-rental",
+      "legs": [],
+      "name": "直飞 + 日本当地租车自驾",
+      "not_applicable_reason": "CN -> JP 驾照红线硬拦截：中国大陆未加入 1949 日内瓦道路交通公约，持中国大陆驾照及任何商业翻译件/IAA/IDL 在日本均无法合法自驾。",
+      "template": "flight_rental"
+    }
+  ],
+  "travel_prep": {
+    "disclaimer": "以上日本短期旅游签证、Visit Japan Web 申报与入境规则仅供参考，出发前请务必通过日本外务省官网、日本驻华使领馆及承运航司复核最新要求。",
+    "entry_advisories": [
+      {
+        "jurisdictions": [
+          "JP"
+        ],
+        "official_portal_url": "https://www.mofa.go.jp/j_info/visit/visa/",
+        "passport_basis": "CN",
+        "policy_summary": "中国大陆护照须提前办妥有效日本短期滞在签证；建议起飞前在 Visit Japan Web 完成入境审查与海关电子申报并截屏二维码。",
+        "recheck_before_departure": true,
+        "scope": "destination",
+        "source_id": "src-official-jp-mofa",
+        "title": "日本短期旅游签证与 Visit Japan Web 入境核验",
+        "verification_status": "official_source_checked"
+      }
+    ],
+    "practical_essentials": {
+      "connectivity": "提前购买日本 6 日不限速 eSIM 或开通国际漫游流量包。",
+      "emergency_and_local_rules": "报警 110 / 急救火警 119；电车内保持静音勿通话，街头垃圾桶极少建议随身备小垃圾袋。",
+      "payments": "大城市广泛支持 Apple Wallet Suica/ICOCA 交通卡与 Visa/Mastercard，拉面店、神社与市集建议随身备 JPY 10,000-20,000 现金。",
+      "power_and_plugs": "日本采用美标两脚扁插 Type A（100V，东日本 50Hz / 西日本 60Hz），手机电脑充电器通常宽压直插；三脚插头须配转接头。",
+      "source_id": "src-bundled-jp"
+    }
+  },
+  "trip": {
+    "border_crossing": {
+      "from_jurisdiction": "CN",
+      "override_reason": null,
+      "to_jurisdiction": "JP",
+      "type": "international"
+    },
+    "currency": "CNY",
+    "days": 6,
+    "destination": "东京、大阪",
+    "destinations": [
+      {
+        "jurisdiction": "JP",
+        "local_name": "東京 · Tokyo",
+        "name_zh": "东京",
+        "timezone": "Asia/Tokyo"
+      },
+      {
+        "jurisdiction": "JP",
+        "local_name": "大阪 · Osaka",
+        "name_zh": "大阪",
+        "timezone": "Asia/Tokyo"
+      }
+    ],
+    "end_date": "2026-10-15",
+    "origin": {
+      "jurisdiction": "CN",
+      "local_name": "Shanghai",
+      "name_zh": "上海",
+      "timezone": "Asia/Shanghai"
+    },
+    "preferences": {
+      "budget_tier": "comfort",
+      "compare_modes": [
+        "flight_transit",
+        "custom",
+        "flight_rental"
+      ],
+      "priority": "balanced"
+    },
+    "rooms": 1,
+    "start_date": "2026-10-10",
+    "title": "上海至东京、大阪6日红眼航班与新干线游（含日本驾照红线预筛）",
+    "travel_regions": [
+      "mainland_china",
+      "overseas"
+    ],
+    "traveler_documents": {
+      "driver_license_jurisdictions": [
+        "CN"
+      ],
+      "passport_jurisdictions": [
+        "CN"
+      ]
+    },
+    "travelers": 2
+  },
+  "vehicles": []
+}

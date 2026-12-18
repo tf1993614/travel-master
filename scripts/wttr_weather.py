@@ -190,7 +190,7 @@ def fetch_json(url: str, timeout: float) -> dict[str, Any]:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             payload = response.read().decode("utf-8")
-    except urllib.error.URLError as exc:
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise WttrWeatherError(f"failed to fetch wttr weather: {exc}") from exc
     try:
         data = json.loads(payload)

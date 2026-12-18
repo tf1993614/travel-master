@@ -1,0 +1,73 @@
+{
+  "routes": [
+    {
+      "distanceMeters": 513600,
+      "duration": "8100s",
+      "travelAdvisory": {
+        "transitFare": {
+          "currencyCode": "JPY",
+          "units": "14720",
+          "nanos": 0
+        }
+      },
+      "localizedValues": {
+        "transitFare": {
+          "text": "¥14,720"
+        }
+      },
+      "legs": [
+        {
+          "distanceMeters": 513600,
+          "duration": "8100s",
+          "steps": [
+            {
+              "travelMode": "TRANSIT",
+              "staticDuration": "8100s",
+              "transitDetails": {
+                "stopDetails": {
+                  "departureStop": {
+                    "name": "Tokyo Station",
+                    "location": {
+                      "latLng": {
+                        "latitude": 35.681236,
+                        "longitude": 139.767125
+                      }
+                    }
+                  },
+                  "arrivalStop": {
+                    "name": "Kyoto Station",
+                    "location": {
+                      "latLng": {
+                        "latitude": 34.985849,
+                        "longitude": 135.758767
+                      }
+                    }
+                  },
+                  "departureTime": "2026-10-01T00:00:00Z",
+                  "arrivalTime": "2026-10-01T02:15:00Z"
+                },
+                "headsign": "Hakata",
+                "transitLine": {
+                  "name": "Tokaido Shinkansen",
+                  "nameShort": "Nozomi 21",
+                  "agencies": [
+                    {
+                      "name": "JR Central",
+                      "uri": "https://smart-ex.jp/"
+                    }
+                  ],
+                  "vehicle": {
+                    "type": "HIGH_SPEED_TRAIN",
+                    "name": {
+                      "text": "Shinkansen"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

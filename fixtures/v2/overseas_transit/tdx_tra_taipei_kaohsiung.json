@@ -1,0 +1,49 @@
+{
+  "TrainDate": "2026-10-01",
+  "TrainTimetables": [
+    {
+      "TrainInfo": {
+        "TrainNo": "149",
+        "TrainTypeName": {
+          "Zh_tw": "自強(3000)",
+          "En": "Tze-Chiang Limited Express(3000)"
+        }
+      },
+      "StopTimes": [
+        {
+          "StopSequence": 1,
+          "StationID": "1000",
+          "StationName": {
+            "Zh_tw": "臺北",
+            "En": "Taipei"
+          },
+          "DepartureTime": "21:30"
+        },
+        {
+          "StopSequence": 12,
+          "StationID": "4400",
+          "StationName": {
+            "Zh_tw": "高雄",
+            "En": "Kaohsiung"
+          },
+          "ArrivalTime": "01:20"
+        }
+      ]
+    }
+  ],
+  "ODFares": [
+    {
+      "OriginStationID": "1000",
+      "DestinationStationID": "4400",
+      "TrainType": 3,
+      "Fares": [
+        {
+          "TicketType": 1,
+          "FareClass": 1,
+          "CabinClass": 1,
+          "Price": 843
+        }
+      ]
+    }
+  ]
+}

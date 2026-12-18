@@ -8,7 +8,8 @@ Use one canonical **Trip Bundle** JSON file as the single source of truth for no
 | :--- | :--- | :--- |
 | **Mandatory (ask only if missing)** | `origin`, `destinations[]` (or `destination`), `start_date`, `end_date`, `travelers` | `rooms` auto-derived as `max(1, (travelers + 1) // 2)` and confirmed inline (non-blocking). |
 | **Conditional (max 1 bundled follow-up)** | Owned vehicle specs (`model`, `energy_type`, `usable_range_km`, `reserve_ratio`, consumption) | Ask ONLY when `self_drive` is a candidate. Destination rentals never block on unknown model; infer `vehicle_class` (`compact` / `suv` / `mpv`) and apply ADR-0005 conservative physical defaults. |
-| **Soft Defaults** | `preferences.priority`, `preferences.needs_checked_baggage`, `preferences.rental_vehicle_class`, `currency` | `priority`: `budget_first` if `budget_tier == "economy"` else `balanced`; `needs_checked_baggage`: `true` if `days >= 3` or `overseas` in `travel_regions`, else `false`; `currency`: `"CNY"`. |
+| **Conditional Overseas / Cross-Border (bundled into same follow-up)** | `trip.traveler_documents` (`passport_jurisdictions[]`, plus `driver_license_jurisdictions[]` only if overseas driving/rental applies), **Settlement Currency** confirmation when departing overseas | Ask ONLY when `"overseas"` in `travel_regions` or `border_crossing.type != "none"`. Never ask pure `Mainland China` users. Omission falls back to `origin.jurisdiction` with mandatory `passport_jurisdiction_assumed` / `driver_license_jurisdiction_assumed` risk disclosure. |
+| **Soft Defaults** | `preferences.priority`, `preferences.needs_checked_baggage`, `preferences.rental_vehicle_class`, `currency` | `priority`: `budget_first` if `budget_tier == "economy"` else `balanced`; `needs_checked_baggage`: `true` if `days >= 3` or `"overseas"` in `travel_regions`, else `false`; `currency`: `"CNY"`. |
 
 ## Request Normalization CLI (`scripts/normalize_trip_request.py`)
 
@@ -46,20 +47,20 @@ python3 scripts/normalize_trip_request.py request.json --schema v2 --inspect-met
 ### Inline `Place`, `Travel Region` & `Border Crossing`
 
 - **`Place`**: `{name_zh (req), local_name (req if jurisdiction != "CN"), jurisdiction (ISO-3166-1 alpha-2), timezone (IANA; auto Asia/Shanghai for CN), code?, terminal?, coords?: {lat, lon}}`.
-- **`trip` topology**: `origin: Place`, `destinations: Place[]`, `return_to?: Place | null` (omitted = round-trip back to `origin`; `null` = one-way; distinct `Place` = open-jaw), `destination` (display summary string), `currency` (**Settlement Currency**, default `"CNY"`).
+- **`trip` topology**: `origin: Place`, `destinations: Place[]`, `return_to?: Place | null` (omitted = round-trip back to `origin`; `null` = one-way; distinct `Place` = open-jaw), `destination` (display summary string), `currency` (**Settlement Currency**, default `"CNY"`), optional `traveler_documents: {passport_jurisdictions?: string[], driver_license_jurisdictions?: string[]}`.
 - **`travel_regions[]`** (strictly 2 values, never a third `cross_region`): `"mainland_china"` (`jurisdiction == "CN"`) and `"overseas"` (`HK`/`MO`/`TW` and foreign countries).
 - **`border_crossing`** (orthogonal to `travel_regions`): `{"type": "none" | "mainland_hmt" | "international" | "schengen_internal", "from_jurisdiction": "CN", "to_jurisdiction": "CN", "override_reason": null}`.
 
 ### Top-Level Sections & Normalized Fact Pools
 
 - `schema_version`: `"trip_bundle.v2"`.
-- `trip`: canonical trip metadata & `preferences` (plus optional `lodging_not_required_reason` for multi-day trips with `hotels: []` such as staying with friends/family).
+- `trip`: canonical trip metadata, `preferences`, optional `traveler_documents`, and optional `lodging_not_required_reason` for multi-day trips with `hotels: []`.
 - `vehicles[]`: owned (`ownership: "owned"`) and rental (`ownership: "rental"`) vehicles with string-decimal `Money` unit prices (`fuel_price_per_l`, `charge_price_per_kwh`), price `source_id`, and `rental_terms`.
-- `routes[]`: normalized ground segments referenced by ID from `transport_options[].legs[]`.
-- `tickets[]`: normalized flight/rail/ferry/coach/transit-pass quotes with `service_no`, ISO-8601 `depart_at`/`arrive_at` with offsets, `fare_status`, `Money` fares, `taxes_included`, `taxes_and_fees`, and `flight_details`.
-- `hotels[]`: lodging quotes (`nightly_rate: Money`, `poi_source_id`, `source_id`, optional `overnight_charging_confirmed`, `includes_early_checkin_night`, `option_ids[]`). May be empty when `days == 1`, or on multi-day trips when all nights are covered by overnight transport legs or an explicit `lodging_not_required_reason` is declared on `trip` or `transport_options[]` (keeping `cost_compare.py` decoupled from `daily_plans[]`).
-- `energy_pois[]`: optional verified gas/charging station POIs (`name_zh`, `kind`, `route_id`, `km_marker`, `coords`, EV metadata, `source_id`).
-- `fx_rates[]`: dated **FX Snapshots** (`[]` for pure single-currency domestic trips).
+- `routes[]`: normalized ground segments referenced by ID from `transport_options[].legs[]`, supporting optional `transit_jurisdictions[]` (ISO-2 intermediate transit countries on cross-border drives), `has_tolls`, `toll_status`, `toll`, `toll_source_id`, `pass_id`.
+- `tickets[]`: normalized flight/rail/ferry/coach/transit-pass quotes with `service_no`, ISO-8601 `depart_at`/`arrive_at` with offsets, `fare_status` (`exact` | `live_exact` | `reference_range` | `unavailable_schedule_only` | `pass_covered`), `Money` fares, `taxes_included`, `taxes_and_fees`, and `flight_details` (incl. `segments[]`, `is_self_transfer`, `cross_airport_transfer`, `transit_jurisdictions[]`, `date_line_crossing`, `checked_baggage`, `refund_change_policy`).
+- `hotels[]`: lodging quotes (`nightly_rate: Money`, optional `local_name` / `address` / `parking_note` / `free_parking`, `poi_source_id`, `source_id`, optional `overnight_charging_confirmed`, `includes_early_checkin_night`, `extra_taxes_per_night`, `option_ids[]`). May be empty when `days == 1`, or on multi-day trips when all nights are covered by overnight transport legs or an explicit `lodging_not_required_reason` is declared on `trip` or `transport_options[]`.
+- `energy_pois[]`: verified gas/charging station POIs (`name_zh`, **`local_name` required for Overseas POIs**, `kind`, `route_id`, `leg_id?`, `km_marker`, `coords`, EV metadata `network`/`connector_types[]`/`max_power_kw`/`availability_note`, `source_id`).
+- `fx_rates[]`: dated **FX Snapshots** (`{base, quote, rate, rate_date, rate_type, retrieved_at, source_id, disclaimer}`; `[]` for pure single-currency domestic trips).
 - `cost_inputs`: `Money` assumptions (`parking_per_day`, `local_transit_per_day`, `toll_per_km`, `meal_per_person_day`, `misc`) + optional `by_option` overrides.
 - `trip_fees[]`: optional shared fees across options.
 - `transport_options[]`: compositional **Transport Options** using the 7 canonical templates:
@@ -68,9 +69,10 @@ python3 scripts/normalize_trip_request.py request.json --schema v2 --inspect-met
   Each **Transport Leg** has `{id, role, mode, origin, destination, travel_regions[], border_crossing?, route_id?, ticket_id?, vehicle_id?, day_index?, date?, buffer_min?, connection?}` and must reference at least `route_id` or `ticket_id`.
 - `daily_plan_option_id`: binds `daily_plans[]` to one primary **Transport Option**.
 - `daily_plans[]`: grounded itinerary days (see below).
+- `travel_prep`: conditional top-level **Travel Prep** object required whenever `"overseas"` in `travel_regions` or any applicable option has `border_crossing.type != "none"` (see below).
 - `cost_comparison`: deterministic output of `scripts/cost_compare.py` (`cost_comparison.v2`).
 - `energy_plan`: deterministic output of `scripts/refuel_charge_planner.py` (`energy_plan.v2`).
-- `risks[]`: structured risk entries (`code`, `severity`, `title`, `details`, optional scope keys `option_id`, `vehicle_id`, `route_id`, `leg_id`, `ticket_id`, `date`).
+- `risks[]`: structured risk entries (`code`, `severity`, `title`, `details`, optional scope keys `option_id`, `vehicle_id`, `route_id`, `leg_id`, `ticket_id`, `hotel_id`, `date`).
 - `sources[]`: timestamped **Source Entries** (`id`, `provider`, `provider_id?`, `label`, `retrieved_at`, `details`, optional `url`, `attribution`, `covered_dates`, `coverage_status`).
 
 ### `Money` Object
@@ -134,7 +136,17 @@ All monetary quotes store original quoted currency as string-decimal `Money` obj
   - `in_transit`: overnight flight/train; requires `leg_id` or `ticket_id` + `source_id`.
   - `return_home`: final return day arriving home; requires `leg_id`, `ticket_id`, or `route_id`.
   - `self_arranged`: friend's house / self-booked stay; requires non-empty `reason`.
-- **`timeline[].kind`**: `transport`, `buffer`, `sightseeing`, `meal`, `lodging`, `practical`, `free_time`. Optional `timezone` and `day_offset` support cross-timezone legs.
+- **`timeline[].kind`**: `transport`, `buffer`, `sightseeing`, `meal`, `lodging`, `practical`, `free_time`. Optional `timezone`, `end_timezone`, `day_offset`, and `end_day_offset` support cross-timezone and overnight legs.
+- **Bidirectional International Date Line (`date_line_crossing`)**: optional `date_gap_reason: "date_line_crossing"` (when `delta == +2` days on westbound IDL flight) OR `date_repeat_reason: "date_line_crossing"` (when `delta == 0` days on eastbound IDL flight). Both are forbidden on Day 1 or normal `+1` progressions and must match a primary-option IDL ticket and adjacent day timezones.
+
+## Conditional `travel_prep` Shape (Overseas & Cross-Border)
+
+Required whenever `"overseas"` in `travel_regions` or any applicable option has `border_crossing.type != "none"`:
+
+- `disclaimer`: required string explicitly instructing pre-departure recheck with **both** official government/embassy portals and the operating airline/carrier.
+- `entry_advisories[]`: non-empty list of `{jurisdictions[], scope ("destination" | "hmt_crossing" | "schengen_area" | "transit"), passport_basis, policy_summary, verification_status ("official_source_checked" | "unverified_requires_check"), official_portal_url, source_id?, recheck_before_departure: true}`.
+- `driving_advisories[]`: required whenever any applicable option drives overseas (must cover every touched overseas driving/transit jurisdiction): `{jurisdiction, license_basis, eligibility_status, required_documents[], traffic_side ("LHT" | "RHT"), speed_unit ("kmh" | "mph"), toll_system: {schemes[], summary, payment_guidance}, restricted_zones: {has_zones, summary}, parking_rules_summary, ev_charging_guidance (required for overseas EV driving), official_portal_url, source_id, recheck_before_departure: true}`.
+- `practical_essentials`: required when `"overseas"` in `travel_regions` with 4 non-empty keys: `payments`, `connectivity`, `power_and_plugs`, `emergency_and_local_rules`.
 
 ## v1 Compatibility & Strict Non-Mixing Boundary
 

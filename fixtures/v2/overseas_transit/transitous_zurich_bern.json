@@ -1,0 +1,119 @@
+{
+  "requestParameters": {
+    "fromPlace": "47.3779,8.5402",
+    "toPlace": "46.9488,7.4391",
+    "time": "2026-10-01T08:00:00+02:00"
+  },
+  "debugOutput": {
+    "fares": 0,
+    "itineraries": 2
+  },
+  "itineraries": [
+    {
+      "duration": 3420,
+      "startTime": "2026-10-01T06:02:00Z",
+      "endTime": "2026-10-01T06:59:00Z",
+      "transfers": 0,
+      "legs": [
+        {
+          "mode": "RAIL",
+          "from": {
+            "name": "Zürich HB",
+            "stopId": "ch_8503000",
+            "lat": 47.3779,
+            "lon": 8.5402,
+            "departure": "2026-10-01T08:02:00+02:00",
+            "scheduledDeparture": "2026-10-01T08:02:00+02:00",
+            "track": "31"
+          },
+          "to": {
+            "name": "Bern",
+            "stopId": "ch_8507000",
+            "lat": 46.9488,
+            "lon": 7.4391,
+            "arrival": "2026-10-01T08:59:00+02:00",
+            "scheduledArrival": "2026-10-01T08:59:00+02:00",
+            "track": "4"
+          },
+          "duration": 3420,
+          "routeShortName": "IC 1",
+          "routeLongName": "InterCity 1",
+          "headsign": "Genève-Aéroport",
+          "agencyName": "SBB CFF FFS",
+          "agencyUrl": "https://www.sbb.ch/",
+          "tripId": "sbb-ic1-20261001-0802"
+        }
+      ]
+    },
+    {
+      "duration": 4200,
+      "startTime": "2026-10-01T06:30:00Z",
+      "endTime": "2026-10-01T07:40:00Z",
+      "transfers": 1,
+      "legs": [
+        {
+          "mode": "REGIONAL_RAIL",
+          "from": {
+            "name": "Zürich HB",
+            "stopId": "ch_8503000",
+            "lat": 47.3779,
+            "lon": 8.5402,
+            "departure": "2026-10-01T08:30:00+02:00",
+            "track": "16"
+          },
+          "to": {
+            "name": "Olten",
+            "stopId": "ch_8500218",
+            "lat": 47.3519,
+            "lon": 7.9077,
+            "arrival": "2026-10-01T09:04:00+02:00",
+            "track": "7"
+          },
+          "duration": 2040,
+          "routeShortName": "IR 16",
+          "agencyName": "SBB CFF FFS",
+          "agencyUrl": "https://www.sbb.ch/"
+        },
+        {
+          "mode": "WALK",
+          "from": {
+            "name": "Olten",
+            "lat": 47.3519,
+            "lon": 7.9077,
+            "departure": "2026-10-01T09:04:00+02:00"
+          },
+          "to": {
+            "name": "Olten",
+            "lat": 47.3519,
+            "lon": 7.9077,
+            "arrival": "2026-10-01T09:09:00+02:00"
+          },
+          "duration": 300
+        },
+        {
+          "mode": "RAIL",
+          "from": {
+            "name": "Olten",
+            "stopId": "ch_8500218",
+            "lat": 47.3519,
+            "lon": 7.9077,
+            "departure": "2026-10-01T09:12:00+02:00",
+            "track": "9"
+          },
+          "to": {
+            "name": "Bern",
+            "stopId": "ch_8507000",
+            "lat": 46.9488,
+            "lon": 7.4391,
+            "arrival": "2026-10-01T09:40:00+02:00",
+            "track": "6"
+          },
+          "duration": 1680,
+          "routeShortName": "IC 6",
+          "agencyName": "SBB CFF FFS",
+          "agencyUrl": "https://www.sbb.ch/"
+        }
+      ]
+    }
+  ]
+}

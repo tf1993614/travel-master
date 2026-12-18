@@ -54,12 +54,33 @@ MAX_NEW_FUNCTION_LINES = 250
 # Shrinking ratchet for pre-existing large functions in scripts/.
 # Never raise these numbers; decompose functions and lower/remove entries over time.
 LARGE_FUNCTION_BASELINE: dict[str, int] = {
-    "check_mcp_servers.py:check": 296,
     "cost_compare.py:_evaluate_option": 512,
     "refuel_charge_planner.py:plan_v2": 278,
     "trip_bundle_v2.py:adapt_bundle_v1_to_v2": 505,
     "validate_trip_bundle.py:_validate_v1_bundle": 284,
-    "validate_trip_bundle.py:_validate_v2_bundle": 1986,
+    "validate_trip_bundle.py:_validate_v2_bundle": 1903,
+}
+
+COLLECTOR_SCRIPT_NAMES: tuple[str, ...] = (
+    "fx_rates.py",
+    "overseas_transit.py",
+    "overseas_maps.py",
+    "open_meteo_weather.py",
+    "tripcom_scraper.py",
+    "normalize_mcp_results.py",
+)
+
+SOURCE_ID_KEY_RE = re.compile(r"^(?:source_id|[a-z][a-z0-9_]*_source_id)$")
+DOC_SUBCOMMANDS: set[str] = {
+    "upgrade",
+    "parse",
+    "validate",
+    "live-plan",
+    "capture-playwright",
+    "status",
+    "set",
+    "clear",
+    "delete",
 }
 
 
@@ -209,6 +230,240 @@ def check_function_length_ratchet(
     return errors
 
 
+def _extract_equality_facts(test: ast.expr) -> dict[str, Any]:
+    facts: dict[str, Any] = {}
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
+        for val in test.values:
+            facts.update(_extract_equality_facts(val))
+    elif isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq):
+        if isinstance(test.left, ast.Name) and isinstance(test.comparators[0], ast.Constant):
+            facts[test.left.id] = test.comparators[0].value
+    return facts
+
+
+def _assigned_names(stmt: ast.stmt) -> set[str]:
+    names: set[str] = set()
+    for node in ast.walk(stmt):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+    return names
+
+
+def _check_branch_contradiction(test: ast.expr, known: dict[str, Any]) -> str | None:
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
+        for val in test.values:
+            msg = _check_branch_contradiction(val, known)
+            if msg:
+                return msg
+        return None
+    if not (isinstance(test, ast.Compare) and len(test.ops) == 1):
+        return None
+    if not (isinstance(test.left, ast.Name) and test.left.id in known):
+        return None
+    var_name = test.left.id
+    guaranteed = known[var_name]
+    op = test.ops[0]
+    comp = test.comparators[0]
+    if isinstance(op, ast.In) and isinstance(comp, (ast.Tuple, ast.List, ast.Set)):
+        if all(isinstance(e, ast.Constant) for e in comp.elts):
+            allowed = tuple(e.value for e in comp.elts if isinstance(e, ast.Constant))
+            if guaranteed not in allowed:
+                return f"`{var_name} in {allowed!r}` is unreachable because `{var_name} == {guaranteed!r}`"
+    elif isinstance(op, ast.Eq) and isinstance(comp, ast.Constant):
+        if comp.value != guaranteed:
+            return f"`{var_name} == {comp.value!r}` is unreachable because `{var_name} == {guaranteed!r}`"
+    elif isinstance(op, ast.NotEq) and isinstance(comp, ast.Constant):
+        if comp.value == guaranteed:
+            return f"`{var_name} != {comp.value!r}` is unreachable because `{var_name} == {guaranteed!r}`"
+    return None
+
+
+def check_unreachable_branches(scripts_dir: Path) -> list[str]:
+    """Catch mis-indented nested if/elif branches contradicting an enclosing constant-equality guard."""
+    errors: list[str] = []
+
+    def _walk_stmts(stmts: list[ast.stmt], known: dict[str, Any], filename: str) -> None:
+        current = dict(known)
+        for stmt in stmts:
+            if isinstance(stmt, ast.If):
+                msg = _check_branch_contradiction(stmt.test, current)
+                if msg:
+                    errors.append(f"{filename}:{stmt.lineno}: unreachable branch ({msg})")
+                inner = dict(current)
+                inner.update(_extract_equality_facts(stmt.test))
+                _walk_stmts(stmt.body, inner, filename)
+                _walk_stmts(stmt.orelse, current, filename)
+                for mutated in _assigned_names(stmt):
+                    current.pop(mutated, None)
+            else:
+                for attr in ("body", "orelse", "finalbody"):
+                    sub = getattr(stmt, attr, None)
+                    if isinstance(sub, list) and all(isinstance(x, ast.stmt) for x in sub):
+                        _walk_stmts(sub, current, filename)
+                for handler in getattr(stmt, "handlers", []) or []:
+                    if isinstance(handler, ast.ExceptHandler):
+                        _walk_stmts(handler.body, current, filename)
+                for mutated in _assigned_names(stmt):
+                    current.pop(mutated, None)
+
+    for path in sorted(scripts_dir.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                _walk_stmts(node.body, {}, path.name)
+    return errors
+
+
+def check_urllib_timeout_handlers(scripts_dir: Path) -> list[str]:
+    """Require try blocks catching urllib.error.URLError to also handle TimeoutError/OSError (Python 3.11+)."""
+    errors: list[str] = []
+    safe_tokens = ("TimeoutError", "OSError", "socket.timeout", "Exception", "BaseException")
+    for path in sorted(scripts_dir.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Try):
+                continue
+            handler_types = [ast.unparse(h.type) if h.type is not None else "BaseException" for h in node.handlers]
+            has_url_error = any("URLError" in t for t in handler_types)
+            has_timeout_guard = any(any(tok in t for tok in safe_tokens) for t in handler_types)
+            if has_url_error and not has_timeout_guard:
+                errors.append(
+                    f"{path.name}:{node.lineno}: try block catches URLError without TimeoutError/OSError "
+                    "(Python 3.11+ socket read timeouts bypass URLError)"
+                )
+    return errors
+
+
+def _collect_json_source_id_keys(value: Any, found: set[str]) -> None:
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if isinstance(k, str) and SOURCE_ID_KEY_RE.match(k):
+                found.add(k)
+            _collect_json_source_id_keys(v, found)
+    elif isinstance(value, list):
+        for item in value:
+            _collect_json_source_id_keys(item, found)
+
+
+def check_source_id_ref_sync(root: Path) -> list[str]:
+    """Verify every *_source_id key emitted by collectors or v2 fixtures is tracked by collect_v2_source_refs()."""
+    errors: list[str] = []
+    scripts_dir = root / "scripts"
+    if str(scripts_dir) not in sys.path:
+        sys.path.insert(0, str(scripts_dir))
+    try:
+        from validate_trip_bundle import V2_SOURCE_REF_KEYS
+    except Exception as exc:  # pragma: no cover - defensive import guard
+        return [f"failed to import V2_SOURCE_REF_KEYS from validate_trip_bundle.py: {exc}"]
+
+    tracked = set(V2_SOURCE_REF_KEYS)
+    ignored_v1 = {"amap_source_id"}
+
+    for script_name in COLLECTOR_SCRIPT_NAMES:
+        path = scripts_dir / script_name
+        if not path.exists():
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                key = node.value
+                if SOURCE_ID_KEY_RE.match(key) and key not in ignored_v1 and key not in tracked:
+                    errors.append(
+                        f"{script_name}:{node.lineno}: emitted/referenced '{key}' is not tracked in "
+                        "validate_trip_bundle.V2_SOURCE_REF_KEYS"
+                    )
+
+    fixtures_v2 = root / "fixtures" / "v2"
+    if fixtures_v2.is_dir():
+        for jpath in sorted(fixtures_v2.glob("*.json")):
+            try:
+                data = json.loads(jpath.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                continue
+            found: set[str] = set()
+            _collect_json_source_id_keys(data, found)
+            for key in sorted(found - tracked - ignored_v1):
+                errors.append(
+                    f"{jpath.relative_to(root)}: '{key}' is not tracked in "
+                    "validate_trip_bundle.V2_SOURCE_REF_KEYS"
+                )
+    return errors
+
+
+def _help_flags_for(root: Path, script_name: str, subcmd: str | None, cache: dict[tuple[str, str | None], set[str]]) -> set[str]:
+    cache_key = (script_name, subcmd)
+    if cache_key in cache:
+        return cache[cache_key]
+    cmd = [sys.executable, str(root / "scripts" / script_name)]
+    if subcmd:
+        cmd.append(subcmd)
+    cmd.append("--help")
+    proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+    flags = set(re.findall(r"--[a-z0-9-]+", proc.stdout)) if proc.returncode == 0 else set()
+    if subcmd and not flags:
+        proc2 = subprocess.run(
+            [sys.executable, str(root / "scripts" / script_name), "--help"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+        )
+        flags = set(re.findall(r"--[a-z0-9-]+", proc2.stdout)) if proc2.returncode == 0 else set()
+    cache[cache_key] = flags
+    return flags
+
+
+def check_doc_cli_flags(root: Path) -> list[str]:
+    """Verify every documented `python3 scripts/<name>.py --flag` in markdown docs matches real --help flags."""
+    errors: list[str] = []
+    doc_paths = [
+        p
+        for p in [root / "SKILL.md", root / "README.md", root / "README.en.md", *sorted((root / "references").glob("*.md"))]
+        if p.exists()
+    ]
+    flag_cache: dict[tuple[str, str | None], set[str]] = {}
+    cmd_re = re.compile(r"python3\s+scripts/([a-z0-9_]+\.py)([^\n`]*)")
+
+    for doc_path in doc_paths:
+        joined = re.sub(r"\\\n\s*", " ", doc_path.read_text(encoding="utf-8"))
+        for match in cmd_re.finditer(joined):
+            script_name = match.group(1)
+            rest = match.group(2)
+            script_path = root / "scripts" / script_name
+            if not script_path.exists():
+                errors.append(f"{doc_path.relative_to(root)}: references missing script 'scripts/{script_name}'")
+                continue
+            tokens = rest.strip().split()
+            subcmd = tokens[0] if tokens and tokens[0] in DOC_SUBCOMMANDS else None
+            valid_flags = _help_flags_for(root, script_name, subcmd, flag_cache)
+            for flag in re.findall(r"--[a-z0-9-]+", rest):
+                if flag not in valid_flags:
+                    ctx = f"{script_name} {subcmd}" if subcmd else script_name
+                    errors.append(
+                        f"{doc_path.relative_to(root)}: documented flag '{flag}' not found in `{ctx} --help`"
+                    )
+    return errors
+
+
+def check_v2_fixture_formatting(root: Path) -> list[str]:
+    """Ensure fixtures/v2/**/*.json are valid, human-diffable multi-line JSON (not 1-line minified blobs)."""
+    errors: list[str] = []
+    fixtures_v2 = root / "fixtures" / "v2"
+    if not fixtures_v2.is_dir():
+        return errors
+    for jpath in sorted(fixtures_v2.rglob("*.json")):
+        text = jpath.read_text(encoding="utf-8")
+        try:
+            json.loads(text)
+        except json.JSONDecodeError as exc:
+            errors.append(f"{jpath.relative_to(root)}: invalid JSON ({exc})")
+            continue
+        if len(text.splitlines()) <= 1 and len(text.strip()) > 120:
+            errors.append(
+                f"{jpath.relative_to(root)}: minified single-line JSON fixture (pretty-print with indent=2)"
+            )
+    return errors
+
+
 def run_all_checks(root: Path = ROOT) -> dict[str, Any]:
     scripts_dir = root / "scripts"
     checks = {
@@ -217,6 +472,11 @@ def run_all_checks(root: Path = ROOT) -> dict[str, Any]:
         "v1_fixture_immutability": check_v1_fixture_immutability(root),
         "doc_schema_key_sync": check_doc_schema_key_sync(root),
         "function_length_ratchet": check_function_length_ratchet(scripts_dir),
+        "unreachable_branches": check_unreachable_branches(scripts_dir),
+        "urllib_timeout_handlers": check_urllib_timeout_handlers(scripts_dir),
+        "source_id_ref_sync": check_source_id_ref_sync(root),
+        "doc_cli_flags": check_doc_cli_flags(root),
+        "v2_fixture_formatting": check_v2_fixture_formatting(root),
     }
     all_errors = [err for errs in checks.values() for err in errs]
     return {

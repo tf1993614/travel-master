@@ -1,0 +1,67 @@
+{
+  "type": "FeatureCollection",
+  "bbox": [8.54169, 45.4642, 9.19, 47.37689],
+  "features": [
+    {
+      "bbox": [8.54169, 45.4642, 9.19, 47.37689],
+      "type": "Feature",
+      "properties": {
+        "segments": [
+          {
+            "distance": 279420.5,
+            "duration": 12960.0
+          }
+        ],
+        "extras": {
+          "tollways": {
+            "values": [
+              [0, 12, 0],
+              [12, 85, 1],
+              [85, 102, 0]
+            ],
+            "summary": [
+              {
+                "value": 1.0,
+                "distance": 198200.0,
+                "amount": 70.93
+              },
+              {
+                "value": 0.0,
+                "distance": 81220.5,
+                "amount": 29.07
+              }
+            ]
+          }
+        },
+        "summary": {
+          "distance": 279420.5,
+          "duration": 12960.0
+        },
+        "way_points": [0, 102]
+      },
+      "geometry": {
+        "coordinates": [
+          [8.54169, 47.37689],
+          [8.6342, 46.8421],
+          [9.0235, 46.1956],
+          [9.19, 45.4642]
+        ],
+        "type": "LineString"
+      }
+    }
+  ],
+  "metadata": {
+    "attribution": "openrouteservice.org | OpenStreetMap contributors",
+    "service": "routing",
+    "timestamp": 1790000000000,
+    "query": {
+      "coordinates": [
+        [8.54169, 47.37689],
+        [9.19, 45.4642]
+      ],
+      "profile": "driving-car",
+      "format": "geojson",
+      "extra_info": ["tollways"]
+    }
+  }
+}

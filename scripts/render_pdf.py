@@ -41,11 +41,11 @@ from trip_bundle_v2 import (  # noqa: E402
     adapt_bundle_v1_to_v2,
     convert_money,
     currency_decimals,
-    derive_border_crossing,
     derive_travel_regions,
     format_money_amount,
     parse_decimal,
     parse_money,
+    resolve_leg_border_crossing_type,
     validate_currency,
 )
 from validate_trip_bundle import validate_bundle  # noqa: E402
@@ -145,6 +145,13 @@ BORDER_CROSSING_LABELS: dict[str, str] = {
     "schengen_internal": "申根区内跨境",
 }
 
+ENTRY_SCOPE_LABELS: dict[str, str] = {
+    "hmt_crossing": "港澳台签注",
+    "schengen_area": "申根区入境",
+    "transit": "第三国过境",
+    "destination": "目的地入境",
+}
+
 ELIGIBILITY_LABELS: dict[str, str] = {
     "bilateral_mutual_recognition": "双边互认（可合法自驾）",
     "unilateral_conditional": "单方有条件认可（须持指定翻译件/认证件）",
@@ -161,6 +168,8 @@ TRAFFIC_SIDE_LABELS: dict[str, str] = {
 SIMPLE_PDF_SYMBOL_FALLBACKS: dict[str, str] = {
     "✈️": "[航班]",
     "✈": "[航班]",
+    "⚠️": "[!]",
+    "⚠": "[!]",
     "✓": "[x]",
     "✔": "[x]",
     "✗": "[!]",
@@ -175,16 +184,27 @@ SIMPLE_PDF_SYMBOL_FALLBACKS: dict[str, str] = {
     "•": "-",
     "–": "-",
     "↔": "<->",
+    "➔": "->",
+    "➜": "->",
+    "⇒": "=>",
     "★": "*",
     "☆": "*",
-    "⚠": "[!]",
     "⚡": "[充]",
     "©": "(c)",
     "®": "(R)",
     "™": "(TM)",
+    "€ ": "EUR ",
     "€": "EUR ",
+    "£ ": "GBP ",
     "£": "GBP ",
+    "₩ ": "KRW ",
     "₩": "KRW ",
+    "฿ ": "THB ",
+    "฿": "THB ",
+    "₫ ": "VND ",
+    "₫": "VND ",
+    "₹ ": "INR ",
+    "₹": "INR ",
     "\ufe0e": "",
     "\ufe0f": "",
 }
@@ -350,7 +370,15 @@ def fmt_price_hint(hint: Any, default_currency: str = "CNY") -> str:
         cur = str(hint.get("currency") or default_currency).upper()
         if hint.get("min") not in (None, "") and hint.get("max") not in (None, ""):
             prefix = "¥" if cur == "CNY" else f"{cur} "
-            return f"{prefix}{hint['min']}–{hint['max']}"
+            try:
+                lo = parse_decimal(hint["min"])
+                hi = parse_decimal(hint["max"])
+                places = currency_decimals(cur)
+                lo_s = f"{lo:,.0f}" if (places == 0 or lo == lo.to_integral_value()) else f"{lo:,.{places}f}"
+                hi_s = f"{hi:,.0f}" if (places == 0 or hi == hi.to_integral_value()) else f"{hi:,.{places}f}"
+                return f"{prefix}{lo_s}–{hi_s}"
+            except ValueError:
+                return f"{prefix}{hint['min']}–{hint['max']}"
         if hint.get("amount") not in (None, ""):
             return fmt_settlement_money(hint["amount"], cur)
         if hint.get("text"):
@@ -466,7 +494,7 @@ def list_html(items: list[Any], class_name: str = "lead-list") -> str:
 
 
 def estimated_table_row_lines(row: list[Any], column_widths: list[int]) -> int:
-    counts = [est_lines(value, width) for value, width in zip(row, column_widths)]
+    counts = [est_lines(value, width) for value, width in zip(row, column_widths, strict=False)]
     return max(counts or [1])
 
 
@@ -642,27 +670,20 @@ def _build_render_context(bundle: dict[str, Any]) -> dict[str, Any]:
         travel_regions = derive_travel_regions(valid_places) if valid_places else ["mainland_china"]
 
     bc_trip = trip.get("border_crossing") if isinstance(trip.get("border_crossing"), dict) else {}
-    has_border_crossing = str(bc_trip.get("type") or "none") != "none"
-    if not has_border_crossing:
-        for opt in working.get("transport_options") or []:
-            if not isinstance(opt, dict) or opt.get("applicability") == "not_applicable":
+    border_crossing_types: list[str] = []
+    trip_bc_type = str(bc_trip.get("type") or "none").strip()
+    if trip_bc_type and trip_bc_type != "none":
+        border_crossing_types.append(trip_bc_type)
+    for opt in working.get("transport_options") or []:
+        if not isinstance(opt, dict) or opt.get("applicability") == "not_applicable":
+            continue
+        for leg in opt.get("legs") or []:
+            if not isinstance(leg, dict):
                 continue
-            for leg in opt.get("legs") or []:
-                if not isinstance(leg, dict):
-                    continue
-                lbc = leg.get("border_crossing")
-                if isinstance(lbc, dict) and str(lbc.get("type") or "none") != "none":
-                    has_border_crossing = True
-                    break
-                if (
-                    isinstance(leg.get("origin"), dict)
-                    and isinstance(leg.get("destination"), dict)
-                    and leg["origin"].get("jurisdiction")
-                    and leg["destination"].get("jurisdiction")
-                    and derive_border_crossing(leg["origin"], leg["destination"])["type"] != "none"
-                ):
-                    has_border_crossing = True
-                    break
+            lbc_type = resolve_leg_border_crossing_type(leg)
+            if lbc_type and lbc_type != "none" and lbc_type not in border_crossing_types:
+                border_crossing_types.append(lbc_type)
+    has_border_crossing = bool(border_crossing_types)
 
     is_overseas = (TRAVEL_REGION_OVERSEAS in travel_regions) or has_border_crossing
 
@@ -776,6 +797,7 @@ def _build_render_context(bundle: dict[str, Any]) -> dict[str, Any]:
         "daily_plans": daily_plans,
         "travel_regions": travel_regions,
         "border_crossing": bc_trip,
+        "border_crossing_types": border_crossing_types,
         "has_border_crossing": has_border_crossing,
         "is_overseas": is_overseas,
         "has_fx": has_fx,
@@ -847,36 +869,114 @@ def _lodging_display(day: dict[str, Any], ctx: dict[str, Any]) -> tuple[str, str
 # ---------------------------------------------------------------------------
 
 
-def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
+def _entry_advisory_jurisdictions(item: dict[str, Any]) -> list[str]:
+    raw_list = item.get("jurisdictions")
+    if isinstance(raw_list, list) and raw_list:
+        return [str(x).strip().upper() for x in raw_list if str(x).strip()]
+    single = str(item.get("jurisdiction") or "").strip().upper()
+    return [single] if single else []
+
+
+def _entry_advisory_title(item: dict[str, Any]) -> str:
+    explicit = display(item.get("title"), "")
+    if explicit:
+        return explicit
+    jurs = _entry_advisory_jurisdictions(item)
+    jurs_txt = "/".join(jurs)
+    scope = str(item.get("scope") or "").strip()
+    scope_lbl = ENTRY_SCOPE_LABELS.get(scope, "")
+    if scope_lbl and jurs_txt:
+        return f"{scope_lbl}核验（{jurs_txt}）"
+    if jurs_txt:
+        return f"{jurs_txt} 入境核验"
+    if scope_lbl:
+        return f"{scope_lbl}核验"
+    return "入境核验"
+
+
+def _entry_advisory_short_tag(item: dict[str, Any]) -> str:
+    jurs = _entry_advisory_jurisdictions(item)
+    jurs_txt = "/".join(jurs)
+    scope = str(item.get("scope") or "").strip()
+    scope_lbl = ENTRY_SCOPE_LABELS.get(scope, "")
+    if jurs_txt and scope_lbl:
+        return f"{jurs_txt} {scope_lbl}"
+    if jurs_txt:
+        return f"{jurs_txt} 入境核验"
+    return truncate_visual(_entry_advisory_title(item), 18)
+
+
+def _fx_snapshots_for_display(ctx: dict[str, Any]) -> list[dict[str, Any]]:
+    used = [f for f in (ctx["cc"].get("fx_rates_used") or []) if isinstance(f, dict)]
+    if used:
+        return used
+    return [f for f in (ctx["working"].get("fx_rates") or []) if isinstance(f, dict)]
+
+
+def _format_rail_fx_summary(ctx: dict[str, Any]) -> tuple[str, str]:
+    settlement = ctx["settlement"]
+    snaps = _fx_snapshots_for_display(ctx)
+    sources_by_id = ctx["sources_by_id"]
+
+    pairs: list[str] = []
+    dates: list[str] = []
+    providers: list[str] = []
+    for snap in snaps[:4]:
+        b = str(snap.get("base") or "").strip().upper()
+        q = str(snap.get("quote") or "").strip().upper()
+        rate = snap.get("rate")
+        if b and rate is not None:
+            if q == settlement or not q:
+                pairs.append(f"{b} {rate}")
+            elif b == settlement:
+                pairs.append(f"1 {b}={rate} {q}")
+            else:
+                pairs.append(f"{b}/{q} {rate}")
+        r_date = str(snap.get("rate_date") or "").strip()
+        if r_date and r_date not in dates:
+            dates.append(r_date)
+        src = sources_by_id.get(str(snap.get("source_id") or "")) or {}
+        prov = str(src.get("provider") or "").strip()
+        if prov and prov not in providers:
+            providers.append(prov)
+
+    rate_line = " · ".join(pairs) if pairs else "按 FX Snapshot 折算"
+    meta_parts = [*dates[:1], *providers[:2]]
+    meta_line = " · ".join(meta_parts)
+    return rate_line, meta_line
+
+
+def _build_overview_rail_html(ctx: dict[str, Any]) -> str:
     trip = ctx["trip"]
     cc = ctx["cc"]
     settlement = ctx["settlement"]
     reco = cc["reco"]
     is_overseas = ctx["is_overseas"]
     has_fx = ctx["has_fx"]
-    multi_tz = ctx["multi_tz"]
     need_ledger = ctx["need_ledger"]
     travel_prep = ctx["travel_prep"]
-    daily_plans = ctx["daily_plans"]
 
-    # Build left rail dynamic blocks
     rail_extra = ""
     if is_overseas:
         regions = ctx["travel_regions"]
         region_val = "大陆 + 境外跨境" if ("mainland_china" in regions and "overseas" in regions) else "境外行程"
-        bc_type = str(ctx["border_crossing"].get("type") or "none")
-        bc_lbl = BORDER_CROSSING_LABELS.get(bc_type, bc_type)
+        bc_types = list(ctx.get("border_crossing_types") or [])
+        primary_bc = bc_types[0] if bc_types else str(ctx["border_crossing"].get("type") or "none")
+        bc_lbl = BORDER_CROSSING_LABELS.get(primary_bc, primary_bc)
         origin_tz = (trip.get("origin") or {}).get("timezone") if isinstance(trip.get("origin"), dict) else None
         dests = trip.get("destinations") or []
         dest_tz = dests[0].get("timezone") if (dests and isinstance(dests[0], dict)) else None
         tz_sub = bc_lbl
-        if origin_tz and dest_tz and origin_tz != dest_tz:
+        if origin_tz and dest_tz:
             o_lbl, o_min = tz_utc_offset(origin_tz, trip.get("start_date"))
             d_lbl, d_min = tz_utc_offset(dest_tz, trip.get("start_date"))
             if o_min is not None and d_min is not None:
-                diff_h = (d_min - o_min) / 60.0
-                diff_str = f"{diff_h:+.0f}h" if diff_h.is_integer() else f"{diff_h:+.1f}h"
-                tz_sub = f"{o_lbl} → {d_lbl}（{diff_str}）"
+                if d_min == o_min:
+                    tz_sub = f"{o_lbl} → {d_lbl}（无时差）"
+                else:
+                    diff_h = (d_min - o_min) / 60.0
+                    diff_str = f"{diff_h:+.0f}h" if diff_h.is_integer() else f"{diff_h:+.1f}h"
+                    tz_sub = f"{o_lbl} → {d_lbl}（{diff_str}）"
         rail_extra += (
             f'          <div class="c-rail-block">\n'
             f'            <label>区域与时差</label>\n'
@@ -885,33 +985,35 @@ def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             f'          </div>\n'
         )
         if has_fx:
-            fx_brief = " · ".join(
-                f"{f.get('base')} {f.get('rate')}"
-                for f in cc["fx_rates_used"][:4]
-                if isinstance(f, dict) and f.get("base") and f.get("rate") is not None
-            )
+            fx_rates_line, fx_meta_line = _format_rail_fx_summary(ctx)
+            fx_meta_html = f'\n            <div class="c-rail-sub">{esc(fx_meta_line)}</div>' if fx_meta_line else ""
             rail_extra += (
                 f'          <div class="c-rail-block">\n'
                 f'            <label>结算币与参考汇率</label>\n'
                 f'            <div class="c-rail-val">{esc(settlement)}</div>\n'
-                f'            <div class="c-rail-sub">{esc(fx_brief or "按 FX Snapshot 折算")}</div>\n'
+                f'            <div class="c-rail-sub">{esc(fx_rates_line)}</div>{fx_meta_html}\n'
                 f'          </div>\n'
             )
-        # Dynamic cross-border tags derived from travel_prep / border_crossing (zero hardcoding)
         tags: list[str] = []
-        if bc_type != "none":
-            tags.append(bc_lbl)
+        for bct in bc_types[:2]:
+            lbl = BORDER_CROSSING_LABELS.get(bct, bct)
+            if lbl not in tags:
+                tags.append(lbl)
         if travel_prep:
             for ea in (travel_prep.get("entry_advisories") or [])[:2]:
-                if isinstance(ea, dict) and ea.get("title"):
-                    tags.append(str(ea["title"])[:12])
+                if isinstance(ea, dict):
+                    tag = _entry_advisory_short_tag(ea)
+                    if tag and tag not in tags:
+                        tags.append(tag)
             for da in (travel_prep.get("driving_advisories") or [])[:2]:
                 if isinstance(da, dict):
                     j = str(da.get("jurisdiction_name") or da.get("jurisdiction") or "")
                     if j:
-                        tags.append(f"{j}自驾核验")
+                        dtag = f"{j}自驾核验"
+                        if dtag not in tags:
+                            tags.append(dtag)
         if tags:
-            tag_spans = "".join(f"<span>{esc(t)}</span>" for t in tags[:4])
+            tag_spans = "".join(f"<span>{esc(t)}</span>" for t in tags[:5])
             rail_extra += (
                 f'          <div class="c-rail-block">\n'
                 f'            <label>跨境核验标签</label>\n'
@@ -953,6 +1055,22 @@ def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             f'            <div>存在 {len(cc["blocked_contenders"])} 个未补全潜在竞争方案（{esc(truncate_visual(first_bc, 18))}），详见成本看板。</div>\n'
             f'          </div>\n'
         )
+    return rail_extra
+
+
+def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
+    trip = ctx["trip"]
+    cc = ctx["cc"]
+    settlement = ctx["settlement"]
+    reco = cc["reco"]
+    is_overseas = ctx["is_overseas"]
+    has_fx = ctx["has_fx"]
+    multi_tz = ctx["multi_tz"]
+    need_ledger = ctx["need_ledger"]
+    travel_prep = ctx["travel_prep"]
+    daily_plans = ctx["daily_plans"]
+
+    rail_extra = _build_overview_rail_html(ctx)
 
     days_cnt = int(trip.get("days") or len(daily_plans) or 1)
     nights_cnt = max(0, days_cnt - 1)
@@ -981,16 +1099,31 @@ def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
                 f"<span>区间 {esc(fmt_settlement_money(tr.get('min'), settlement))}–"
                 f"{esc(fmt_settlement_money(tr.get('max'), settlement))}</span>"
             )
+            if has_fx and reco.get("original_currency_totals"):
+                orig_span += f"<span>{esc(fmt_orig_totals(reco['original_currency_totals']))}</span>"
         elif has_fx and reco.get("original_currency_totals"):
             orig_span = f"<span>{esc(fmt_orig_totals(reco['original_currency_totals']))}</span>"
         else:
             orig_span = f"<span>{esc(settlement)} 单币种结算</span>"
+        is_conditional = cc["recommendation_status"] == "conditional" or bool(cc["blocked_contenders"])
+        banner_cls = "c-reco-banner is-conditional" if is_conditional else "c-reco-banner"
         banner_html = (
-            f'          <div class="c-reco-banner">\n'
+            f'          <div class="{banner_cls}">\n'
             f'            <div><label>主推方案（{esc(reco_tag)}{esc(score_txt)}）</label><strong>{esc(reco["name"])}</strong></div>\n'
             f'            <div class="c-reco-amt"><label>估算总额</label><strong>{esc(fmt_settlement_money(reco["total"], settlement))}</strong>{orig_span}</div>\n'
             f'          </div>'
         )
+        if cc["blocked_contenders"]:
+            bc_names = "、".join(
+                str(b.get("name") or b.get("option_id") or "")
+                for b in cc["blocked_contenders"][:2]
+                if isinstance(b, dict)
+            )
+            banner_html += (
+                f'\n          <div class="alert-warn" style="margin-bottom:2.4mm">'
+                f'<strong>Blocked Contender 条件推荐预警：</strong>存在 {len(cc["blocked_contenders"])} 个未补全潜在竞争方案'
+                f'（{esc(bc_names)}），补齐缺失报价或参数后可能改变最终推荐。</div>'
+            )
     else:
         banner_html = (
             f'          <div class="c-reco-banner is-blocked">\n'
@@ -1019,10 +1152,15 @@ def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
         if multi_tz and day.get("timezone"):
             tz_short, _ = tz_utc_offset(day.get("timezone"), d_date)
             tz_line = f"<div class='sub-local'>{esc(tz_short)}</div>"
+        idl_line = ""
+        if day.get("date_repeat_reason") == "date_line_crossing":
+            idl_line = "<div class='sub-local warn-text'>跨日界线(同日)</div>"
+        elif day.get("date_gap_reason") == "date_line_crossing":
+            idl_line = "<div class='sub-local warn-text'>跨日界线(+2日)</div>"
         lg_type_lbl, lg_name, _, _ = _lodging_display(day, ctx)
         sched_rows.append(
             f"<tr><td><strong>D{esc(display(day.get('day_index'), ''))}</strong>"
-            f"<div class='sub-local'>{esc(d_mmdd)}</div>{tz_line}</td>"
+            f"<div class='sub-local'>{esc(d_mmdd)}</div>{tz_line}{idl_line}</td>"
             f"<td><strong>{esc(bp_zh)}</strong>{local_line}</td>"
             f"<td><span class='pill-muted'>{esc(lg_type_lbl)}</span> {esc(lg_name)}</td></tr>"
         )
@@ -1035,8 +1173,8 @@ def _overview_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
     toc_prefix = "页序（标准 5 段）：" if (not is_overseas and not need_ledger and not travel_prep) else "页序："
     toc_note = toc_prefix + " → ".join(toc_parts) + "。"
 
-    # Split schedule table onto a continuation page only if trip has > 10 days
-    max_first_page_days = 10
+    # Split schedule table onto a continuation page only if trip has > 10 days (9 when conditional alert banner shown)
+    max_first_page_days = 9 if (reco is not None and cc["blocked_contenders"]) else 10
     first_rows = sched_rows[:max_first_page_days]
     overflow_rows = sched_rows[max_first_page_days:]
 
@@ -1172,16 +1310,20 @@ def _cost_dashboard_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
 
             if opt.get("total_range"):
                 tr = opt["total_range"]
-                sub_price = (
-                    f"估算区间 {fmt_settlement_money(tr.get('min'), settlement)}–"
-                    f"{fmt_settlement_money(tr.get('max'), settlement)}"
+                sub_price_html = (
+                    f"<span>估算区间 {esc(fmt_settlement_money(tr.get('min'), settlement))}–"
+                    f"{esc(fmt_settlement_money(tr.get('max'), settlement))}</span>"
                 )
+                if has_fx and opt.get("original_currency_totals"):
+                    sub_price_html += f"<span>{esc(fmt_orig_totals(opt['original_currency_totals']))}</span>"
             elif opt["status"] == "incomplete":
-                sub_price = "仅已知下界（含缺失必选费用）"
+                sub_price_html = "<span>仅已知下界（含缺失必选费用）</span>"
+                if has_fx and opt.get("original_currency_totals"):
+                    sub_price_html += f"<span>已知原币：{esc(fmt_orig_totals(opt['original_currency_totals']))}</span>"
             elif has_fx and opt.get("original_currency_totals"):
-                sub_price = fmt_orig_totals(opt["original_currency_totals"])
+                sub_price_html = f"<span>{esc(fmt_orig_totals(opt['original_currency_totals']))}</span>"
             else:
-                sub_price = f"{settlement} 单币种估算"
+                sub_price_html = f"<span>{esc(settlement)} 单币种估算</span>"
 
             if isinstance(sc, dict) and sc.get("total") is not None:
                 sc_val = max(0.0, min(100.0, float(sc["total"])))
@@ -1214,7 +1356,7 @@ def _cost_dashboard_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
                 f"  <div class='b-card-score'>{score_bar}</div>"
                 f"</div>"
                 f"<div class='b-card-title'>{esc(opt['name'])}</div>"
-                f"<div class='b-card-price'>{esc(price_line)}<span>{esc(sub_price)}</span></div>"
+                f"<div class='b-card-price'>{esc(price_line)}{sub_price_html}</div>"
                 f"<div class='b-card-metrics'>"
                 f"  <div><label>门到门</label><b>{esc(d2d)}</b></div>"
                 f"  <div><label>中转</label><b>{esc(tr_txt)}</b></div>"
@@ -1482,6 +1624,28 @@ def _ledger_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
 # ---------------------------------------------------------------------------
 
 
+def _detect_flight_idl_crossing(dep_at: str, arr_at: str, flight_details: dict[str, Any]) -> str:
+    """Detect International Date Line crossing from departure/arrival UTC offsets or explicit metadata."""
+    if dep_at and arr_at:
+        try:
+            dep_dt = datetime.fromisoformat(dep_at.replace("Z", "+00:00"))
+            arr_dt = datetime.fromisoformat(arr_at.replace("Z", "+00:00"))
+            dep_off = dep_dt.utcoffset()
+            arr_off = arr_dt.utcoffset()
+            if dep_off is not None and arr_off is not None:
+                offset_delta_h = (arr_off - dep_off).total_seconds() / 3600.0
+                day_delta = (arr_dt.date() - dep_dt.date()).days
+                if offset_delta_h >= 12.0:
+                    return f"跨国际日期变更线 · 西行+{day_delta}天" if day_delta > 0 else "跨国际日期变更线 · 西行"
+                if offset_delta_h <= -12.0:
+                    return f"跨国际日期变更线 · 东行{day_delta}天" if day_delta < 0 else "跨国际日期变更线 · 东行同日"
+        except ValueError:
+            pass
+    if flight_details.get("date_line_crossing") is True:
+        return "跨国际日期变更线"
+    return ""
+
+
 def _extract_day_flights(day: dict[str, Any], ctx: dict[str, Any]) -> list[dict[str, Any]]:
     """Derive boarding-pass flight card descriptors from canonical tickets[] and legs[]."""
     seen_tickets: set[str] = set()
@@ -1540,6 +1704,7 @@ def _extract_day_flights(day: dict[str, Any], ctx: dict[str, Any]) -> list[dict[
         dep_tz_lbl = iso_utc_offset_label(dep_at, orig_hub.get("timezone"))
         arr_tz_lbl = iso_utc_offset_label(arr_at, dest_hub.get("timezone"))
         show_tz = ctx["multi_tz"] or (bool(dep_tz_lbl and arr_tz_lbl) and dep_tz_lbl != arr_tz_lbl)
+        idl_note = _detect_flight_idl_crossing(dep_at, arr_at, fd)
 
         stops = int(fd.get("stops") or (max(0, len(segments) - 1) if segments else 0))
         stops_lbl = "直飞" if stops == 0 else f"经停/中转 {stops} 次"
@@ -1593,6 +1758,7 @@ def _extract_day_flights(day: dict[str, Any], ctx: dict[str, Any]) -> list[dict[
             "to_name": to_name,
             "fno_line": fno_line,
             "bag_line": bag_line,
+            "idl_note": idl_note,
             "is_self_transfer": is_self_transfer,
             "self_transfer_note": self_transfer_note,
         }
@@ -1628,6 +1794,11 @@ def _render_boarding_strip(fc: dict[str, Any]) -> str:
     dep_tz_html = f" <em>{esc(fc['depart_tz'])}</em>" if fc["depart_tz"] else ""
     arr_tz_html = f" <em>{esc(fc['arrive_tz'])}</em>" if fc["arrive_tz"] else ""
     arr_off_html = f"<b>{esc(fc['arrive_offset'])}</b>" if fc["arrive_offset"] else ""
+    idl_badge = (
+        f"<div class='f-bp-idl'><span class='badge-idl'>{esc(fc['idl_note'])}</span></div>"
+        if fc.get("idl_note")
+        else ""
+    )
     st_alert = (
         f"<div class='f-bp-alert'><span class='badge-danger'>{esc(fc['self_transfer_note'])}</span></div>"
         if fc["is_self_transfer"]
@@ -1643,6 +1814,7 @@ def _render_boarding_strip(fc: dict[str, Any]) -> str:
         f'              <div class="f-bp-fno">{esc(fc["fno_line"])}</div>\n'
         f'              <div class="f-bp-line">───── ✈ ─────</div>\n'
         f'              <div class="f-bp-bag">{esc(fc["bag_line"])}</div>\n'
+        f"              {idl_badge}\n"
         f"              {st_alert}\n"
         f"            </div>\n"
         f'            <div class="f-bp-end right">\n'
@@ -1703,11 +1875,19 @@ def _render_timeline_item(item: dict[str, Any], day: dict[str, Any], ctx: dict[s
     tz_sub = ""
     if ctx["multi_tz"]:
         parts: list[str] = []
+        base_tz = day.get("timezone")
         item_tz = item.get("timezone")
-        if item_tz and item_tz != day.get("timezone"):
+        if item_tz and item_tz != base_tz:
             tz_short, _ = tz_utc_offset(item_tz, day.get("date"))
             parts.append(tz_short)
+        end_tz = item.get("end_timezone")
+        ref_start_tz = item_tz or base_tz
+        if end_tz and end_tz != ref_start_tz:
+            end_tz_short, _ = tz_utc_offset(end_tz, day.get("date"))
+            parts.append(f"→ {end_tz_short}")
         day_off = item.get("day_offset")
+        if day_off in (None, "", 0):
+            day_off = item.get("end_day_offset")
         if day_off not in (None, "", 0):
             d_int = int(day_off)
             parts.append(f"+{d_int}天" if d_int > 0 else f"{d_int}天")
@@ -1744,16 +1924,29 @@ def _render_food_row(food: dict[str, Any], ctx: dict[str, Any]) -> tuple[str, fl
     price_txt = fmt_price_hint(food.get("price_hint"), ctx["settlement"])
 
     if ctx["is_overseas"]:
+        has_price = price_txt != "—"
+        if has_price and reason:
+            attr_cell = f"<strong>{esc(price_txt)}</strong><div class='sub-local'>{esc(reason)}</div>"
+            attr_lines = est_lines(price_txt, 14) + est_lines(reason, 16)
+        elif has_price:
+            attr_cell = f"<strong>{esc(price_txt)}</strong>"
+            attr_lines = est_lines(price_txt, 14)
+        elif reason:
+            attr_cell = esc(reason)
+            attr_lines = est_lines(reason, 16)
+        else:
+            attr_cell = "—"
+            attr_lines = 1
         row_html = (
             f"<tr><td><strong>{esc(name_zh)}</strong>"
             + (f"<div class='sub-local'>{esc(category)}</div>" if category else "")
             + f"</td><td>{esc(local_name or name_zh)}<div class='sub-local'>{esc(addr)}</div></td>"
-            f"<td class='num'>{esc(price_txt)}</td></tr>"
+            f"<td>{attr_cell}</td></tr>"
         )
         row_lines = max(
             est_lines(name_zh, 14) + (1 if category else 0),
-            est_lines(local_name or name_zh, 28) + est_lines(addr, 30),
-            est_lines(price_txt, 10),
+            est_lines(local_name or name_zh, 26) + est_lines(addr, 28),
+            attr_lines,
         )
     else:
         row_html = (
@@ -1770,54 +1963,49 @@ def _render_food_row(food: dict[str, Any], ctx: dict[str, Any]) -> tuple[str, fl
     return row_html, row_lines * 4.2 + 3.2
 
 
-def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
-    pages: list[tuple[str, str, str]] = []
-    is_overseas = ctx["is_overseas"]
-    multi_tz = ctx["multi_tz"]
+def _build_day_rail_html(
+    day: dict[str, Any],
+    ctx: dict[str, Any],
+    *,
+    d_idx: str,
+    d_date: str,
+    lg_type_lbl: str,
+    lg_name: str,
+    lg_local: str,
+    lg_addr: str,
+) -> str:
+    tz_rail = ""
+    if ctx["multi_tz"] and day.get("timezone"):
+        tz_short, _ = tz_utc_offset(day.get("timezone"), d_date)
+        tz_rail = f"<div class='c-day-tz'>{esc(day['timezone'])}<br>({esc(tz_short)})</div>"
 
-    food_head = (
-        '<thead><tr><th style="width:27%">中文名称</th><th style="width:53%">当地原文与地址（导航用）</th><th style="width:20%">参考人均</th></tr></thead>'
-        if is_overseas
-        else '<thead><tr><th style="width:24%">名称</th><th style="width:23%">区域 / 地址</th><th style="width:35%">推荐理由</th><th style="width:18%">参考人均</th></tr></thead>'
-    )
-    food_title = "美食双语对照" if is_overseas else "美食推荐"
-    tl_title = "中文主线时间轴" if is_overseas else "当日时间轴"
+    idl_rail = ""
+    if day.get("date_repeat_reason") == "date_line_crossing":
+        idl_rail = "<div class='c-day-idl'>跨国际日期变更线 · 同日重复<br><span class='mono'>date_line_crossing</span></div>"
+    elif day.get("date_gap_reason") == "date_line_crossing":
+        idl_rail = "<div class='c-day-idl'>跨国际日期变更线 · 跳日衔接<br><span class='mono'>date_line_crossing</span></div>"
 
-    for day in ctx["daily_plans"]:
-        d_idx = display(day.get("day_index"), "")
-        d_date = display(day.get("date"), "")
-        bp = day.get("base_place") if isinstance(day.get("base_place"), dict) else {}
-        bp_zh = display(bp.get("name_zh") or day.get("location"), "当日行程")
-        bp_local = place_local_name(bp) if is_overseas else ""
-        bp_local_html = f"<span>{esc(bp_local)}</span>" if bp_local else ""
+    weather = day.get("weather") if isinstance(day.get("weather"), dict) else {}
+    weather_tag = ""
+    if weather.get("coverage_status") == "historical_climate":
+        weather_tag = "<div class='sub-local'><span class='pill-muted'>历史同期气候参考</span></div>"
+    elif weather.get("coverage_status") == "fallback_unavailable":
+        weather_tag = "<div class='sub-local'><span class='pill-muted'>兜底天气参考</span></div>"
 
-        # Left rail
-        tz_rail = ""
-        if multi_tz and day.get("timezone"):
-            tz_short, _ = tz_utc_offset(day.get("timezone"), d_date)
-            tz_rail = f"<div class='c-day-tz'>{esc(day['timezone'])}<br>({esc(tz_short)})</div>"
+    lg_local_html = f"<div class='sub-local'>{esc(lg_local)}</div>" if lg_local else ""
+    lg_addr_html = f"<div class='sub-local'>{esc(lg_addr)}</div>" if lg_addr else ""
 
-        weather = day.get("weather") if isinstance(day.get("weather"), dict) else {}
-        weather_tag = ""
-        if weather.get("coverage_status") == "historical_climate":
-            weather_tag = "<div class='sub-local'><span class='pill-muted'>历史同期气候参考</span></div>"
-        elif weather.get("coverage_status") == "fallback_unavailable":
-            weather_tag = "<div class='sub-local'><span class='pill-muted'>兜底天气参考</span></div>"
+    driving = day.get("driving") if isinstance(day.get("driving"), dict) else {}
+    driving_summary = display(driving.get("summary"), "不适用（无自驾段）")
 
-        lg_type_lbl, lg_name, lg_local, lg_addr = _lodging_display(day, ctx)
-        lg_local_html = f"<div class='sub-local'>{esc(lg_local)}</div>" if lg_local else ""
-        lg_addr_html = f"<div class='sub-local'>{esc(lg_addr)}</div>" if lg_addr else ""
+    energy_conclusion, refuel_reminder = _day_energy_display(day, ctx)
+    reminder_html = f"<div class='rail-reminder'>{esc(refuel_reminder)}</div>" if refuel_reminder else ""
 
-        driving = day.get("driving") if isinstance(day.get("driving"), dict) else {}
-        driving_summary = display(driving.get("summary"), "不适用（无自驾段）")
-
-        energy_conclusion, refuel_reminder = _day_energy_display(day, ctx)
-        reminder_html = f"<div class='rail-reminder'>{esc(refuel_reminder)}</div>" if refuel_reminder else ""
-
-        full_rail = f"""        <aside class="c-day-rail">
+    return f"""        <aside class="c-day-rail">
           <div class="c-day-badge">DAY {esc(d_idx)}</div>
           <div class="c-day-date">{esc(d_date)}</div>
           {tz_rail}
+          {idl_rail}
           <div class="c-rail-card">
             <label>当日天气</label>
             <div>{esc(display(weather.get('summary')))}</div>
@@ -1840,10 +2028,46 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
           </div>
         </aside>"""
 
+
+def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
+    pages: list[tuple[str, str, str]] = []
+    is_overseas = ctx["is_overseas"]
+
+    food_head = (
+        '<thead><tr><th style="width:24%">中文名称</th><th style="width:48%">当地原文与地址（导航用）</th><th style="width:28%">人均与特色</th></tr></thead>'
+        if is_overseas
+        else '<thead><tr><th style="width:24%">名称</th><th style="width:23%">区域 / 地址</th><th style="width:35%">推荐理由</th><th style="width:18%">参考人均</th></tr></thead>'
+    )
+    food_title = "美食双语对照" if is_overseas else "美食推荐"
+    tl_title = "中文主线时间轴" if is_overseas else "当日时间轴"
+
+    for day in ctx["daily_plans"]:
+        d_idx = display(day.get("day_index"), "")
+        d_date = display(day.get("date"), "")
+        bp = day.get("base_place") if isinstance(day.get("base_place"), dict) else {}
+        bp_zh = display(bp.get("name_zh") or day.get("location"), "当日行程")
+        bp_local = place_local_name(bp) if is_overseas else ""
+        bp_local_html = f"<span>{esc(bp_local)}</span>" if bp_local else ""
+
+        lg_type_lbl, lg_name, lg_local, lg_addr = _lodging_display(day, ctx)
+        full_rail = _build_day_rail_html(
+            day,
+            ctx,
+            d_idx=d_idx,
+            d_date=d_date,
+            lg_type_lbl=lg_type_lbl,
+            lg_name=lg_name,
+            lg_local=lg_local,
+            lg_addr=lg_addr,
+        )
+
         # Right column pieces & height estimate
         flights = _extract_day_flights(day, ctx)
         flights_html = "\n".join(_render_boarding_strip(fc) for fc in flights)
-        flights_mm = sum(27.0 if fc["is_self_transfer"] else 22.0 for fc in flights)
+        flights_mm = sum(
+            22.0 + (5.0 if fc["is_self_transfer"] else 0.0) + (4.5 if fc.get("idl_note") else 0.0)
+            for fc in flights
+        )
 
         tl_entries = [
             _render_timeline_item(it, day, ctx)
@@ -1908,9 +2132,13 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
         if flights_html:
             subpages[0].append(flights_html)
 
-        def _start_cont_page() -> None:
+        def _start_cont_page(
+            _subpages: list[list[str]] = subpages,
+            _bp_zh: str = bp_zh,
+            _d_idx: int = d_idx,
+        ) -> None:
             nonlocal cur_mm
-            subpages.append([f'<h1 class="c-day-title">{esc(bp_zh)} · D{esc(d_idx)} (续)</h1>'])
+            _subpages.append([f'<h1 class="c-day-title">{esc(_bp_zh)} · D{esc(_d_idx)} (续)</h1>'])
             cur_mm = 11.0
 
         def _pack_daily_section(
@@ -1921,6 +2149,8 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             min_start_mm: float,
             header_mm: float,
             guard_non_empty_first_page: bool = False,
+            _subpages: list[list[str]] = subpages,
+            _scale: float = scale,
         ) -> None:
             nonlocal cur_mm
             if not entries:
@@ -1928,15 +2158,15 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             buf: list[str] = []
             continued = False
             if cur_mm + min_start_mm > DAILY_COMPACT_PAGE_MM and (
-                not guard_non_empty_first_page or len(subpages[-1]) > 1
+                not guard_non_empty_first_page or len(_subpages[-1]) > 1
             ):
                 _start_cont_page()
             cur_mm += header_mm
             for entry_html, entry_mm in entries:
-                c_mm = entry_mm * scale
+                c_mm = entry_mm * _scale
                 if buf and (cur_mm + c_mm > DAILY_COMPACT_PAGE_MM):
                     heading = f"{title}（续）" if continued else title
-                    subpages[-1].append(wrap_fn(heading, "".join(buf)))
+                    _subpages[-1].append(wrap_fn(heading, "".join(buf)))
                     buf = []
                     continued = True
                     _start_cont_page()
@@ -1945,7 +2175,7 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
                 cur_mm += c_mm
             if buf:
                 heading = f"{title}（续）" if continued else title
-                subpages[-1].append(wrap_fn(heading, "".join(buf)))
+                _subpages[-1].append(wrap_fn(heading, "".join(buf)))
 
         _pack_daily_section(
             tl_entries,
@@ -2060,6 +2290,8 @@ def _hotel_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
         nights_txt = f"（{nights}晚）" if nights not in (None, "") else ""
         rating = display(h.get("rating"), "—")
         parking = display(h.get("parking_note") or h.get("parking"), "")
+        if not parking and (h.get("free_parking") is True or h.get("parking_included") is True):
+            parking = "含免费停车"
         early_flag = " · 含早到提前入住夜" if h.get("includes_early_checkin_night") is True else ""
 
         tax_parts: list[str] = []
@@ -2069,7 +2301,10 @@ def _hotel_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             tax_parts.append("不含税/到店另付")
         if h.get("extra_taxes_per_night") is not None:
             ea, ec = parse_money(h["extra_taxes_per_night"])
-            tax_parts.append(f"附加税 {fmt_orig_money(ea, ec)}/晚")
+            tax_parts.append(f"到店城市/附加税 {fmt_orig_money(ea, ec)}/晚")
+        city_tax_extra = display(h.get("city_tax_note") or h.get("tax_note"), "")
+        if city_tax_extra and city_tax_extra not in " ".join(tax_parts):
+            tax_parts.append(city_tax_extra)
         tax_note = " · ".join(tax_parts)
 
         nr = h.get("nightly_rate")
@@ -2100,7 +2335,11 @@ def _hotel_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
                 + (f"<div class='sub-local'>停车：{esc(parking)}</div>" if parking else "")
                 + "</td></tr>"
             )
-            row_cells = [f"{city} {name_zh} {check_in} {check_out}", f"{local_name} {addr}", f"{orig_rate} {tax_note} {parking}"]
+            row_cells = [
+                f"{city + ' · ' if city else ''}{name_zh}\n{check_in} 至 {check_out}{nights_txt} · 评分 {rating}{early_flag}",
+                f"{local_name or name_zh}\n{addr}",
+                "\n".join(p for p in (f"{orig_rate}{conv_note}", tax_note, f"停车：{parking}" if parking else "") if p),
+            ]
         else:
             row_html = (
                 f"<tr>"
@@ -2172,23 +2411,80 @@ def _hotel_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
 
 
 def _render_entry_advisory(item: dict[str, Any]) -> str:
-    title = display(item.get("title") or item.get("jurisdiction"), "入境核验")
+    title = _entry_advisory_title(item)
+    jurs = _entry_advisory_jurisdictions(item)
+    jurs_txt = "/".join(jurs)
+    scope = str(item.get("scope") or "").strip()
+    scope_lbl = ENTRY_SCOPE_LABELS.get(scope, "")
+
     basis_raw = item.get("passport_basis") or item.get("passport_jurisdictions")
     if isinstance(basis_raw, list):
         basis = "/".join(str(x) for x in basis_raw)
     else:
         basis = display(basis_raw, "")
-    basis_txt = f"（{basis}）" if basis else ""
+
+    meta_bits: list[str] = []
+    if scope_lbl and scope_lbl not in title:
+        meta_bits.append(scope_lbl)
+    if jurs_txt and jurs_txt not in title:
+        meta_bits.append(jurs_txt)
+    if basis:
+        meta_bits.append(basis)
+    meta_txt = f"（{' · '.join(meta_bits)}）" if meta_bits else ""
+
+    v_status = str(item.get("verification_status") or "").strip()
+    status_badge = " <span class='st-pill st-incomplete'>待官网复核</span>" if v_status == "unverified_requires_check" else ""
     summary = display(item.get("policy_summary") or item.get("summary"), "")
     portal = display(item.get("official_portal_url"), "")
     portal_html = f" <span class='mono muted'>[{esc(portal)}]</span>" if portal else ""
-    return f"<li><strong>[ ] {esc(title)}{esc(basis_txt)}：</strong>{esc(summary)}{portal_html}</li>"
+    return f"<li><strong>[ ] {esc(title)}{esc(meta_txt)}：</strong>{status_badge}{esc(summary)}{portal_html}</li>"
+
+
+def _format_restricted_zones(zone_raw: Any) -> str:
+    if zone_raw is None:
+        return ""
+    if isinstance(zone_raw, dict):
+        summary = display(zone_raw.get("summary"), "")
+        if summary:
+            return summary
+        zones = zone_raw.get("zones")
+        if isinstance(zones, list):
+            return _format_restricted_zones(zones)
+        return ""
+    if isinstance(zone_raw, list):
+        parts: list[str] = []
+        for item in zone_raw:
+            if isinstance(item, dict):
+                name = display(item.get("name") or item.get("zone"), "")
+                summary = display(item.get("summary") or item.get("details"), "")
+                if name and summary:
+                    parts.append(f"{name}（{summary}）")
+                elif name or summary:
+                    parts.append(name or summary)
+            else:
+                text = display(item, "")
+                if text:
+                    parts.append(text)
+        return "；".join(parts)
+    return display(zone_raw, "")
+
+
+def _format_toll_system(da: dict[str, Any]) -> str:
+    toll_raw = da.get("toll_system")
+    if isinstance(toll_raw, dict):
+        summary = display(toll_raw.get("summary"), "")
+        guidance = display(toll_raw.get("payment_guidance"), "")
+        if summary and guidance and guidance not in summary:
+            return f"{summary} {guidance}"
+        return summary or guidance
+    return display(toll_raw or da.get("tolling_notes"), "")
 
 
 def _render_driving_advisory(da: dict[str, Any]) -> str:
     j_name = display(da.get("jurisdiction_name") or da.get("jurisdiction"), "目的地")
     side = TRAFFIC_SIDE_LABELS.get(str(da.get("traffic_side") or ""), display(da.get("traffic_side"), ""))
-    speed = display(da.get("speed_unit"), "")
+    raw_speed = display(da.get("speed_unit"), "")
+    speed = {"kmh": "km/h", "mph": "mph"}.get(raw_speed.lower(), raw_speed)
     head_parts = [p for p in (j_name, side, speed) if p]
 
     elig = display(
@@ -2196,24 +2492,34 @@ def _render_driving_advisory(da: dict[str, Any]) -> str:
         or ELIGIBILITY_LABELS.get(str(da.get("eligibility_status") or ""), da.get("eligibility_status")),
         "",
     )
+    lic_basis = display(da.get("license_basis"), "")
+    elig_line = f"持 {lic_basis} 驾照 · {elig}" if (lic_basis and elig) else (elig or (f"持 {lic_basis} 驾照" if lic_basis else ""))
+
     docs = [str(d) for d in (da.get("required_documents") or []) if d]
     docs_html = f"<ul>{''.join(f'<li>[ ] {esc(d)}</li>' for d in docs)}</ul>" if docs else ""
 
-    toll_raw = da.get("toll_system")
-    toll_txt = display(toll_raw.get("summary") if isinstance(toll_raw, dict) else toll_raw, "")
-    zone_raw = da.get("restricted_zones")
-    zone_txt = display(zone_raw.get("summary") if isinstance(zone_raw, dict) else zone_raw, "")
+    toll_txt = _format_toll_system(da)
+    zone_txt = _format_restricted_zones(da.get("restricted_zones"))
     rules_txt = " ".join(p for p in (toll_txt, zone_txt) if p)
     rules_html = f"<p><b>收费/限行：</b>{esc(rules_txt)}</p>" if rules_txt else ""
+
+    parking_rules = display(da.get("parking_rules_summary"), "")
+    parking_html = f"<p><b>停车规范：</b>{esc(parking_rules)}</p>" if parking_rules else ""
+
+    ev_guidance = display(da.get("ev_charging_guidance"), "")
+    ev_html = f"<p><b>纯电补能：</b>{esc(ev_guidance)}</p>" if ev_guidance else ""
+
     portal = display(da.get("official_portal_url"), "")
     portal_html = f"<div class='mono sub-local'>{esc(portal)}</div>" if portal else ""
 
     return (
         f"<div class='c-check-card'>"
         f"<div class='c-check-title'>{esc(' · '.join(head_parts))}</div>"
-        + (f"<div class='sub-local'>{esc(elig)}</div>" if elig else "")
+        + (f"<div class='sub-local'>{esc(elig_line)}</div>" if elig_line else "")
         + docs_html
         + rules_html
+        + parking_html
+        + ev_html
         + portal_html
         + "</div>"
     )
@@ -2268,10 +2574,14 @@ def _travel_prep_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             blocks.append(
                 f'<h2 class="section-title">{sec_idx}. 支付、通讯、电源与紧急备忘</h2>{pe_html}'
             )
+        has_rich_driving = len(driving_advisories) >= 3 or (
+            len(driving_advisories) >= 2 and any(d.get("ev_charging_guidance") for d in driving_advisories)
+        )
+        tp_cls = "travel-prep travel-prep-compact" if (has_rich_driving and (entry_advisories or pe_html)) else "travel-prep"
         body = f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 条件页）</h1>
       {''.join(blocks)}
-      <div class="alert-warn" style="margin-top:3mm">{esc(disclaimer)}</div>"""
-        return [("travel-prep-1", body, "travel-prep")]
+      <div class="alert-warn" style="margin-top:2.5mm">{esc(disclaimer)}</div>"""
+        return [("travel-prep-1", body, tp_cls)]
 
     # Split into 2 pages when len(entry_advisories) + len(driving_advisories) > 4
     if entry_advisories and driving_advisories:
@@ -2283,17 +2593,18 @@ def _travel_prep_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
         if pe_html:
             p1_blocks.append('<h2 class="section-title">2. 支付、通讯、电源与紧急备忘</h2>')
             p1_blocks.append(pe_html)
-        p1_body = f"""      <h1 class="page-title">出发前跨境核对清单（Travel Prep · 1/2）</h1>
+        p1_body = f"""      <h1 class="page-title">出发前跨境核对清单 · 入境与实用（Travel Prep · 1/2）</h1>
       {''.join(p1_blocks)}
       <div class="alert-warn" style="margin-top:3mm">{esc(disclaimer)}</div>"""
 
-        p2_body = f"""      <h1 class="page-title">出发前跨境核对清单 · 境外自驾核对（Travel Prep · 2/2）</h1>
+        p2_cls = "travel-prep travel-prep-compact" if len(driving_advisories) >= 4 else "travel-prep"
+        p2_body = f"""      <h1 class="page-title">出发前跨境核对清单 · 境外自驾合规（Travel Prep · 2/2）</h1>
       <h2 class="section-title" style="margin-top:2mm">境外自驾证件与法规核对（Driving Advisories）</h2>
       <div class="b-two-col">{"".join(_render_driving_advisory(d) for d in driving_advisories)}</div>
-      <div class="alert-warn" style="margin-top:3mm">{esc(disclaimer)}</div>"""
+      <div class="alert-warn" style="margin-top:2.5mm">{esc(disclaimer)}</div>"""
         return [
             ("travel-prep-1", p1_body, "travel-prep"),
-            ("travel-prep-2", p2_body, "travel-prep"),
+            ("travel-prep-2", p2_body, p2_cls),
         ]
 
     # Single-type overflow (>4 entries of one kind) -> split cleanly across 2 pages
@@ -2488,8 +2799,9 @@ def _source_index_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
         )
 
     col_widths = [20, 15, 24, 20, 36]
-    max_lines = SOURCE_TABLE_MAX_LINES - (3 if attributions else 0)
-    chunks = chunk_rows_by_estimated_height(rows, col_widths, max(16, max_lines))
+    attr_lines = (est_lines("；".join(attributions), 86) + 2) if attributions else 0
+    max_lines = SOURCE_TABLE_MAX_LINES - attr_lines
+    chunks = chunk_rows_by_estimated_height(rows, col_widths, max(14, max_lines))
 
     attr_html = ""
     if attributions:

@@ -1,0 +1,1365 @@
+{
+  "cost_comparison": {
+    "blocked_contenders": [],
+    "fx_rates_used": [
+      {
+        "base": "HKD",
+        "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。",
+        "quote": "CNY",
+        "rate": "0.9200",
+        "rate_date": "2026-10-08",
+        "rate_type": "reference_mid",
+        "retrieved_at": "2026-10-08T09:00:00+08:00",
+        "source_id": "src-fx-frankfurter-hmt"
+      },
+      {
+        "base": "MOP",
+        "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。",
+        "quote": "CNY",
+        "rate": "0.8930",
+        "rate_date": "2026-10-08",
+        "rate_type": "reference_mid",
+        "retrieved_at": "2026-10-08T09:00:00+08:00",
+        "source_id": "src-fx-frankfurter-hmt"
+      }
+    ],
+    "options": [
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "市内交通按 45 HKD/天 × 3 天估算。"
+        ],
+        "components": {
+          "hotels": "2119.42",
+          "hub_transfers": "73.60",
+          "local_transit": "146.28",
+          "tickets": "738.09"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 513,
+          "driving_fatigue": "none",
+          "in_destination_driving_min": 0,
+          "max_daily_driving_min": 0,
+          "self_transfer_count": 0,
+          "total_driving_km": 0.0,
+          "total_driving_min": 0,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "跨境高铁 + 喷射飞航/港珠澳金巴",
+        "not_applicable_reason": null,
+        "option_id": "opt-hsr-ferry",
+        "original_currency_components": {
+          "hotels": {
+            "HKD": "1236.00",
+            "MOP": "1100.00"
+          },
+          "hub_transfers": {
+            "HKD": "80.00"
+          },
+          "local_transit": {
+            "HKD": "159.00"
+          },
+          "tickets": {
+            "CNY": "300.00",
+            "HKD": "350.00",
+            "MOP": "130.00"
+          }
+        },
+        "original_currency_totals": {
+          "CNY": "300.00",
+          "HKD": "1825.00",
+          "MOP": "1230.00"
+        },
+        "scores": {
+          "badges": [
+            "综合推荐",
+            "最低总价",
+            "最快门到门",
+            "免驾车",
+            "零中转"
+          ],
+          "cost": 100.0,
+          "driving_comfort": 100.0,
+          "duration": 100.0,
+          "total": 100.0,
+          "transfers": 100.0
+        },
+        "status": "complete",
+        "template": "hsr",
+        "total": "3077.39",
+        "total_range": null
+      },
+      {
+        "applicability": "applicable",
+        "assumptions": [
+          "市内交通按 55 HKD/天 × 3 天估算。"
+        ],
+        "components": {
+          "hotels": "2119.42",
+          "hub_transfers": "95.68",
+          "local_transit": "151.80",
+          "tickets": "852.78"
+        },
+        "is_blocked_contender": false,
+        "metrics": {
+          "door_to_door_min": 525,
+          "driving_fatigue": "none",
+          "in_destination_driving_min": 0,
+          "max_daily_driving_min": 0,
+          "self_transfer_count": 0,
+          "total_driving_km": 0.0,
+          "total_driving_min": 0,
+          "transfer_count": 0
+        },
+        "missing_required": [],
+        "name": "口岸过关 + 港铁 + 澳门直航蛇口",
+        "not_applicable_reason": null,
+        "option_id": "opt-port-bus-ferry",
+        "original_currency_components": {
+          "hotels": {
+            "HKD": "1236.00",
+            "MOP": "1100.00"
+          },
+          "hub_transfers": {
+            "HKD": "104.00"
+          },
+          "local_transit": {
+            "HKD": "165.00"
+          },
+          "tickets": {
+            "CNY": "120.00",
+            "HKD": "350.00",
+            "MOP": "460.00"
+          }
+        },
+        "original_currency_totals": {
+          "CNY": "120.00",
+          "HKD": "1855.00",
+          "MOP": "1560.00"
+        },
+        "scores": {
+          "badges": [
+            "免驾车",
+            "零中转"
+          ],
+          "cost": 95.6,
+          "driving_comfort": 100.0,
+          "duration": 97.7,
+          "total": 97.5,
+          "transfers": 100.0
+        },
+        "status": "complete",
+        "template": "custom",
+        "total": "3219.68",
+        "total_range": null
+      },
+      {
+        "applicability": "not_applicable",
+        "assumptions": [],
+        "components": {},
+        "is_blocked_contender": false,
+        "metrics": {},
+        "missing_required": [],
+        "name": "内地私家车全程自驾港澳",
+        "not_applicable_reason": "普通内地牌照私家车无粤港/粤澳两地牌配额，无法直接驶入香港及澳门市区；港澳公共交通与跨境高铁接驳效率显著更高。",
+        "option_id": "opt-self-drive",
+        "original_currency_components": {},
+        "original_currency_totals": {},
+        "scores": null,
+        "status": "not_applicable",
+        "template": "self_drive",
+        "total": null,
+        "total_range": null
+      }
+    ],
+    "priority_profile": "balanced",
+    "recommendation_status": "recommended",
+    "recommendation_summary": {
+      "headline_zh": "综合推荐「跨境高铁 + 喷射飞航/港珠澳金巴」（均衡优先，综合分 100.0，估算总额 3077.39 CNY）。",
+      "reasons_zh": [
+        "在「均衡优先」权重下综合得分 100.0（成本 100.0 / 耗时 100.0 / 中转 100.0 / 驾驶轻松度 100.0）。",
+        "门到门耗时约 8小时33分钟，中转 0 次（自助中转 0 次），驾驶疲劳等级为无驾驶。"
+      ],
+      "vs_fastest": "为当前全部可比方案中门到门耗时最短方案（8小时33分钟）。",
+      "vs_lowest_cost": "为当前全部可比方案中总价最低方案（3077.39 CNY）。"
+    },
+    "recommended_option_id": "opt-hsr-ferry",
+    "schema_version": "cost_comparison.v2",
+    "settlement_currency": "CNY",
+    "weights": {
+      "cost": 40,
+      "driving_comfort": 15,
+      "duration": 30,
+      "transfers": 15
+    }
+  },
+  "cost_inputs": {
+    "by_option": {
+      "opt-hsr-ferry": {
+        "local_transit_per_day": {
+          "amount": "45",
+          "currency": "HKD"
+        }
+      },
+      "opt-port-bus-ferry": {
+        "local_transit_per_day": {
+          "amount": "55",
+          "currency": "HKD"
+        }
+      }
+    },
+    "meals_per_person_per_day": {
+      "amount": "220",
+      "currency": "HKD"
+    }
+  },
+  "daily_plan_option_id": "opt-hsr-ferry",
+  "daily_plans": [
+    {
+      "base_place": {
+        "jurisdiction": "HK",
+        "local_name": "香港 · Hong Kong",
+        "name_zh": "香港",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "date": "2026-10-16",
+      "day_index": 1,
+      "food_recommendations": [
+        {
+          "area_or_address": "香港中環歌賦街 21 號",
+          "category": "港式粉面",
+          "local_name": "九記牛腩 · Kau Kee Restaurant",
+          "name": "九记牛腩",
+          "poi_source_id": "src-tomtom-hk",
+          "price_hint": {
+            "currency": "HKD",
+            "max": "120",
+            "min": "80"
+          },
+          "reason": "招牌上汤牛腩伊面，仅收港币现金",
+          "source_id": "src-tomtom-hk"
+        },
+        {
+          "area_or_address": "香港中環結志街 2 號",
+          "category": "港式茶餐厅",
+          "local_name": "蘭芳園 · Lan Fong Yuen",
+          "name": "兰芳园中环老店",
+          "poi_source_id": "src-tomtom-hk",
+          "price_hint": {
+            "currency": "HKD",
+            "max": "100",
+            "min": "60"
+          },
+          "reason": "丝袜奶茶与葱油鸡扒捞丁经典下午茶",
+          "source_id": "src-tomtom-hk"
+        }
+      ],
+      "leg_ids": [
+        "leg-out-hsr",
+        "leg-hk-local"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 22.297,
+          "lon": 114.172
+        },
+        "hotel_id": "hotel-hk-tsimshatsui",
+        "name": "尖沙咀海景酒店",
+        "source_id": "src-tripcom-hk-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "携带往来港澳通行证原件于西九龙站完成一地两检；尖沙咀与中环间优先乘天星小轮与港铁。"
+      ],
+      "timeline": [
+        {
+          "activity": "深圳北站进站安检与跨境候车（提前 60 分钟）",
+          "kind": "buffer",
+          "leg_id": "leg-out-hsr",
+          "source_id": "src-12306-hmt",
+          "time": "08:00-09:00"
+        },
+        {
+          "activity": "跨境高铁 G5607 深圳北 -> 香港西九龙",
+          "kind": "transport",
+          "leg_id": "leg-out-hsr",
+          "source_id": "src-12306-hmt",
+          "ticket_id": "tkt-sz-hk-g5607",
+          "time": "09:00-09:18"
+        },
+        {
+          "activity": "香港西九龙站一地两检通关与出站缓冲（32 分钟）",
+          "kind": "buffer",
+          "leg_id": "leg-out-hsr",
+          "source_id": "src-12306-hmt",
+          "time": "09:18-09:50"
+        },
+        {
+          "activity": "港铁柯士甸站至尖沙咀酒店办理寄存行李",
+          "kind": "transport",
+          "leg_id": "leg-hk-local",
+          "source_id": "src-hkmtr-fares",
+          "time": "10:10-10:28"
+        },
+        {
+          "activity": "天星小轮横渡维港、中环半山扶梯与星光大道日落漫步",
+          "area": "中环/尖沙咀",
+          "coords": {
+            "lat": 22.286,
+            "lon": 114.158
+          },
+          "kind": "sightseeing",
+          "source_id": "src-tomtom-hk",
+          "time": "14:00-17:30"
+        }
+      ],
+      "timezone": "Asia/Hong_Kong",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-16",
+        "source_id": "src-openmeteo-hmt",
+        "summary": "多云间晴，23-28°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "MO",
+        "local_name": "澳門 · Macao",
+        "name_zh": "澳门",
+        "timezone": "Asia/Macau"
+      },
+      "date": "2026-10-17",
+      "day_index": 2,
+      "food_recommendations": [
+        {
+          "area_or_address": "澳門路環市區戴紳禮街 1 號",
+          "category": "葡式蛋挞",
+          "local_name": "安德魯餅店 · Lord Stow's Bakery",
+          "name": "安德鲁饼店路环总店",
+          "poi_source_id": "src-tomtom-mo",
+          "price_hint": {
+            "currency": "MOP",
+            "max": "65",
+            "min": "35"
+          },
+          "reason": "现烤葡式焦糖蛋挞酥脆香浓",
+          "source_id": "src-tomtom-mo"
+        },
+        {
+          "area_or_address": "澳門羅保博士街 19 號",
+          "category": "粤式烧腊",
+          "local_name": "陳光記飯店 · Chan Kong Kei",
+          "name": "陈光记烧腊饭店",
+          "poi_source_id": "src-tomtom-mo",
+          "price_hint": {
+            "currency": "MOP",
+            "max": "105",
+            "min": "65"
+          },
+          "reason": "黑椒烧鸭饭与油菜地道实惠",
+          "source_id": "src-tomtom-mo"
+        }
+      ],
+      "leg_ids": [
+        "leg-hk-mo-ferry"
+      ],
+      "lodging": {
+        "coords": {
+          "lat": 22.148,
+          "lon": 113.56
+        },
+        "hotel_id": "hotel-mo-cotai",
+        "name": "路氹城度假酒店",
+        "source_id": "src-tripcom-mo-hotel",
+        "type": "hotel"
+      },
+      "notes": [
+        "澳门码头入境与酒店穿梭巴士排队高峰约 20-30 分钟，行程已预留宽松缓冲。"
+      ],
+      "timeline": [
+        {
+          "activity": "香港上环港澳码头办理离境边检与登船候船",
+          "kind": "buffer",
+          "leg_id": "leg-hk-mo-ferry",
+          "source_id": "src-official-ferry-hzmb",
+          "time": "09:30-10:30"
+        },
+        {
+          "activity": "喷射飞航 TJ-1030 香港港澳码头 -> 澳门外港码头",
+          "kind": "transport",
+          "leg_id": "leg-hk-mo-ferry",
+          "source_id": "src-official-ferry-hzmb",
+          "ticket_id": "tkt-hk-mo-ferry",
+          "time": "10:30-11:30"
+        },
+        {
+          "activity": "澳门外港码头入境查验与免费酒店发财车接驳",
+          "kind": "buffer",
+          "leg_id": "leg-hk-mo-ferry",
+          "source_id": "src-official-ferry-hzmb",
+          "time": "11:30-12:05"
+        },
+        {
+          "activity": "大三巴牌坊、议事亭前地与大炮台世界遗产漫步",
+          "area": "澳门历史城区",
+          "coords": {
+            "lat": 22.197,
+            "lon": 113.541
+          },
+          "kind": "sightseeing",
+          "source_id": "src-tomtom-mo",
+          "time": "14:00-17:30"
+        }
+      ],
+      "timezone": "Asia/Macau",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-17",
+        "source_id": "src-openmeteo-hmt",
+        "summary": "晴间多云，23-29°C"
+      }
+    },
+    {
+      "base_place": {
+        "jurisdiction": "HK",
+        "local_name": "香港 · Hong Kong",
+        "name_zh": "香港",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "date": "2026-10-18",
+      "day_index": 3,
+      "food_recommendations": [
+        {
+          "area_or_address": "澳門氹仔消防局前地 1 號",
+          "category": "澳门茶档",
+          "local_name": "世記咖啡 · Sei Kee Cafe",
+          "name": "世记咖啡官也街店",
+          "poi_source_id": "src-tomtom-mo",
+          "price_hint": {
+            "currency": "MOP",
+            "max": "75",
+            "min": "45"
+          },
+          "reason": "瓦煲奶茶与厚蛋猪扒包",
+          "source_id": "src-tomtom-mo"
+        }
+      ],
+      "leg_ids": [
+        "leg-mo-hk-hzmb",
+        "leg-hzmb-wk",
+        "leg-ret-hsr"
+      ],
+      "lodging": {
+        "leg_id": "leg-ret-hsr",
+        "name": "返抵深圳",
+        "type": "return_home"
+      },
+      "notes": [
+        "回程经香港西九龙乘高铁返深需确保赴港签注支持再次入港（如两次赴港签注或合规过境规则），提前 60 分钟以上到站。"
+      ],
+      "timeline": [
+        {
+          "activity": "官也街手信采购与龙环葡韵住宅式博物馆轻游",
+          "area": "氹仔官也街",
+          "coords": {
+            "lat": 22.153,
+            "lon": 113.556
+          },
+          "kind": "sightseeing",
+          "source_id": "src-tomtom-mo",
+          "time": "09:30-11:30"
+        },
+        {
+          "activity": "港珠澳大桥澳门口岸办理离境手续与购票候车",
+          "kind": "buffer",
+          "leg_id": "leg-mo-hk-hzmb",
+          "source_id": "src-official-ferry-hzmb",
+          "time": "12:30-13:30"
+        },
+        {
+          "activity": "港珠澳大桥金巴 澳门口岸 -> 香港口岸",
+          "kind": "transport",
+          "leg_id": "leg-mo-hk-hzmb",
+          "source_id": "src-official-ferry-hzmb",
+          "ticket_id": "tkt-mo-hk-hzmb-bus",
+          "time": "13:30-14:15"
+        },
+        {
+          "activity": "港珠澳大桥香港口岸入境查验",
+          "kind": "buffer",
+          "leg_id": "leg-mo-hk-hzmb",
+          "source_id": "src-official-ferry-hzmb",
+          "time": "14:15-14:45"
+        },
+        {
+          "activity": "机场快线/巴士接驳至香港西九龙站",
+          "kind": "transport",
+          "leg_id": "leg-hzmb-wk",
+          "source_id": "src-hkmtr-fares",
+          "time": "14:55-15:37"
+        },
+        {
+          "activity": "香港西九龙站进站一地两检离境候车（提前 70 分钟）",
+          "kind": "buffer",
+          "leg_id": "leg-ret-hsr",
+          "source_id": "src-12306-hmt",
+          "time": "15:50-17:00"
+        },
+        {
+          "activity": "跨境高铁 G5612 香港西九龙 -> 深圳北",
+          "kind": "transport",
+          "leg_id": "leg-ret-hsr",
+          "source_id": "src-12306-hmt",
+          "ticket_id": "tkt-hk-sz-g5612",
+          "time": "17:00-17:18"
+        },
+        {
+          "activity": "深圳北站出站并乘车返家",
+          "kind": "buffer",
+          "leg_id": "leg-ret-hsr",
+          "source_id": "src-12306-hmt",
+          "time": "17:18-17:50"
+        }
+      ],
+      "timezone": "Asia/Hong_Kong",
+      "weather": {
+        "coverage_status": "exact",
+        "forecast_date": "2026-10-18",
+        "source_id": "src-openmeteo-hmt",
+        "summary": "多云，22-27°C"
+      }
+    }
+  ],
+  "energy_plan": {
+    "options": [],
+    "primary_option_id": "opt-hsr-ferry",
+    "schema_version": "energy_plan.v2",
+    "scope": "primary_option"
+  },
+  "fx_rates": [
+    {
+      "base": "HKD",
+      "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。",
+      "quote": "CNY",
+      "rate": "0.9200",
+      "rate_date": "2026-10-08",
+      "rate_type": "reference_mid",
+      "retrieved_at": "2026-10-08T09:00:00+08:00",
+      "source_id": "src-fx-frankfurter-hmt"
+    },
+    {
+      "base": "MOP",
+      "disclaimer": "参考中间汇率，非银行或发卡行实时成交价；实际消费受货币转换费与清算点差影响。",
+      "quote": "CNY",
+      "rate": "0.8930",
+      "rate_date": "2026-10-08",
+      "rate_type": "reference_mid",
+      "retrieved_at": "2026-10-08T09:00:00+08:00",
+      "source_id": "src-fx-frankfurter-hmt"
+    }
+  ],
+  "generated_at": "2026-10-08T09:00:00+08:00",
+  "hotels": [
+    {
+      "address": "香港九龍尖沙咀彌敦道 118 號",
+      "check_in": "2026-10-16",
+      "check_out": "2026-10-17",
+      "city": "香港",
+      "coords": {
+        "lat": 22.297,
+        "lon": 114.172
+      },
+      "extra_taxes_per_night": {
+        "amount": "36",
+        "currency": "HKD"
+      },
+      "id": "hotel-hk-tsimshatsui",
+      "jurisdiction": "HK",
+      "local_name": "尖沙咀海景酒店 · Tsim Sha Tsui Harbour Hotel",
+      "name": "尖沙咀海景酒店",
+      "nightly_rate": {
+        "amount": "1200",
+        "currency": "HKD"
+      },
+      "nights": 1,
+      "parking_note": "住客泊車 HKD 320/晚，全程乘港鐵步行最省心",
+      "poi_source_id": "src-tomtom-hk",
+      "rating": "4.7",
+      "rooms": 1,
+      "source_id": "src-tripcom-hk-hotel",
+      "taxes_included": false
+    },
+    {
+      "address": "澳門路氹連貫公路",
+      "check_in": "2026-10-17",
+      "check_out": "2026-10-18",
+      "city": "澳门",
+      "coords": {
+        "lat": 22.148,
+        "lon": 113.56
+      },
+      "id": "hotel-mo-cotai",
+      "jurisdiction": "MO",
+      "local_name": "路氹城度假酒店 · Cotai Resort Hotel",
+      "name": "路氹城度假酒店",
+      "nightly_rate": {
+        "amount": "1100",
+        "currency": "MOP"
+      },
+      "nights": 1,
+      "parking_note": "住客免費自助泊車，且提供往返外港碼頭與大橋口岸免費穿梭巴",
+      "poi_source_id": "src-tomtom-mo",
+      "rating": "4.8",
+      "rooms": 1,
+      "source_id": "src-tripcom-mo-hotel",
+      "taxes_included": true
+    }
+  ],
+  "risks": [
+    {
+      "code": "option_not_applicable",
+      "details": "普通内地牌照私家车无粤港/粤澳两地牌配额，已淘汰自驾方案，优先对比跨境高铁与口岸接驳。",
+      "option_id": "opt-self-drive",
+      "severity": "info",
+      "title": "内地私家车全程自驾港澳方案不适用"
+    }
+  ],
+  "routes": [
+    {
+      "destination": {
+        "jurisdiction": "HK",
+        "local_name": "香港 · Hong Kong",
+        "name_zh": "香港",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "distance_km": 4.2,
+      "duration_min": 18,
+      "fare": {
+        "amount": "12",
+        "currency": "HKD"
+      },
+      "id": "route-hk-mtr-wk-tst",
+      "mode": "public_transit",
+      "origin": {
+        "jurisdiction": "HK",
+        "local_name": "香港西九龍站 · West Kowloon",
+        "name_zh": "香港西九龙站",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "source_id": "src-hkmtr-fares",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "HK",
+        "local_name": "香港 · Hong Kong",
+        "name_zh": "香港",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "distance_km": 36.0,
+      "duration_min": 55,
+      "fare": {
+        "amount": "52",
+        "currency": "HKD"
+      },
+      "id": "route-hk-mtr-lmc-tst",
+      "mode": "public_transit",
+      "origin": {
+        "jurisdiction": "HK",
+        "local_name": "落馬洲站 · Lok Ma Chau",
+        "name_zh": "落马洲站",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "source_id": "src-hkmtr-fares",
+      "travel_regions": [
+        "overseas"
+      ]
+    },
+    {
+      "destination": {
+        "jurisdiction": "HK",
+        "local_name": "香港西九龍站 · West Kowloon",
+        "name_zh": "香港西九龙站",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "distance_km": 31.5,
+      "duration_min": 42,
+      "fare": {
+        "amount": "40",
+        "currency": "HKD"
+      },
+      "id": "route-hk-hzmb-wk",
+      "mode": "public_transit",
+      "origin": {
+        "jurisdiction": "HK",
+        "local_name": "港珠澳大橋香港口岸 · HZMB HK Port",
+        "name_zh": "港珠澳大桥香港口岸",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "source_id": "src-hkmtr-fares",
+      "travel_regions": [
+        "overseas"
+      ]
+    }
+  ],
+  "schema_version": "trip_bundle.v2",
+  "sources": [
+    {
+      "details": "G5607 深圳北->香港西九龙 CNY 75；G5612 香港西九龙->深圳北 CNY 75",
+      "id": "src-12306-hmt",
+      "label": "广深港高铁跨境车次与二等座票价",
+      "provider": "12306 MCP",
+      "provider_id": "12306",
+      "retrieved_at": "2026-10-08T09:00:00+08:00"
+    },
+    {
+      "details": "柯士甸-尖沙咀 HKD 12；落马洲-尖沙咀 HKD 52；大桥香港口岸接驳 HKD 40",
+      "id": "src-hkmtr-fares",
+      "label": "港铁官方票价表与接驳班次",
+      "provider": "Hong Kong MTR Open Data",
+      "provider_id": "hk_mtr",
+      "retrieved_at": "2026-10-08T09:00:00+08:00"
+    },
+    {
+      "details": "香港->澳门喷射飞航 HKD 175；澳门->香港金巴 MOP 65；澳门->蛇口客船 MOP 230",
+      "id": "src-official-ferry-hzmb",
+      "label": "港澳喷射飞航、港珠澳金巴与蛇口客船官方票价",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-08T09:00:00+08:00",
+      "url": "https://www.td.gov.hk/"
+    },
+    {
+      "details": "2026-10-08 参考中间汇率：HKD/CNY=0.9200, MOP/CNY=0.8930",
+      "id": "src-fx-frankfurter-hmt",
+      "label": "Frankfurter v2 港澳汇率快照",
+      "provider": "Frankfurter (ECB)",
+      "provider_id": "frankfurter",
+      "retrieved_at": "2026-10-08T09:00:00+08:00"
+    },
+    {
+      "attribution": "© TomTom",
+      "details": "尖沙咀/中环酒店与餐饮坐标核验，© TomTom",
+      "id": "src-tomtom-hk",
+      "label": "TomTom 香港酒店与餐饮 POI 核验",
+      "provider": "TomTom Maps MCP",
+      "provider_id": "tomtom_maps",
+      "retrieved_at": "2026-10-08T09:00:00+08:00"
+    },
+    {
+      "attribution": "© TomTom",
+      "details": "路氹城/澳门历史城区酒店与餐饮坐标核验，© TomTom",
+      "id": "src-tomtom-mo",
+      "label": "TomTom 澳门酒店与餐饮 POI 核验",
+      "provider": "TomTom Maps MCP",
+      "provider_id": "tomtom_maps",
+      "retrieved_at": "2026-10-08T09:00:00+08:00"
+    },
+    {
+      "details": "尖沙咀海景酒店 HKD 1200/晚 + HKD 36 税费",
+      "id": "src-tripcom-hk-hotel",
+      "label": "Trip.com 香港酒店快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-10-08T09:00:00+08:00"
+    },
+    {
+      "details": "路氹城度假酒店 MOP 1100/晚 含税",
+      "id": "src-tripcom-mo-hotel",
+      "label": "Trip.com 澳门酒店快照",
+      "provider": "Trip.com snapshot",
+      "provider_id": "tripcom_snapshot",
+      "retrieved_at": "2026-10-08T09:00:00+08:00"
+    },
+    {
+      "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)",
+      "covered_dates": [
+        "2026-10-16",
+        "2026-10-17",
+        "2026-10-18"
+      ],
+      "details": "2026-10-16..2026-10-18 港澳天气预报，Weather data by Open-Meteo.com (CC BY 4.0)",
+      "id": "src-openmeteo-hmt",
+      "label": "Open-Meteo 港澳 3 日天气预报",
+      "provider": "Open-Meteo",
+      "provider_id": "open_meteo",
+      "retrieved_at": "2026-10-08T09:00:00+08:00"
+    },
+    {
+      "details": "往来港澳通行证与赴港签注核验",
+      "id": "src-official-immd-hk",
+      "label": "香港入境事务处官方出入境入口",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-08T09:00:00+08:00",
+      "url": "https://www.immd.gov.hk/hks/services/visas/visit-transit/visit-visa-entry-permit.html"
+    },
+    {
+      "details": "往来港澳通行证与赴澳签注核验",
+      "id": "src-official-gov-mo",
+      "label": "澳门特区政府入境事务官方入口",
+      "provider": "Official Government / Carrier Portal",
+      "provider_id": "official_portal",
+      "retrieved_at": "2026-10-08T09:00:00+08:00",
+      "url": "https://www.gov.mo/zh-hant/services/ps-1474/"
+    },
+    {
+      "details": "支付、通讯、英标电源与 999 紧急电话基线",
+      "id": "src-bundled-hmt",
+      "label": "港澳实用出行基线",
+      "provider": "Bundled reference",
+      "provider_id": "bundled_reference",
+      "retrieved_at": "2026-10-08T09:00:00+08:00"
+    }
+  ],
+  "tickets": [
+    {
+      "arrive_at": "2026-10-16T09:18:00+08:00",
+      "cabin_or_class": "second",
+      "carrier": "中国铁路 / 港铁",
+      "count": 2,
+      "depart_at": "2026-10-16T09:00:00+08:00",
+      "destination_hub": {
+        "jurisdiction": "HK",
+        "local_name": "香港西九龍站 · West Kowloon",
+        "name_zh": "香港西九龙站",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "duration_min": 18,
+      "fare": {
+        "amount": "75",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "id": "tkt-sz-hk-g5607",
+      "origin_hub": {
+        "jurisdiction": "CN",
+        "local_name": "Shenzhenbei Station",
+        "name_zh": "深圳北站",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "12306 MCP",
+      "service_no": "G5607",
+      "source_id": "src-12306-hmt",
+      "taxes_included": true,
+      "transport_type": "rail"
+    },
+    {
+      "arrive_at": "2026-10-17T11:30:00+08:00",
+      "carrier": "喷射飞航 TurboJET",
+      "count": 2,
+      "depart_at": "2026-10-17T10:30:00+08:00",
+      "destination_hub": {
+        "jurisdiction": "MO",
+        "local_name": "澳門 · Macao",
+        "name_zh": "澳门",
+        "timezone": "Asia/Macau"
+      },
+      "duration_min": 60,
+      "fare": {
+        "amount": "175",
+        "currency": "HKD"
+      },
+      "fare_status": "exact",
+      "id": "tkt-hk-mo-ferry",
+      "origin_hub": {
+        "jurisdiction": "HK",
+        "local_name": "香港 · Hong Kong",
+        "name_zh": "香港",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "provider": "Official Government / Carrier Portal",
+      "service_no": "TJ-1030",
+      "source_id": "src-official-ferry-hzmb",
+      "taxes_included": true,
+      "transport_type": "ferry"
+    },
+    {
+      "arrive_at": "2026-10-18T14:15:00+08:00",
+      "carrier": "港珠澳大桥穿梭巴士（金巴）",
+      "count": 2,
+      "depart_at": "2026-10-18T13:30:00+08:00",
+      "destination_hub": {
+        "jurisdiction": "HK",
+        "local_name": "港珠澳大橋香港口岸 · HZMB HK Port",
+        "name_zh": "港珠澳大桥香港口岸",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "duration_min": 45,
+      "fare": {
+        "amount": "65",
+        "currency": "MOP"
+      },
+      "fare_status": "exact",
+      "id": "tkt-mo-hk-hzmb-bus",
+      "origin_hub": {
+        "jurisdiction": "MO",
+        "local_name": "港珠澳大橋澳門口岸 · HZMB Macao Port",
+        "name_zh": "港珠澳大桥澳门口岸",
+        "timezone": "Asia/Macau"
+      },
+      "provider": "Official Government / Carrier Portal",
+      "service_no": "HZMB-1330",
+      "source_id": "src-official-ferry-hzmb",
+      "taxes_included": true,
+      "transport_type": "coach"
+    },
+    {
+      "arrive_at": "2026-10-18T17:18:00+08:00",
+      "cabin_or_class": "second",
+      "carrier": "中国铁路 / 港铁",
+      "count": 2,
+      "depart_at": "2026-10-18T17:00:00+08:00",
+      "destination_hub": {
+        "jurisdiction": "CN",
+        "local_name": "Shenzhenbei Station",
+        "name_zh": "深圳北站",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 18,
+      "fare": {
+        "amount": "75",
+        "currency": "CNY"
+      },
+      "fare_status": "live_exact",
+      "id": "tkt-hk-sz-g5612",
+      "origin_hub": {
+        "jurisdiction": "HK",
+        "local_name": "香港西九龍站 · West Kowloon",
+        "name_zh": "香港西九龙站",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "provider": "12306 MCP",
+      "service_no": "G5612",
+      "source_id": "src-12306-hmt",
+      "taxes_included": true,
+      "transport_type": "rail"
+    },
+    {
+      "arrive_at": "2026-10-16T09:50:00+08:00",
+      "carrier": "环岛中港通跨境巴士",
+      "count": 2,
+      "depart_at": "2026-10-16T08:30:00+08:00",
+      "destination_hub": {
+        "jurisdiction": "HK",
+        "local_name": "落馬洲站 · Lok Ma Chau",
+        "name_zh": "落马洲站",
+        "timezone": "Asia/Hong_Kong"
+      },
+      "duration_min": 80,
+      "fare": {
+        "amount": "60",
+        "currency": "CNY"
+      },
+      "fare_status": "exact",
+      "id": "tkt-sz-port-shuttle",
+      "origin_hub": {
+        "jurisdiction": "CN",
+        "local_name": "Futian Port",
+        "name_zh": "福田口岸",
+        "timezone": "Asia/Shanghai"
+      },
+      "provider": "Official Government / Carrier Portal",
+      "service_no": "CTS-0830",
+      "source_id": "src-official-ferry-hzmb",
+      "taxes_included": true,
+      "transport_type": "coach"
+    },
+    {
+      "arrive_at": "2026-10-18T17:45:00+08:00",
+      "carrier": "招商蛇口迅隆高速客船（经港澳中转）",
+      "count": 2,
+      "depart_at": "2026-10-18T16:00:00+08:00",
+      "destination_hub": {
+        "jurisdiction": "CN",
+        "local_name": "Shekou Cruise Home Port",
+        "name_zh": "深圳蛇口邮轮母港",
+        "timezone": "Asia/Shanghai"
+      },
+      "duration_min": 105,
+      "fare": {
+        "amount": "230",
+        "currency": "MOP"
+      },
+      "fare_status": "exact",
+      "id": "tkt-mo-shekou-ferry",
+      "origin_hub": {
+        "jurisdiction": "MO",
+        "local_name": "澳門 · Macao",
+        "name_zh": "澳门",
+        "timezone": "Asia/Macau"
+      },
+      "provider": "Official Government / Carrier Portal",
+      "service_no": "XL-1600",
+      "source_id": "src-official-ferry-hzmb",
+      "taxes_included": true,
+      "transport_type": "ferry"
+    }
+  ],
+  "transport_options": [
+    {
+      "applicability": "applicable",
+      "id": "opt-hsr-ferry",
+      "legs": [
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CN",
+            "to_jurisdiction": "HK",
+            "type": "mainland_hmt"
+          },
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "HK",
+            "local_name": "香港西九龍站 · West Kowloon",
+            "name_zh": "香港西九龙站",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "id": "leg-out-hsr",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "CN",
+            "local_name": "Shenzhenbei Station",
+            "name_zh": "深圳北站",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "tkt-sz-hk-g5607"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "HK",
+            "to_jurisdiction": "HK",
+            "type": "none"
+          },
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "HK",
+            "local_name": "香港 · Hong Kong",
+            "name_zh": "香港",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "id": "leg-hk-local",
+          "mode": "public_transit",
+          "origin": {
+            "jurisdiction": "HK",
+            "local_name": "香港西九龍站 · West Kowloon",
+            "name_zh": "香港西九龙站",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "role": "in_destination",
+          "route_id": "route-hk-mtr-wk-tst"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "HK",
+            "to_jurisdiction": "MO",
+            "type": "international"
+          },
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "MO",
+            "local_name": "澳門 · Macao",
+            "name_zh": "澳门",
+            "timezone": "Asia/Macau"
+          },
+          "id": "leg-hk-mo-ferry",
+          "mode": "ferry",
+          "origin": {
+            "jurisdiction": "HK",
+            "local_name": "香港 · Hong Kong",
+            "name_zh": "香港",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "role": "intercity",
+          "ticket_id": "tkt-hk-mo-ferry"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "MO",
+            "to_jurisdiction": "HK",
+            "type": "international"
+          },
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "HK",
+            "local_name": "港珠澳大橋香港口岸 · HZMB HK Port",
+            "name_zh": "港珠澳大桥香港口岸",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "id": "leg-mo-hk-hzmb",
+          "mode": "coach",
+          "origin": {
+            "jurisdiction": "MO",
+            "local_name": "港珠澳大橋澳門口岸 · HZMB Macao Port",
+            "name_zh": "港珠澳大桥澳门口岸",
+            "timezone": "Asia/Macau"
+          },
+          "role": "intercity",
+          "ticket_id": "tkt-mo-hk-hzmb-bus"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "HK",
+            "to_jurisdiction": "HK",
+            "type": "none"
+          },
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "HK",
+            "local_name": "香港西九龍站 · West Kowloon",
+            "name_zh": "香港西九龙站",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "id": "leg-hzmb-wk",
+          "mode": "public_transit",
+          "origin": {
+            "jurisdiction": "HK",
+            "local_name": "港珠澳大橋香港口岸 · HZMB HK Port",
+            "name_zh": "港珠澳大桥香港口岸",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-hk-hzmb-wk"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "HK",
+            "to_jurisdiction": "CN",
+            "type": "mainland_hmt"
+          },
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "CN",
+            "local_name": "Shenzhenbei Station",
+            "name_zh": "深圳北站",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-ret-hsr",
+          "mode": "rail",
+          "origin": {
+            "jurisdiction": "HK",
+            "local_name": "香港西九龍站 · West Kowloon",
+            "name_zh": "香港西九龙站",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "role": "return",
+          "ticket_id": "tkt-hk-sz-g5612"
+        }
+      ],
+      "name": "跨境高铁 + 喷射飞航/港珠澳金巴",
+      "template": "hsr"
+    },
+    {
+      "applicability": "applicable",
+      "id": "opt-port-bus-ferry",
+      "legs": [
+        {
+          "border_crossing": {
+            "from_jurisdiction": "CN",
+            "to_jurisdiction": "HK",
+            "type": "mainland_hmt"
+          },
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "HK",
+            "local_name": "落馬洲站 · Lok Ma Chau",
+            "name_zh": "落马洲站",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "id": "leg-alt-out-port",
+          "mode": "coach",
+          "origin": {
+            "jurisdiction": "CN",
+            "local_name": "Futian Port",
+            "name_zh": "福田口岸",
+            "timezone": "Asia/Shanghai"
+          },
+          "role": "outbound",
+          "ticket_id": "tkt-sz-port-shuttle"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "HK",
+            "to_jurisdiction": "HK",
+            "type": "none"
+          },
+          "day_index": 1,
+          "destination": {
+            "jurisdiction": "HK",
+            "local_name": "香港 · Hong Kong",
+            "name_zh": "香港",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "id": "leg-alt-lmc-tst",
+          "mode": "public_transit",
+          "origin": {
+            "jurisdiction": "HK",
+            "local_name": "落馬洲站 · Lok Ma Chau",
+            "name_zh": "落马洲站",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "role": "airport_transfer",
+          "route_id": "route-hk-mtr-lmc-tst"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "HK",
+            "to_jurisdiction": "MO",
+            "type": "international"
+          },
+          "day_index": 2,
+          "destination": {
+            "jurisdiction": "MO",
+            "local_name": "澳門 · Macao",
+            "name_zh": "澳门",
+            "timezone": "Asia/Macau"
+          },
+          "id": "leg-alt-hk-mo",
+          "mode": "ferry",
+          "origin": {
+            "jurisdiction": "HK",
+            "local_name": "香港 · Hong Kong",
+            "name_zh": "香港",
+            "timezone": "Asia/Hong_Kong"
+          },
+          "role": "intercity",
+          "ticket_id": "tkt-hk-mo-ferry"
+        },
+        {
+          "border_crossing": {
+            "from_jurisdiction": "MO",
+            "to_jurisdiction": "CN",
+            "type": "mainland_hmt"
+          },
+          "day_index": 3,
+          "destination": {
+            "jurisdiction": "CN",
+            "local_name": "Shekou Cruise Home Port",
+            "name_zh": "深圳蛇口邮轮母港",
+            "timezone": "Asia/Shanghai"
+          },
+          "id": "leg-alt-mo-shekou",
+          "mode": "ferry",
+          "origin": {
+            "jurisdiction": "MO",
+            "local_name": "澳門 · Macao",
+            "name_zh": "澳门",
+            "timezone": "Asia/Macau"
+          },
+          "role": "return",
+          "ticket_id": "tkt-mo-shekou-ferry"
+        }
+      ],
+      "name": "口岸过关 + 港铁 + 澳门直航蛇口",
+      "template": "custom"
+    },
+    {
+      "applicability": "not_applicable",
+      "id": "opt-self-drive",
+      "legs": [],
+      "name": "内地私家车全程自驾港澳",
+      "not_applicable_reason": "普通内地牌照私家车无粤港/粤澳两地牌配额，无法直接驶入香港及澳门市区；港澳公共交通与跨境高铁接驳效率显著更高。",
+      "template": "self_drive"
+    }
+  ],
+  "travel_prep": {
+    "disclaimer": "以上港澳入境签注与口岸通关规则仅供参考，出发前请务必向香港入境事务处、澳门特区政府官网、国家移民管理局及铁路/船务承运方复核最新政策。",
+    "entry_advisories": [
+      {
+        "jurisdictions": [
+          "HK"
+        ],
+        "official_portal_url": "https://www.immd.gov.hk/hks/services/visas/visit-transit/visit-visa-entry-permit.html",
+        "passport_basis": "CN",
+        "policy_summary": "内地居民赴港须持有效往来港澳通行证及有效赴港签注（注意签注次数需覆盖回程经港西九龙返深），广深港高铁于西九龙站实行一地两检通关。",
+        "recheck_before_departure": true,
+        "scope": "hmt_crossing",
+        "source_id": "src-official-immd-hk",
+        "title": "香港特别行政区往来通行证与签注核验",
+        "verification_status": "official_source_checked"
+      },
+      {
+        "jurisdictions": [
+          "MO"
+        ],
+        "official_portal_url": "https://www.gov.mo/zh-hant/services/ps-1474/",
+        "passport_basis": "CN",
+        "policy_summary": "内地居民由香港乘船赴澳须持有效往来港澳通行证及有效赴澳签注，港澳往返注意核查赴港与赴澳签注剩余次数。",
+        "recheck_before_departure": true,
+        "scope": "hmt_crossing",
+        "source_id": "src-official-gov-mo",
+        "title": "澳门特别行政区往来通行证与签注核验",
+        "verification_status": "official_source_checked"
+      }
+    ],
+    "practical_essentials": {
+      "connectivity": "提前开通内地运营商港澳双地漫游流量包，或购买港澳 3 日 eSIM。",
+      "emergency_and_local_rules": "港澳报警与急救电话均为 999；室内公共场所全面禁烟，港铁车厢与付费区内严禁饮食。",
+      "payments": "香港以 HKD 结算（八达通、Visa/Mastercard、AlipayHK/微信跨境支付通用，老字号茶餐厅备现金）；澳门以 MOP 结算（HKD 1:1 通用，MPay/支付宝普及）。",
+      "power_and_plugs": "香港与澳门均采用英标 Type G 三脚扁插，电压 220V/50Hz，须携带英标转换插头。",
+      "source_id": "src-bundled-hmt"
+    }
+  },
+  "trip": {
+    "border_crossing": {
+      "from_jurisdiction": "CN",
+      "override_reason": null,
+      "to_jurisdiction": "HK",
+      "type": "mainland_hmt"
+    },
+    "currency": "CNY",
+    "days": 3,
+    "destination": "香港、澳门",
+    "destinations": [
+      {
+        "jurisdiction": "HK",
+        "local_name": "香港 · Hong Kong",
+        "name_zh": "香港",
+        "timezone": "Asia/Hong_Kong"
+      },
+      {
+        "jurisdiction": "MO",
+        "local_name": "澳門 · Macao",
+        "name_zh": "澳门",
+        "timezone": "Asia/Macau"
+      }
+    ],
+    "end_date": "2026-10-18",
+    "origin": {
+      "jurisdiction": "CN",
+      "local_name": "Shenzhen",
+      "name_zh": "深圳",
+      "timezone": "Asia/Shanghai"
+    },
+    "preferences": {
+      "budget_tier": "comfort",
+      "compare_modes": [
+        "hsr",
+        "custom",
+        "self_drive"
+      ],
+      "priority": "balanced"
+    },
+    "rooms": 1,
+    "start_date": "2026-10-16",
+    "title": "深圳至香港、澳门3日跨境高铁双城游",
+    "travel_regions": [
+      "mainland_china",
+      "overseas"
+    ],
+    "traveler_documents": {
+      "driver_license_jurisdictions": [
+        "CN"
+      ],
+      "passport_jurisdictions": [
+        "CN"
+      ]
+    },
+    "travelers": 2
+  },
+  "vehicles": []
+}
