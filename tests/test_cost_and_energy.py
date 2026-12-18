@@ -413,7 +413,7 @@ class TestCostCompareV2(unittest.TestCase):
     MILESTONE = "m1"
 
     def test_v2_dynamic_options_canonical_components_not_applicable_and_clean_merge(self) -> None:
-        import trip_bundle_v2 as v2
+        import v1_compat
 
         bundle = _make_domestic_flight_bundle()
         with tempfile.TemporaryDirectory() as tmp:
@@ -434,7 +434,7 @@ class TestCostCompareV2(unittest.TestCase):
             )
             self.assertEqual(res.returncode, 0)
             merged = json.loads(merged_out.read_text(encoding="utf-8"))
-            self.assertEqual(v2.find_legacy_fields_in_v2(merged), [])
+            self.assertEqual(v1_compat.find_legacy_fields_in_v2(merged), [])
 
             cc = merged["cost_comparison"]
             self.assertEqual(cc["schema_version"], "cost_comparison.v2")
@@ -2073,6 +2073,208 @@ class TestCostCompareV2(unittest.TestCase):
                 # air_rail door_to_door: (160+120) + (75+40) + (155+120) = 670
                 self.assertEqual(ar_opt["metrics"]["door_to_door_min"], 670)
 
+    def test_strict_vehicle_uniqueness_rejects_ambiguous_omitted_vehicle_id_and_prices_unique_rental(self) -> None:
+        import cost_compare
+
+        shanghai = _place("上海")
+        hangzhou = _place("杭州")
+
+        def _drive_bundle(
+            *,
+            vehicles: list[dict[str, Any]],
+            mode: str,
+            vehicle_id: str | None = None,
+        ) -> dict[str, Any]:
+            leg_out: dict[str, Any] = {
+                "id": "leg-out",
+                "role": "outbound",
+                "mode": mode,
+                "origin": shanghai,
+                "destination": hangzhou,
+                "route_id": "r-out",
+                "day_index": 1,
+            }
+            leg_ret: dict[str, Any] = {
+                "id": "leg-ret",
+                "role": "return",
+                "mode": mode,
+                "origin": hangzhou,
+                "destination": shanghai,
+                "route_id": "r-ret",
+                "day_index": 2,
+            }
+            if vehicle_id is not None:
+                leg_out["vehicle_id"] = vehicle_id
+                leg_ret["vehicle_id"] = vehicle_id
+            return {
+                "schema_version": "trip_bundle.v2",
+                "trip": {
+                    "title": "车辆严格唯一性测试",
+                    "origin": shanghai,
+                    "destinations": [hangzhou],
+                    "destination": "杭州",
+                    "start_date": "2026-10-01",
+                    "end_date": "2026-10-02",
+                    "days": 2,
+                    "travelers": 2,
+                    "rooms": 1,
+                    "currency": "CNY",
+                    "travel_regions": ["mainland_china"],
+                    "border_crossing": {
+                        "type": "none",
+                        "from_jurisdiction": "CN",
+                        "to_jurisdiction": "CN",
+                        "override_reason": None,
+                    },
+                    "preferences": {"priority": "balanced", "needs_checked_baggage": False},
+                },
+                "vehicles": vehicles,
+                "routes": [
+                    {
+                        "id": "r-out",
+                        "mode": mode,
+                        "origin": shanghai,
+                        "destination": hangzhou,
+                        "travel_regions": ["mainland_china"],
+                        "distance_km": 100,
+                        "duration_min": 90,
+                        "toll_status": "confirmed_zero",
+                        "toll": _money("0", "CNY"),
+                        "source_id": "s-r1",
+                    },
+                    {
+                        "id": "r-ret",
+                        "mode": mode,
+                        "origin": hangzhou,
+                        "destination": shanghai,
+                        "travel_regions": ["mainland_china"],
+                        "distance_km": 100,
+                        "duration_min": 90,
+                        "toll_status": "confirmed_zero",
+                        "toll": _money("0", "CNY"),
+                        "source_id": "s-r2",
+                    },
+                ],
+                "tickets": [],
+                "hotels": [
+                    {
+                        "id": "h-1",
+                        "name": "杭州酒店",
+                        "nights": 1,
+                        "rooms": 1,
+                        "nightly_rate": _money("400", "CNY"),
+                        "taxes_included": True,
+                        "source_id": "s-h1",
+                    }
+                ],
+                "fx_rates": [],
+                "transport_options": [
+                    {
+                        "id": "drive_opt",
+                        "name": "自驾/租车方案",
+                        "template": "self_drive" if mode == "driving" else "custom",
+                        "applicability": "applicable",
+                        "legs": [leg_out, leg_ret],
+                    }
+                ],
+                "daily_plans": [],
+                "risks": [],
+                "sources": [],
+            }
+
+        owned_pair = [
+            {
+                "id": "v-own-gas",
+                "ownership": "owned",
+                "energy_type": "gasoline",
+                "usable_range_km": 600,
+                "reserve_ratio": 0.2,
+                "fuel_consumption_l_per_100km": 8.0,
+                "fuel_price_per_l": _money("8", "CNY"),
+            },
+            {
+                "id": "v-own-ev",
+                "ownership": "owned",
+                "energy_type": "ev",
+                "usable_range_km": 420,
+                "reserve_ratio": 0.2,
+                "charge_consumption_kwh_per_100km": 16.0,
+                "charge_price_per_kwh": _money("1.5", "CNY"),
+            },
+        ]
+
+        # 1. Multiple owned vehicles + omitted vehicle_id -> MUST be incomplete and NEVER price candidates[0]
+        res_amb_own = cost_compare.compare(_drive_bundle(vehicles=owned_pair, mode="driving"))
+        opt_amb_own = res_amb_own["options"][0]
+        self.assertEqual(opt_amb_own["status"], "incomplete")
+        self.assertNotIn("driving_energy", opt_amb_own["components"])
+        self.assertTrue(
+            any("ambiguous" in item or "vehicle_id" in item for item in opt_amb_own["missing_required"]),
+            f"expected ambiguous/missing vehicle_id in {opt_amb_own['missing_required']}",
+        )
+
+        # Explicit vehicle_id disambiguates cleanly -> 200km * 16/100 * 1.5 = 48.00
+        res_explicit = cost_compare.compare(_drive_bundle(vehicles=owned_pair, mode="driving", vehicle_id="v-own-ev"))
+        opt_explicit = res_explicit["options"][0]
+        self.assertEqual(opt_explicit["status"], "complete")
+        self.assertEqual(opt_explicit["components"]["driving_energy"], "48.00")
+
+        # 2. Multiple rental vehicles + omitted vehicle_id -> MUST be incomplete and NEVER price candidates[0]
+        rental_pair = [
+            {
+                "id": "v-rent-1",
+                "ownership": "rental",
+                "energy_type": "gasoline",
+                "vehicle_class": "compact",
+                "fuel_price_per_l": _money("8", "CNY"),
+                "rental_terms": {"daily_rate": _money("200", "CNY"), "rental_days": 2},
+            },
+            {
+                "id": "v-rent-2",
+                "ownership": "rental",
+                "energy_type": "gasoline",
+                "vehicle_class": "suv",
+                "fuel_price_per_l": _money("10", "CNY"),
+                "rental_terms": {"daily_rate": _money("500", "CNY"), "rental_days": 2},
+            },
+        ]
+        res_amb_rent = cost_compare.compare(_drive_bundle(vehicles=rental_pair, mode="rental_car"))
+        opt_amb_rent = res_amb_rent["options"][0]
+        self.assertEqual(opt_amb_rent["status"], "incomplete")
+        self.assertNotIn("driving_energy", opt_amb_rent["components"])
+        self.assertNotIn("rental", opt_amb_rent["components"])
+        self.assertTrue(
+            any("ambiguous" in item or "vehicle_id" in item for item in opt_amb_rent["missing_required"]),
+            f"expected ambiguous/missing vehicle_id in {opt_amb_rent['missing_required']}",
+        )
+
+        # 3. Implicitly-unique rental vehicle (1 owned + 1 rental, omitted vehicle_id) -> prices rental + energy cleanly!
+        mixed_unique = [
+            owned_pair[0],
+            {
+                "id": "v-rent-only",
+                "ownership": "rental",
+                "energy_type": "gasoline",
+                "vehicle_class": "compact",  # preset 7.5 L/100km -> 200/100 * 7.5 * 8 = 120.00
+                "fuel_price_per_l": _money("8", "CNY"),
+                "rental_terms": {"daily_rate": _money("280", "CNY"), "rental_days": 2},
+            },
+        ]
+        res_unique_rent = cost_compare.compare(_drive_bundle(vehicles=mixed_unique, mode="rental_car"))
+        opt_unique_rent = res_unique_rent["options"][0]
+        self.assertEqual(opt_unique_rent["status"], "complete", f"unexpected missing: {opt_unique_rent['missing_required']}")
+        self.assertEqual(opt_unique_rent["components"]["rental"], "560.00")
+        self.assertEqual(opt_unique_rent["components"]["driving_energy"], "120.00")
+        # 90 + 90 + 45 (single pickup+return handover for unique rental vehicle) = 225 min
+        self.assertEqual(opt_unique_rent["metrics"]["door_to_door_min"], 225)
+
+        # 4. Explicit unknown vehicle_id -> incomplete, never falls through to implicit unique vehicle
+        res_unknown = cost_compare.compare(_drive_bundle(vehicles=mixed_unique, mode="driving", vehicle_id="v-ghost"))
+        opt_unknown = res_unknown["options"][0]
+        self.assertEqual(opt_unknown["status"], "incomplete")
+        self.assertNotIn("driving_energy", opt_unknown["components"])
+        self.assertIn("drive_opt missing vehicle v-ghost", opt_unknown["missing_required"])
+
 
 def _energy_place(name_zh: str, jurisdiction: str = "CN", timezone: str = "Asia/Shanghai", local_name: str | None = None) -> dict[str, Any]:
     place: dict[str, Any] = {
@@ -3665,6 +3867,85 @@ class TestEnergyPlanV2(unittest.TestCase):
             bad_route["transport_options"][0]["legs"][0]["route_id"] = "route-nonexistent"
             with self.assertRaises(ValueError):
                 rcp.plan(bad_route)
+
+    def test_energy_plan_v2_strict_vehicle_uniqueness_and_implicit_unique_inference(self) -> None:
+        import refuel_charge_planner as rcp
+
+        def _bundle_with_vehicles(vehicles: list[dict[str, Any]], mode: str = "driving") -> dict[str, Any]:
+            return _make_energy_v2_bundle(
+                daily_plan_option_id="opt-drive",
+                start_date="2026-10-01",
+                end_date="2026-10-01",
+                days=1,
+                vehicles=vehicles,
+                routes=[
+                    {
+                        "id": "r-1",
+                        "mode": mode,
+                        "origin": _energy_place("上海"),
+                        "destination": _energy_place("杭州"),
+                        "travel_regions": ["mainland_china"],
+                        "distance_km": 180,
+                        "duration_min": 140,
+                    }
+                ],
+                transport_options=[
+                    {
+                        "id": "opt-drive",
+                        "name": "自驾/租车方案",
+                        "template": "self_drive" if mode == "driving" else "flight_rental",
+                        "applicability": "applicable",
+                        "legs": [
+                            {
+                                "id": "leg-1",
+                                "role": "outbound" if mode == "driving" else "in_destination",
+                                "mode": mode,
+                                "origin": _energy_place("上海"),
+                                "destination": _energy_place("杭州"),
+                                "travel_regions": ["mainland_china"],
+                                "route_id": "r-1",
+                                # vehicle_id intentionally omitted
+                            }
+                        ],
+                    }
+                ],
+            )
+
+        # 1. Two owned vehicles + omitted vehicle_id -> rejected as ambiguous/missing (never silently picks first)
+        ambiguous_owned = _bundle_with_vehicles(
+            [
+                {"id": "v-own-1", "ownership": "owned", "energy_type": "gasoline", "usable_range_km": 600, "reserve_ratio": 0.2},
+                {"id": "v-own-2", "ownership": "owned", "energy_type": "ev", "usable_range_km": 400, "reserve_ratio": 0.2},
+            ],
+            mode="driving",
+        )
+        with self.assertRaises(ValueError) as ctx_own:
+            rcp.plan_v2(ambiguous_owned)
+        self.assertIn("vehicle_id", str(ctx_own.exception))
+
+        # 2. Two rental vehicles + omitted vehicle_id -> rejected as ambiguous/missing
+        ambiguous_rental = _bundle_with_vehicles(
+            [
+                {"id": "v-rent-1", "ownership": "rental", "energy_type": "gasoline", "vehicle_class": "compact"},
+                {"id": "v-rent-2", "ownership": "rental", "energy_type": "ev", "vehicle_class": "suv"},
+            ],
+            mode="rental_car",
+        )
+        with self.assertRaises(ValueError) as ctx_rent:
+            rcp.plan_v2(ambiguous_rental)
+        self.assertIn("vehicle_id", str(ctx_rent.exception))
+
+        # 3. Exactly 1 owned + 1 rental + rental_car leg omits vehicle_id -> infers unique rental cleanly
+        mixed_unique = _bundle_with_vehicles(
+            [
+                {"id": "v-own-1", "ownership": "owned", "energy_type": "gasoline", "usable_range_km": 600, "reserve_ratio": 0.2},
+                {"id": "v-rent-only", "ownership": "rental", "energy_type": "gasoline", "vehicle_class": "suv"},
+            ],
+            mode="rental_car",
+        )
+        plan_res = rcp.plan_v2(mixed_unique)
+        self.assertEqual(plan_res["options"][0]["vehicles"][0]["vehicle_id"], "v-rent-only")
+        self.assertTrue(plan_res["options"][0]["vehicles"][0]["legs"][0]["return_refuel_reminder"])
 
 
 if __name__ == "__main__":

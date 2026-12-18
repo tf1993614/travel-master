@@ -989,6 +989,184 @@ class TestV1CompatModule(unittest.TestCase):
         ]
         self.assertEqual(oversized, [], f"v1_compat.py functions exceed 250-line cap: {oversized}")
 
+    def test_plan_v1_energy_direct_seam_and_planner_quarantine(self) -> None:
+        import ast
+        import check_repo_hygiene as hygiene
+        import refuel_charge_planner as rcp
+        import v1_compat
+
+        raw_v1 = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
+        snapshot = copy.deepcopy(raw_v1)
+
+        direct = v1_compat.plan_v1_energy(raw_v1)
+        via_planner = rcp.plan(raw_v1)
+        self.assertEqual(raw_v1, snapshot)
+        self.assertEqual(direct, via_planner)
+        self.assertNotIn("schema_version", direct)
+        by_route = {item["route_id"]: item for item in direct["energy_plan"]}
+        self.assertEqual(set(by_route), {"route-gz-gl-self", "route-gl-yangshuo-hybrid"})
+        self.assertEqual(by_route["route-gz-gl-self"]["practical_range_km"], 520.0)
+        self.assertEqual(by_route["route-gz-gl-self"]["mandatory_stop_count"], 0)
+        self.assertEqual(by_route["route-gz-gl-self"]["kind"], "gas_station")
+
+        # Long routes produce poi_selected + legacy needs_amap_poi_search statuses
+        long_v1 = copy.deepcopy(raw_v1)
+        long_v1["routes"][0]["distance_km"] = 620
+        long_v1["routes"][1]["distance_km"] = 600
+        long_plan = v1_compat.plan_v1_energy(long_v1)
+        long_by_route = {item["route_id"]: item for item in long_plan["energy_plan"]}
+        self.assertEqual(long_by_route["route-gz-gl-self"]["stops"][0]["status"], "poi_selected")
+        self.assertEqual(long_by_route["route-gl-yangshuo-hybrid"]["stops"][0]["status"], "needs_amap_poi_search")
+
+        # Missing usable_range_km raises ValueError clearly
+        bad_v1 = copy.deepcopy(raw_v1)
+        bad_v1["vehicle"]["usable_range_km"] = 0
+        with self.assertRaises(ValueError):
+            v1_compat.plan_v1_energy(bad_v1)
+
+        # refuel_charge_planner.py must contain zero plan_v1 definition and every function <= 250 lines
+        scripts_dir = FIXTURES_DIR.parent / "scripts"
+        rcp_tree = ast.parse((scripts_dir / "refuel_charge_planner.py").read_text(encoding="utf-8"))
+        rcp_funcs = {
+            node.name: (node.end_lineno or node.lineno) - node.lineno + 1
+            for node in ast.walk(rcp_tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        self.assertNotIn("plan_v1", rcp_funcs)
+        oversized_rcp = [(name, ln) for name, ln in rcp_funcs.items() if ln > hygiene.MAX_NEW_FUNCTION_LINES]
+        self.assertEqual(oversized_rcp, [], f"refuel_charge_planner.py functions exceed 250-line cap: {oversized_rcp}")
+
+    def test_compare_v1_bundle_direct_seam_and_cost_compare_quarantine(self) -> None:
+        import ast
+        import check_repo_hygiene as hygiene
+        import cost_compare
+        import v1_compat
+
+        raw_v1 = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
+        snapshot = copy.deepcopy(raw_v1)
+
+        direct = v1_compat.compare_v1_bundle(raw_v1)
+        via_compare = cost_compare.compare(raw_v1)
+        self.assertEqual(raw_v1, snapshot)
+        self.assertEqual(direct, via_compare)
+
+        # ADR-0002 Consequence 4 exact v1 outputs
+        self.assertEqual(direct["schema_version"], "cost_comparison.v2")
+        self.assertEqual(direct["settlement_currency"], "CNY")
+        self.assertEqual(direct["currency"], "CNY")
+        self.assertEqual(direct["recommended_option_id"], "self_drive")
+        by_id = {o["option_id"]: o for o in direct["options"]}
+        self.assertEqual(set(by_id), {"self_drive", "hsr", "hybrid"})
+        self.assertEqual(by_id["self_drive"]["total"], "1803.95")
+        self.assertEqual(by_id["hsr"]["total"], "2140.00")
+        self.assertEqual(by_id["hybrid"]["total"], "2290.24")
+        self.assertEqual(by_id["hybrid"]["components"]["tolls"], "42.50")
+        for opt in direct["options"]:
+            self.assertEqual(opt["total_cny"], opt["total"])
+            self.assertEqual(opt["status"], "complete")
+            self.assertEqual(opt["assumptions"], sorted(opt["assumptions"]))
+
+        self.assertIn("Fuel cost uses 7.2 L/100km at 7.8 CNY/L.", by_id["self_drive"]["assumptions"])
+        self.assertIn("Meals use 180 CNY/person/day.", by_id["self_drive"]["assumptions"])
+        self.assertIn("Parking uses 40 CNY/day for 2 driving day(s).", by_id["self_drive"]["assumptions"])
+        self.assertIn("Local transit uses 120 CNY/day.", by_id["hsr"]["assumptions"])
+        self.assertIn("Rental uses 260 CNY/day for 1 days.", by_id["hybrid"]["assumptions"])
+        self.assertIn("Parking uses 40 CNY/day for 1 driving day(s).", by_id["hybrid"]["assumptions"])
+        self.assertIn(
+            "Toll estimate uses 0.5 CNY/km where exact toll is missing.",
+            by_id["hybrid"]["assumptions"],
+        )
+
+        # Legacy v1 confirmed_zero toll: explicit 0 omits tolls; None marks incomplete
+        zero_explicit = copy.deepcopy(raw_v1)
+        zero_explicit["routes"][1]["toll_status"] = "confirmed_zero"
+        zero_explicit["routes"][1]["toll_cny"] = 0
+        res_zero_ok = v1_compat.compare_v1_bundle(zero_explicit)
+        hyb_ok = next(o for o in res_zero_ok["options"] if o["option_id"] == "hybrid")
+        self.assertEqual(hyb_ok["status"], "complete")
+        self.assertNotIn("tolls", hyb_ok["components"])
+
+        zero_none = copy.deepcopy(raw_v1)
+        zero_none["routes"][1]["toll_status"] = "confirmed_zero"
+        zero_none["routes"][1]["toll_cny"] = None
+        res_zero_miss = v1_compat.compare_v1_bundle(zero_none)
+        hyb_miss = next(o for o in res_zero_miss["options"] if o["option_id"] == "hybrid")
+        self.assertEqual(hyb_miss["status"], "incomplete")
+        self.assertIn("hybrid route route-gl-yangshuo-hybrid toll", hyb_miss["missing_required"])
+
+        # EV v1 bundle produces exact legacy English charging assumption
+        ev_v1 = copy.deepcopy(raw_v1)
+        ev_v1["vehicle"] = {
+            "model": "Legacy EV",
+            "energy_type": "ev",
+            "usable_range_km": 450,
+            "reserve_ratio": 0.2,
+            "charge_consumption_kwh_per_100km": 16.0,
+            "charge_price_cny_per_kwh": 1.2,
+        }
+        ev_res = v1_compat.compare_v1_bundle(ev_v1)
+        ev_sd = next(o for o in ev_res["options"] if o["option_id"] == "self_drive")
+        self.assertIn("Charging cost uses 16.0 kWh/100km at 1.2 CNY/kWh.", ev_sd["assumptions"])
+
+        # Relaxed v1 3-option topology checks detect missing driving/ticket/rental legs
+        broken_v1 = copy.deepcopy(raw_v1)
+        broken_v1["tickets"] = broken_v1["tickets"][:1]
+        broken_v1["routes"] = []
+        broken_res = v1_compat.compare_v1_bundle(broken_v1)
+        b_by_id = {o["option_id"]: o for o in broken_res["options"]}
+        self.assertIn("self_drive driving route", b_by_id["self_drive"]["missing_required"])
+        self.assertIn("hsr outbound and return tickets", b_by_id["hsr"]["missing_required"])
+        self.assertIn("hybrid outbound and return HSR tickets", b_by_id["hybrid"]["missing_required"])
+        self.assertIn("hybrid rental-car route", b_by_id["hybrid"]["missing_required"])
+
+        # Static quarantine checks: zero legacy_v1 identifiers, zero v1 field literals, acyclic DAG, <=250 lines
+        scripts_dir = FIXTURES_DIR.parent / "scripts"
+        for filename in ("cost_compare.py", "refuel_charge_planner.py"):
+            tree = ast.parse((scripts_dir / filename).read_text(encoding="utf-8"), filename=filename)
+            leaked = [
+                (node.lineno, node.value.strip())
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and hygiene.LEGACY_V1_FIELD_RE.match(node.value.strip())
+            ]
+            self.assertEqual(leaked, [], f"{filename} still contains legacy v1 literals: {leaked}")
+            oversized = [
+                (node.name, (node.end_lineno or node.lineno) - node.lineno + 1)
+                for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and ((node.end_lineno or node.lineno) - node.lineno + 1) > hygiene.MAX_NEW_FUNCTION_LINES
+            ]
+            self.assertEqual(oversized, [], f"{filename} functions exceed 250-line cap: {oversized}")
+
+        cc_tree = ast.parse((scripts_dir / "cost_compare.py").read_text(encoding="utf-8"), filename="cost_compare.py")
+        legacy_refs = [
+            node.lineno
+            for node in ast.walk(cc_tree)
+            if (isinstance(node, ast.Name) and node.id == "legacy_v1")
+            or (isinstance(node, ast.arg) and node.arg == "legacy_v1")
+            or (isinstance(node, ast.keyword) and node.arg == "legacy_v1")
+        ]
+        self.assertEqual(legacy_refs, [], f"cost_compare.py still references legacy_v1 at lines: {legacy_refs}")
+
+        # v1_compat.py must NOT top-level import cost_compare or refuel_charge_planner (acyclic DAG)
+        v1_tree = ast.parse((scripts_dir / "v1_compat.py").read_text(encoding="utf-8"), filename="v1_compat.py")
+        v1_top_imports: set[str] = set()
+        for node in v1_tree.body:
+            if isinstance(node, ast.Import):
+                v1_top_imports.update(alias.name.split(".", 1)[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                v1_top_imports.add(node.module.split(".", 1)[0])
+        self.assertNotIn("cost_compare", v1_top_imports)
+        self.assertNotIn("refuel_charge_planner", v1_top_imports)
+        oversized_v1 = [
+            (node.name, (node.end_lineno or node.lineno) - node.lineno + 1)
+            for node in ast.walk(v1_tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and ((node.end_lineno or node.lineno) - node.lineno + 1) > hygiene.MAX_NEW_FUNCTION_LINES
+        ]
+        self.assertEqual(oversized_v1, [], f"v1_compat.py functions exceed 250-line cap: {oversized_v1}")
+
 
 if __name__ == "__main__":
     unittest.main()
