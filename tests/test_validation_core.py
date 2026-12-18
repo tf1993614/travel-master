@@ -1941,42 +1941,73 @@ class TestDailyPlanBindingUtcAndBuffers(unittest.TestCase):
         self.assertTrue(any("date progression" in err or "date_line_crossing" in err for err in data_rep["errors"]), data_rep["errors"])
 
         # Genuine trans-Pacific westbound (+2 local days, -07:00 -> +09:00) & eastbound (0 local days, +09:00 -> -07:00)
-        import validate_trip_bundle as vtb
+        # verified strictly through the public evaluate_bundle() seam.
+        def _make_idl_date_chain_bundle(
+            *,
+            outbound_dep: str,
+            outbound_arr: str,
+            return_dep: str,
+            return_arr: str,
+        ) -> dict[str, Any]:
+            b = make_clean_v2_bundle()
+            b["trip"]["start_date"] = "2026-10-01"
+            b["trip"]["end_date"] = "2026-10-03"
+            b["tickets"][0]["depart_at"] = outbound_dep
+            b["tickets"][0]["arrive_at"] = outbound_arr
+            b["tickets"][1]["depart_at"] = return_dep
+            b["tickets"][1]["arrive_at"] = return_arr
 
-        wb_tickets = {
-            "t-wb": {
-                "id": "t-wb",
-                "depart_at": "2026-10-01T23:30:00-07:00",
-                "arrive_at": "2026-10-03T03:00:00+09:00",
-            },
-            "t-eb": {
-                "id": "t-eb",
-                "depart_at": "2026-10-05T17:00:00+09:00",
-                "arrive_at": "2026-10-05T10:30:00-07:00",
-            },
-            "t-dom": {
-                "id": "t-dom",
-                "depart_at": "2026-10-01T08:30:00+08:00",
-                "arrive_at": "2026-10-01T12:35:00+08:00",
-            },
-        }
-        legs_wb = [{"id": "l-wb", "ticket_id": "t-wb"}]
-        legs_eb = [{"id": "l-eb", "ticket_id": "t-eb"}]
-        legs_dom = [{"id": "l-dom", "ticket_id": "t-dom"}]
-        from datetime import date as _date
+            # Day 1 (2026-10-01, America/Los_Angeles) -> Day 2 (2026-10-03, Asia/Tokyo, +2 westbound skip)
+            # -> Day 3 (2026-10-03, America/Los_Angeles, 0 eastbound repeat)
+            b["daily_plans"][0]["date"] = "2026-10-01"
+            b["daily_plans"][0]["timezone"] = "America/Los_Angeles"
+            b["daily_plans"][0]["weather"]["forecast_date"] = "2026-10-01"
 
-        self.assertTrue(
-            vtb._has_verified_date_line_ticket(legs_wb, wb_tickets, _date(2026, 10, 1), _date(2026, 10, 3), 2)
+            b["daily_plans"][1]["date"] = "2026-10-03"
+            b["daily_plans"][1]["timezone"] = "Asia/Tokyo"
+            b["daily_plans"][1]["date_gap_reason"] = "date_line_crossing"
+            b["daily_plans"][1]["weather"]["forecast_date"] = "2026-10-03"
+
+            b["daily_plans"][2]["date"] = "2026-10-03"
+            b["daily_plans"][2]["timezone"] = "America/Los_Angeles"
+            b["daily_plans"][2]["date_repeat_reason"] = "date_line_crossing"
+            b["daily_plans"][2]["weather"]["forecast_date"] = "2026-10-03"
+            return b
+
+        def _date_chain_errors(bundle: dict[str, Any]) -> list[str]:
+            res = validator_cli.evaluate_bundle(bundle)
+            return [e for e in res.errors if "date progression" in e or "date_line_crossing" in e]
+
+        # Valid westbound (+2) and eastbound (0) IDL tickets pass date-chain validation
+        valid_idl = _make_idl_date_chain_bundle(
+            outbound_dep="2026-10-01T23:30:00-07:00",
+            outbound_arr="2026-10-03T03:00:00+09:00",
+            return_dep="2026-10-03T17:00:00+09:00",
+            return_arr="2026-10-03T10:30:00-07:00",
         )
-        self.assertFalse(
-            vtb._has_verified_date_line_ticket(legs_dom, wb_tickets, _date(2026, 10, 1), _date(2026, 10, 3), 2)
+        self.assertEqual(_date_chain_errors(valid_idl), [])
+
+        # Non-IDL outbound flight cannot justify westbound +2 skip (daily_plans[2])
+        non_idl_wb = _make_idl_date_chain_bundle(
+            outbound_dep="2026-10-01T08:30:00+08:00",
+            outbound_arr="2026-10-01T12:35:00+08:00",
+            return_dep="2026-10-03T17:00:00+09:00",
+            return_arr="2026-10-03T10:30:00-07:00",
         )
-        self.assertTrue(
-            vtb._has_verified_date_line_ticket(legs_eb, wb_tickets, _date(2026, 10, 5), _date(2026, 10, 5), 0)
+        wb_errs = _date_chain_errors(non_idl_wb)
+        self.assertTrue(any(e.startswith("daily_plans[2].date") for e in wb_errs), wb_errs)
+        self.assertFalse(any(e.startswith("daily_plans[3].date") for e in wb_errs), wb_errs)
+
+        # Non-IDL return flight cannot justify eastbound 0-day repeat (daily_plans[3])
+        non_idl_eb = _make_idl_date_chain_bundle(
+            outbound_dep="2026-10-01T23:30:00-07:00",
+            outbound_arr="2026-10-03T03:00:00+09:00",
+            return_dep="2026-10-03T08:30:00+08:00",
+            return_arr="2026-10-03T12:35:00+08:00",
         )
-        self.assertFalse(
-            vtb._has_verified_date_line_ticket(legs_dom, wb_tickets, _date(2026, 10, 5), _date(2026, 10, 5), 0)
-        )
+        eb_errs = _date_chain_errors(non_idl_eb)
+        self.assertFalse(any(e.startswith("daily_plans[2].date") for e in eb_errs), eb_errs)
+        self.assertTrue(any(e.startswith("daily_plans[3].date") for e in eb_errs), eb_errs)
 
     def test_self_transfer_120min_hard_floor_and_180min_high_risk_gate(self) -> None:
         def _make_self_transfer_bundle(gap_min: int, include_high_risk: bool) -> dict[str, Any]:

@@ -16,7 +16,12 @@ from check_mcp_servers import (  # noqa: E402
     PROFILE_MANAGED_SERVERS,
     PROXY_ENV_OVERRIDES,
 )
-from provider_registry import BLACKLISTED_PROVIDERS, PROVIDER_REGISTRY  # noqa: E402
+from provider_registry import (  # noqa: E402
+    BLACKLISTED_PROVIDERS,
+    NON_PRICING_TOLL_PROVIDERS,
+    PROVIDER_REGISTRY,
+    is_official_portal_url,
+)
 from trip_bundle_v2 import (  # noqa: E402
     RISK_CROSS_BORDER_RENTAL_AUTHORIZATION,
     RISK_DRIVER_LICENSE_JURISDICTION_ASSUMED,
@@ -29,7 +34,6 @@ from trip_bundle_v2 import (  # noqa: E402
     RISK_TRANSIT_VISA_REQUIRED,
     RISK_VIGNETTE_REQUIRED,
 )
-from validate_overseas import NON_PRICING_TOLL_PROVIDERS, is_official_portal_url  # noqa: E402
 
 MILESTONE = "m2"
 
@@ -96,7 +100,7 @@ class TestTravelPrepPortalsContract(unittest.TestCase):
             f"Expected >= 15 high-frequency jurisdiction/region groups, found {len(numbered_groups)}",
         )
 
-        # 4. Every http(s) URL in travel-prep-portals.md must pass validate_overseas.is_official_portal_url()
+        # 4. Every http(s) URL in travel-prep-portals.md must pass provider_registry.is_official_portal_url()
         urls = sorted(set(re.findall(r"https?://[^\s)>\]`\"']+", text)))
         self.assertGreaterEqual(len(urls), 25, "Expected official portal URLs across all 15 groups and China anchors")
         for url in urls:
@@ -166,7 +170,7 @@ class TestOverseasWorkflowContract(unittest.TestCase):
         ):
             self.assertIn(token, text, f"overseas-workflow.md missing regional/driving guardrail {token!r}")
 
-        # 3. Non-pricing toll providers & degradation codes synced directly from validate_overseas.py / trip_bundle_v2.py
+        # 3. Non-pricing toll providers & degradation codes synced directly from provider_registry.py / trip_bundle_v2.py
         for provider_id in sorted(NON_PRICING_TOLL_PROVIDERS):
             self.assertIn(provider_id, text, f"overseas-workflow.md missing non-pricing toll provider {provider_id!r}")
         for risk_code in (

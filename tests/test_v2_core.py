@@ -190,6 +190,50 @@ class TestProviderRegistryCLI(unittest.TestCase):
         self.assertEqual(data["allowed"], False)
         self.assertIsNone(data["provider_id"])
 
+    def test_non_pricing_toll_providers_and_portal_url_predicates(self) -> None:
+        import provider_registry as pr
+
+        # Non-pricing toll providers must remain registered map providers
+        self.assertEqual(
+            pr.NON_PRICING_TOLL_PROVIDERS,
+            frozenset({"tomtom_maps", "geoapify", "openrouteservice", "mapbox"}),
+        )
+        for pid in pr.NON_PRICING_TOLL_PROVIDERS:
+            self.assertIn(pid, pr.PROVIDER_REGISTRY)
+
+        # HTTP URL validity
+        self.assertTrue(pr.is_valid_http_url("https://www.nia.gov.cn/"))
+        self.assertTrue(pr.is_valid_http_url("http://cs.mfa.gov.cn/path"))
+        self.assertFalse(pr.is_valid_http_url(""))
+        self.assertFalse(pr.is_valid_http_url(None))
+        self.assertFalse(pr.is_valid_http_url("ftp://example.gov/file"))
+        self.assertFalse(pr.is_valid_http_url("https://localhost/foo"))
+
+        # Official portal domain acceptance (gov/embassy/immigration/transport/carrier)
+        for good_url in (
+            "https://cs.mfa.gov.cn/",
+            "https://www.mofa.go.jp/j_info/visit/visa/index.html",
+            "https://france-visas.gouv.fr/",
+            "https://www.asfinag.at/en/toll/vignette/",
+            "https://www.iatatravelcentre.com/",
+            "https://www.ana.co.jp/en/jp/",
+        ):
+            with self.subTest(good_url=good_url):
+                self.assertTrue(pr.is_official_portal_url(good_url))
+
+        # Disallowed third-party blogs, wikis, static visa datasets, blacklisted URLs, and random hosts
+        for bad_url in (
+            "https://en.wikipedia.org/wiki/Visa_requirements",
+            "https://www.passportindex.org/passport/china/",
+            "https://github.com/ilyankou/passport-index-dataset",
+            "https://www.reddit.com/r/travel/",
+            "https://www.example.com/visa",
+            "https://random-travel-blog.net/visa-free",
+            "not-a-url",
+        ):
+            with self.subTest(bad_url=bad_url):
+                self.assertFalse(pr.is_official_portal_url(bad_url))
+
 
 class TestTripBundleV2Core(unittest.TestCase):
     def test_place_travel_region_border_crossing_and_topology(self) -> None:
