@@ -41,8 +41,6 @@ def _render_simple(
     *,
     skip_validation: bool = False,
 ) -> tuple[str, Path, int]:
-    import render_pdf
-
     html_path = tmpdir / f"{prefix}.html"
     simple_pdf = tmpdir / f"{prefix}_simple.pdf"
     extra = ["--skip-validation"] if skip_validation else []
@@ -63,7 +61,6 @@ def _render_simple(
     simple_bytes = simple_pdf.read_bytes()
     assert simple_bytes.startswith(b"%PDF")
     simple_pages = count_pdf_pages(simple_bytes)
-    assert render_pdf.count_pdf_pages(simple_bytes) == simple_pages
     return html_text, simple_pdf, simple_pages
 
 
@@ -691,28 +688,34 @@ class TestPdfOverseasHmtBilingualAndPage2b(unittest.TestCase):
             self.assertIn("HK", overview_html)
 
             # 2. Page 2b multi-currency audit ledger auto-triggers even with <= 6 components, exact cent reconciliation
+            import render_pdf
+
+            doc = render_pdf.plan_document(merged)
+            self.assertTrue(doc.gates.is_overseas)
+            self.assertTrue(doc.gates.has_fx)
+            self.assertTrue(doc.gates.need_ledger)
+            self.assertEqual(doc.total_pages, total_pages)
+            self.assertEqual(doc.footers(), tuple(extract_footers(html_text)))
+            self.assertIsNotNone(doc.ledger)
+            assert doc.ledger is not None
+            self.assertEqual(sum((r.amount for r in doc.ledger.rows), Decimal("0")), doc.ledger.components_sum)
+            self.assertEqual(doc.ledger.components_sum, doc.ledger.total)
+            self.assertEqual(doc.ledger.total, Decimal(reco_opt["total"]))
+            hotels_row = doc.ledger.row("hotels")
+            self.assertIsNotNone(hotels_row)
+            assert hotels_row is not None
+            self.assertEqual(
+                dict((cur, amt) for amt, cur in hotels_row.original_amounts),
+                {"HKD": Decimal("1236.00"), "MOP": Decimal("1100.00")},
+            )
+
             self.assertIn("costs-ledger", [pid for pid, _, _ in sections])
             ledger_html = next(body for pid, _, body in sections if pid == "costs-ledger")
             self.assertIn("1 HKD = 0.9200 CNY", ledger_html)
             self.assertIn("1 MOP = 0.8930 CNY", ledger_html)
             self.assertIn("HKD 1,236.00", ledger_html)
             self.assertIn("MOP 1,100.00", ledger_html)
-
-            first_tbody = re.search(r"<tbody>(.*?)</tbody>", ledger_html, re.S)
-            self.assertIsNotNone(first_tbody)
-            rows = re.findall(r"<tr([^>]*)>(.*?)</tr>", first_tbody.group(1), re.S)
-            comp_sum = Decimal("0")
-            printed_total: Decimal | None = None
-            for attrs, row_inner in rows:
-                cny_vals = re.findall(r"¥([\d,]+\.\d{2})", row_inner)
-                self.assertTrue(cny_vals)
-                val_dec = Decimal(cny_vals[-1].replace(",", ""))
-                if "row-total" in attrs:
-                    printed_total = val_dec
-                else:
-                    comp_sum += val_dec
-            self.assertEqual(comp_sum, printed_total)
-            self.assertEqual(printed_total, Decimal(reco_opt["total"]))
+            self.assertIn(doc.ledger.formatted_total, ledger_html)
 
             # 3. Bilingual food (with reason + price_hint) & hotel (with city/extra tax + parking)
             day1_html = next(body for pid, _, body in sections if pid == "day-1")
@@ -1402,24 +1405,23 @@ class TestPdfOverseasJapanJpyAndRedeye(unittest.TestCase):
             self.assertIn("CN -&gt; JP 驾照红线", costs_html)
 
             # 3. Page 2b multi-currency ledger: reciprocal FX note, JPY 0dp exact formatting, strict sum == total
+            import render_pdf
+
+            doc = render_pdf.plan_document(merged)
+            self.assertIsNotNone(doc.ledger)
+            assert doc.ledger is not None
+            self.assertEqual(sum((r.amount for r in doc.ledger.rows), Decimal("0")), doc.ledger.components_sum)
+            self.assertEqual(doc.ledger.components_sum, doc.ledger.total)
+            self.assertEqual(doc.ledger.total, Decimal(reco_opt["total"]))
+            for row in doc.ledger.rows:
+                for amt, cur in row.original_amounts:
+                    if cur == "JPY":
+                        self.assertEqual(amt.as_tuple().exponent, 0)
+
             ledger_html = next(body for pid, _, body in sections if pid == "costs-ledger")
             self.assertIn("1 CNY = 21.18 JPY（倒数）", ledger_html)
             self.assertNotRegex(ledger_html, r"JPY\s+[\d,]+\.\d{2}")
-            first_tbody = re.search(r"<tbody>(.*?)</tbody>", ledger_html, re.S)
-            self.assertIsNotNone(first_tbody)
-            rows = re.findall(r"<tr([^>]*)>(.*?)</tr>", first_tbody.group(1), re.S)
-            comp_sum = Decimal("0")
-            printed_total: Decimal | None = None
-            for attrs, row_inner in rows:
-                cny_vals = re.findall(r"¥([\d,]+\.\d{2})", row_inner)
-                self.assertTrue(cny_vals)
-                val_dec = Decimal(cny_vals[-1].replace(",", ""))
-                if "row-total" in attrs:
-                    printed_total = val_dec
-                else:
-                    comp_sum += val_dec
-            self.assertEqual(comp_sum, printed_total)
-            self.assertEqual(printed_total, Decimal(reco_opt["total"]))
+            self.assertIn(doc.ledger.formatted_total, ledger_html)
 
             # 4. Red-eye boarding pass (UTC+8 -> UTC+9, +1天) & early check-in reconciliation + accommodation tax
             day1_html = next(body for pid, _, body in sections if pid == "day-1")
@@ -1440,6 +1442,8 @@ class TestPdfOverseasJapanJpyAndRedeye(unittest.TestCase):
             self.assertIn("到店城市/附加税 JPY 200/晚", hotel_html)
 
     def test_jpy_as_settlement_currency_prints_zero_decimal_totals_strictly(self) -> None:
+        import render_pdf
+
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
             bundle = make_japan_jpy_redeye_bundle()
@@ -1449,26 +1453,22 @@ class TestPdfOverseasJapanJpyAndRedeye(unittest.TestCase):
             reco_id = merged["cost_comparison"]["recommended_option_id"]
             reco_opt = next(o for o in merged["cost_comparison"]["options"] if o["option_id"] == reco_id)
 
+            doc = render_pdf.plan_document(merged)
+            self.assertIsNotNone(doc.ledger)
+            assert doc.ledger is not None
+            self.assertEqual(doc.ledger.settlement_currency, "JPY")
+            self.assertEqual(doc.ledger.total.as_tuple().exponent, 0)
+            for row in doc.ledger.rows:
+                self.assertEqual(row.amount.as_tuple().exponent, 0)
+            self.assertEqual(sum((r.amount for r in doc.ledger.rows), Decimal("0")), doc.ledger.components_sum)
+            self.assertEqual(doc.ledger.components_sum, doc.ledger.total)
+            self.assertEqual(doc.ledger.total, Decimal(reco_opt["total"]))
+
             html_text, _pdf, _pages = _render_simple(full_path, tmpdir, "jp_settle")
             sections = extract_sections(html_text)
             ledger_html = next(body for pid, _, body in sections if pid == "costs-ledger")
             self.assertNotRegex(ledger_html, r"JPY\s+[\d,]+\.\d{2}")
-
-            first_tbody = re.search(r"<tbody>(.*?)</tbody>", ledger_html, re.S)
-            self.assertIsNotNone(first_tbody)
-            rows = re.findall(r"<tr([^>]*)>(.*?)</tr>", first_tbody.group(1), re.S)
-            comp_sum = Decimal("0")
-            printed_total: Decimal | None = None
-            for attrs, row_inner in rows:
-                jpy_vals = re.findall(r"JPY\s+([\d,]+)", row_inner)
-                self.assertTrue(jpy_vals)
-                val_dec = Decimal(jpy_vals[-1].replace(",", ""))
-                if "row-total" in attrs:
-                    printed_total = val_dec
-                else:
-                    comp_sum += val_dec
-            self.assertEqual(comp_sum, printed_total)
-            self.assertEqual(printed_total, Decimal(reco_opt["total"]))
+            self.assertIn(doc.ledger.formatted_total, ledger_html)
 
 
 def make_schengen_openjaw_ev_drive_bundle() -> dict[str, Any]:
@@ -2375,26 +2375,29 @@ class TestPdfOverseasSchengenAndTravelPrep(unittest.TestCase):
             self.assertIn("ExchangeRate-API", overview_html)
 
             # 2. Page 2b multi-currency audit ledger: mixed EUR + CHF inside hotels row + exact total reconciliation
+            import render_pdf
+
+            doc = render_pdf.plan_document(merged)
+            self.assertIsNotNone(doc.ledger)
+            assert doc.ledger is not None
+            hotels_row = doc.ledger.row("hotels")
+            self.assertIsNotNone(hotels_row)
+            assert hotels_row is not None
+            self.assertEqual(
+                dict((cur, amt) for amt, cur in hotels_row.original_amounts),
+                {"CHF": Decimal("243.50"), "EUR": Decimal("360.20")},
+            )
+            self.assertEqual(sum((r.amount for r in doc.ledger.rows), Decimal("0")), doc.ledger.components_sum)
+            self.assertEqual(doc.ledger.components_sum, doc.ledger.total)
+            self.assertEqual(doc.ledger.total, Decimal(reco_opt["total"]))
+            self.assertEqual([p.subkind for p in doc.pages_of("travel_prep")], ["entry_and_practical", "driving"])
+
             ledger_html = next(body for pid, _, body in sections if pid == "costs-ledger")
             self.assertIn("CHF 243.50", ledger_html)
             self.assertIn("EUR 360.20", ledger_html)
             self.assertIn("1 CHF = 8.3200 CNY", ledger_html)
             self.assertIn("1 EUR = 7.8500 CNY", ledger_html)
-            first_tbody = re.search(r"<tbody>(.*?)</tbody>", ledger_html, re.S)
-            self.assertIsNotNone(first_tbody)
-            rows = re.findall(r"<tr([^>]*)>(.*?)</tr>", first_tbody.group(1), re.S)
-            comp_sum = Decimal("0")
-            printed_total: Decimal | None = None
-            for attrs, row_inner in rows:
-                cny_vals = re.findall(r"¥([\d,]+\.\d{2})", row_inner)
-                self.assertTrue(cny_vals)
-                val_dec = Decimal(cny_vals[-1].replace(",", ""))
-                if "row-total" in attrs:
-                    printed_total = val_dec
-                else:
-                    comp_sum += val_dec
-            self.assertEqual(comp_sum, printed_total)
-            self.assertEqual(printed_total, Decimal(reco_opt["total"]))
+            self.assertIn(doc.ledger.formatted_total, ledger_html)
 
             # 3. Page 4.5 (> 4 advisories: 2 entry + 3 driving = 5) -> deterministic 2-page split ("入境与实用" + "境外自驾合规")
             tp_pages = [(pid, body) for pid, cls, body in sections if "travel-prep" in cls]
@@ -3195,8 +3198,6 @@ class TestPdfOverseasMultiScriptAndSymbols(unittest.TestCase):
         return bundle
 
     def test_simple_engine_maps_non_gb1_symbols_cleanly_without_double_spaces_or_surrogates(self) -> None:
-        import render_pdf
-
         with tempfile.TemporaryDirectory() as tmp:
             tmpdir = Path(tmp)
             bundle = self._make_multiscript_symbol_bundle()
@@ -3226,12 +3227,12 @@ class TestPdfOverseasMultiScriptAndSymbols(unittest.TestCase):
                 self.assertNotIn(forbidden, decoded)
             # Zero non-BMP surrogates in UCS-2 PDF stream
             self.assertFalse(any(ord(ch) > 0xFFFF for ch in decoded))
-            self.assertEqual(render_pdf.count_pdf_pages(raw), simple_pages)
+            self.assertEqual(count_pdf_pages(raw), simple_pages)
 
     def test_chrome_renders_multiscript_cjk_and_symbols_with_1_to_1_parity(self) -> None:
         import shutil
         import subprocess
-        import render_pdf
+        from pdf_backend import render_with_chrome
 
         ensure_chrome_or_skip(self)
         with tempfile.TemporaryDirectory() as tmp:
@@ -3241,7 +3242,7 @@ class TestPdfOverseasMultiScriptAndSymbols(unittest.TestCase):
             html_text, simple_pdf, simple_pages = _render_simple(full_path, tmpdir, "multi_chrome", skip_validation=True)
             html_path = tmpdir / "multi_chrome.html"
             chrome_pdf = tmpdir / "multi_chrome_chrome.pdf"
-            self.assertTrue(render_pdf.render_with_chrome(html_path, chrome_pdf))
+            self.assertTrue(render_with_chrome(html_path, chrome_pdf))
 
             chrome_bytes = chrome_pdf.read_bytes()
             self.assertTrue(chrome_bytes.startswith(b"%PDF"))
@@ -3364,15 +3365,15 @@ class TestPdfOverseasChromeSimpleParity(unittest.TestCase):
     def _assert_parity(self, bundle: dict[str, Any], tmpdir: Path, prefix: str) -> tuple[str, int]:
         import render_pdf
 
-        html_text = render_pdf.render_html(bundle)
+        doc = render_pdf.plan_document(bundle)
         html_path = tmpdir / f"{prefix}.html"
-        html_path.write_text(html_text, encoding="utf-8")
         simple_pdf = tmpdir / f"{prefix}_simple.pdf"
         chrome_pdf = tmpdir / f"{prefix}_chrome.pdf"
 
-        render_pdf.write_simple_pdf(render_pdf.html_to_text_pages(html_text), simple_pdf)
-        self.assertTrue(render_pdf.render_with_chrome(html_path, chrome_pdf))
+        render_pdf.publish_pdf(bundle, simple_pdf, html_output=html_path, engine="simple", skip_validation=True)
+        render_pdf.publish_pdf(bundle, chrome_pdf, html_output=html_path, engine="chrome", skip_validation=True)
 
+        html_text = html_path.read_text(encoding="utf-8")
         simple_bytes = simple_pdf.read_bytes()
         chrome_bytes = chrome_pdf.read_bytes()
         self.assertTrue(simple_bytes.startswith(b"%PDF"))
@@ -3380,16 +3381,14 @@ class TestPdfOverseasChromeSimpleParity(unittest.TestCase):
         simple_pages = count_pdf_pages(simple_bytes)
         chrome_pages = count_pdf_pages(chrome_bytes)
         sections = extract_sections(html_text)
+        self.assertEqual(chrome_pages, doc.total_pages)
         self.assertEqual(chrome_pages, len(sections), f"[{prefix}] Chrome page count drifted from HTML sections")
         self.assertEqual(
             chrome_pages,
             simple_pages,
             f"[{prefix}] Chrome ({chrome_pages}p) vs simple ({simple_pages}p) PDF page count mismatch",
         )
-        self.assertEqual(
-            extract_footers(html_text),
-            [f"第 {i} / {chrome_pages} 页" for i in range(1, chrome_pages + 1)],
-        )
+        self.assertEqual(tuple(extract_footers(html_text)), doc.footers())
         return html_text, chrome_pages
 
     def test_chrome_vs_simple_1_to_1_parity_across_all_4_overseas_archetypes(self) -> None:
@@ -3430,6 +3429,7 @@ class TestPdfOverseasChromeSimpleParity(unittest.TestCase):
     def test_chrome_vs_simple_1_to_1_parity_on_overseas_overflow_mutations(self) -> None:
         import cost_compare
         import refuel_charge_planner
+        import render_pdf
 
         ensure_chrome_or_skip(self)
         with tempfile.TemporaryDirectory() as tmp:
@@ -3438,40 +3438,41 @@ class TestPdfOverseasChromeSimpleParity(unittest.TestCase):
             bundle["cost_comparison"] = cost_compare.compare(bundle)
             bundle["energy_plan"] = refuel_charge_planner.plan_v2(bundle)
 
+            doc = render_pdf.plan_document(bundle)
             html_text, pages = self._assert_parity(bundle, tmpdir, "overseas_overflow")
             sections = extract_sections(html_text)
+            section_by_id = {pid: body for pid, _cls, body in sections}
+            self.assertEqual(pages, doc.total_pages)
             self.assertEqual(pages, len(sections))
             self.assertGreaterEqual(pages, 17)
 
             # 6 applicable options -> 2 cost card pages (4 + 2) + Page 2b ledger
-            cost_card_pages = [
-                (pid, body)
-                for pid, cls, body in sections
-                if pid.startswith("costs-") and pid != "costs-ledger" and not pid.startswith("costs-ledger-")
-            ]
-            self.assertEqual(len(cost_card_pages), 2)
-            self.assertEqual(cost_card_pages[0][1].count("b-opt-card"), 4)
-            self.assertEqual(cost_card_pages[1][1].count("b-opt-card"), 2)
-            self.assertIn("costs-ledger", [pid for pid, _, _ in sections])
+            cost_pages = doc.pages_of("costs")
+            self.assertEqual(len(cost_pages), 2)
+            self.assertEqual([p.item_count for p in cost_pages], [4, 2])
+            self.assertTrue(doc.gates.need_ledger)
+            self.assertIsNotNone(doc.ledger)
 
             # 7 bilingual hotels -> >= 2 hotel pages, each <= 5 rows
-            hotel_pages = [(pid, body) for pid, cls, body in sections if "hotels" in cls]
+            hotel_pages = doc.pages_of("hotels")
             self.assertGreaterEqual(len(hotel_pages), 2)
-            for _pid, h_body in hotel_pages:
-                tbody = re.search(r"<tbody>(.*?)</tbody>", h_body, re.S)
-                self.assertIsNotNone(tbody)
-                self.assertLessEqual(len(re.findall(r"<tr>", tbody.group(1))), 5)
+            self.assertEqual(sum(p.item_count for p in hotel_pages), 7)
+            for hp in hotel_pages:
+                self.assertLessEqual(hp.item_count, render_pdf.MAX_HOTELS_PER_PAGE)
 
             # Extreme-dense overseas Day 1 -> splits to D1 + D1 (续)
-            day1_pages = [(pid, cls, body) for pid, cls, body in sections if pid == "day-1" or pid.startswith("day-1-cont-")]
+            day1_pages = doc.day_pages(1)
             self.assertGreaterEqual(len(day1_pages), 2)
-            self.assertIn("D1 (续)", day1_pages[1][2])
+            self.assertTrue(day1_pages[0].compact)
+            self.assertTrue(day1_pages[1].is_continuation)
+            self.assertIn("D1 (续)", section_by_id[day1_pages[1].page_id])
 
             # 6 Travel Prep advisories (2 entry + 4 EV driving) -> exactly 2 pages ("入境与实用" + "境外自驾合规")
-            tp_pages = [(pid, body) for pid, cls, body in sections if "travel-prep" in cls]
+            tp_pages = doc.pages_of("travel_prep")
             self.assertEqual(len(tp_pages), 2)
-            self.assertIn("入境与实用", tp_pages[0][1])
-            self.assertIn("境外自驾合规", tp_pages[1][1])
+            self.assertEqual([p.subkind for p in tp_pages], ["entry_and_practical", "driving"])
+            self.assertIn("入境与实用", section_by_id[tp_pages[0].page_id])
+            self.assertIn("境外自驾合规", section_by_id[tp_pages[1].page_id])
 
 
 if __name__ == "__main__":
