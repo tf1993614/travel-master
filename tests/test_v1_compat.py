@@ -654,5 +654,341 @@ class TestV1UpgradeAndLegacyFieldGuard(unittest.TestCase):
             self.assertEqual(val_raw["errors"], [])
 
 
+class TestV1CompatModule(unittest.TestCase):
+    """Direct in-process seam tests for scripts/v1_compat.py."""
+
+    def test_find_legacy_fields_in_v2_direct_seam(self) -> None:
+        import v1_compat
+
+        mixed = {
+            "schema_version": "trip_bundle.v2",
+            "vehicle": {"model": "Legacy", "fuel_price_cny_per_l": 7.8},
+            "cost_inputs": {"parking_cny_per_day": 40},
+            "routes": [{"id": "r1", "option_ids": ["self_drive"], "toll_cny": 100}],
+            "tickets": [{"id": "t1", "option_ids": ["hsr"], "train_no": "G1", "price_cny": 200}],
+            "hotels": [{"id": "h1", "option_ids": ["hsr"], "amap_source_id": "src-1", "nightly_rate_cny": 300}],
+            "trip_fees": [{"id": "fee-1", "option_ids": ["hsr"]}],
+            "daily_plans": [
+                {
+                    "day_index": 1,
+                    "food_recommendations": [{"name": "Noodles", "price_hint_cny": "20-40", "amap_source_id": "s2"}],
+                }
+            ],
+        }
+        violations = v1_compat.find_legacy_fields_in_v2(mixed)
+        self.assertIn("vehicle (singular legacy field; use vehicles[])", violations)
+        self.assertIn("vehicle.fuel_price_cny_per_l", violations)
+        self.assertIn("cost_inputs.parking_cny_per_day", violations)
+        self.assertIn("routes[0].option_ids", violations)
+        self.assertIn("routes[0].toll_cny", violations)
+        self.assertIn("tickets[0].option_ids", violations)
+        self.assertIn("tickets[0].train_no", violations)
+        self.assertIn("tickets[0].price_cny", violations)
+        self.assertIn("hotels[0].amap_source_id", violations)
+        self.assertIn("hotels[0].nightly_rate_cny", violations)
+        self.assertIn("daily_plans[0].food_recommendations[0].price_hint_cny", violations)
+        self.assertIn("daily_plans[0].food_recommendations[0].amap_source_id", violations)
+        self.assertNotIn("hotels[0].option_ids", violations)
+        self.assertNotIn("trip_fees[0].option_ids", violations)
+
+        clean = {
+            "schema_version": "trip_bundle.v2",
+            "vehicles": [{"id": "v1", "ownership": "owned"}],
+            "hotels": [{"id": "h1", "option_ids": ["hsr"], "poi_source_id": "src-1"}],
+            "trip_fees": [{"id": "fee-1", "option_ids": ["hsr"]}],
+        }
+        self.assertEqual(v1_compat.find_legacy_fields_in_v2(clean), [])
+
+    def test_convert_v1_vehicle_to_v2_owned_rental_and_non_destructive(self) -> None:
+        import v1_compat
+
+        raw_owned = {
+            "model": "Legacy EV",
+            "energy_type": "ev",
+            "usable_range_km": 480,
+            "charge_consumption_kwh_per_100km": 16.5,
+            "charge_price_cny_per_kwh": 1.35,
+            "fuel_price_cny_per_l": 7.8,
+            "extra_fee_cny": 50,
+            "notes": ["fast-charge"],
+        }
+        snapshot = copy.deepcopy(raw_owned)
+
+        converted = v1_compat.convert_v1_vehicle_to_v2(raw_owned, "CNY")
+        self.assertEqual(raw_owned, snapshot)
+        self.assertEqual(converted["id"], "default-vehicle")
+        self.assertEqual(converted["ownership"], "owned")
+        self.assertEqual(converted["charge_price_per_kwh"], {"amount": "1.35", "currency": "CNY"})
+        self.assertEqual(converted["fuel_price_per_l"], {"amount": "7.8", "currency": "CNY"})
+        self.assertNotIn("charge_price_cny_per_kwh", converted)
+        self.assertNotIn("fuel_price_cny_per_l", converted)
+        self.assertNotIn("extra_fee_cny", converted)
+        converted["notes"].append("mutated")
+        self.assertEqual(raw_owned["notes"], ["fast-charge"])
+
+        # Preserves explicit id/ownership on request vehicles[] and fills rental vehicle_class
+        req_rental = {
+            "id": "dest-rental",
+            "ownership": "rental",
+            "energy_type": "gasoline",
+            "fuel_price_cny_per_l": 8.1,
+        }
+        converted_req_rental = v1_compat.convert_v1_vehicle_to_v2(
+            req_rental,
+            "CNY",
+            default_rental_vehicle_class="suv",
+        )
+        self.assertEqual(converted_req_rental["id"], "dest-rental")
+        self.assertEqual(converted_req_rental["ownership"], "rental")
+        self.assertEqual(converted_req_rental["vehicle_class"], "suv")
+        self.assertEqual(converted_req_rental["fuel_price_per_l"], {"amount": "8.1", "currency": "CNY"})
+        self.assertNotIn("rental_terms", converted_req_rental)
+
+        # Synthesizes rental vehicle_class (from travelers) and rental_terms (from raw_cost_inputs)
+        synth_rental = v1_compat.convert_v1_vehicle_to_v2(
+            raw_owned,
+            "CNY",
+            vehicle_id="default-rental-vehicle",
+            ownership="rental",
+            travelers=4,
+            days=3,
+            raw_cost_inputs={"rental_cny_per_day": 280, "rental_days": 2},
+        )
+        self.assertEqual(synth_rental["id"], "default-rental-vehicle")
+        self.assertEqual(synth_rental["ownership"], "rental")
+        self.assertEqual(synth_rental["vehicle_class"], "suv")
+        self.assertEqual(
+            synth_rental["rental_terms"],
+            {
+                "daily_rate": {"amount": "280", "currency": "CNY"},
+                "rental_days": 2,
+                "one_way_fee": None,
+            },
+        )
+
+    def test_normalize_trip_request_delegates_v1_vehicle_conversion(self) -> None:
+        import normalize_trip_request as ntr
+        import v1_compat
+
+        req = {
+            "trip": {
+                "origin": {"name_zh": "北京", "jurisdiction": "CN"},
+                "destinations": [{"name_zh": "三亚", "jurisdiction": "CN"}],
+                "start_date": "2026-10-01",
+                "end_date": "2026-10-04",
+                "travelers": 4,
+                "currency": "CNY",
+            },
+            "vehicles": [
+                {
+                    "id": "veh-ev",
+                    "ownership": "owned",
+                    "energy_type": "ev",
+                    "charge_price_cny_per_kwh": 1.2,
+                },
+                {
+                    "id": "veh-rental",
+                    "ownership": "rental",
+                    "energy_type": "gasoline",
+                    "fuel_price_cny_per_l": 8.0,
+                },
+            ],
+        }
+        skeleton = ntr.normalize(req, schema="v2")
+        self.assertEqual(v1_compat.find_legacy_fields_in_v2(skeleton), [])
+        by_id = {v["id"]: v for v in skeleton["vehicles"]}
+        self.assertEqual(by_id["veh-ev"]["charge_price_per_kwh"], {"amount": "1.2", "currency": "CNY"})
+        self.assertEqual(by_id["veh-rental"]["fuel_price_per_l"], {"amount": "8.0", "currency": "CNY"})
+        self.assertEqual(by_id["veh-rental"]["vehicle_class"], "suv")
+
+    def test_adapt_bundle_v1_to_v2_non_destructive_and_complete_mapping(self) -> None:
+        import v1_compat
+
+        raw_v1 = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
+        snapshot = copy.deepcopy(raw_v1)
+
+        adapted = v1_compat.adapt_bundle_v1_to_v2(raw_v1)
+        self.assertEqual(raw_v1, snapshot)
+        self.assertEqual(adapted["schema_version"], "trip_bundle.v2")
+        self.assertEqual(v1_compat.find_legacy_fields_in_v2(adapted), [])
+
+        self.assertEqual(adapted["trip"]["origin"]["jurisdiction"], "CN")
+        self.assertEqual(adapted["trip"]["origin"]["timezone"], "Asia/Shanghai")
+        self.assertEqual(adapted["trip"]["travel_regions"], ["mainland_china"])
+        self.assertEqual(adapted["trip"]["border_crossing"]["type"], "none")
+        self.assertEqual(adapted["trip"]["preferences"]["compare_modes"], ["self_drive", "hsr", "hsr_rental"])
+
+        self.assertEqual(adapted["cost_inputs"]["parking_per_day"], {"amount": "40", "currency": "CNY"})
+        self.assertEqual(adapted["cost_inputs"]["toll_per_km"], {"amount": "0.5", "currency": "CNY"})
+        self.assertEqual(adapted["cost_inputs"]["misc"], {"amount": "100", "currency": "CNY"})
+
+        veh_by_id = {v["id"]: v for v in adapted["vehicles"]}
+        self.assertEqual(set(veh_by_id), {"default-vehicle", "default-rental-vehicle"})
+        self.assertEqual(veh_by_id["default-vehicle"]["ownership"], "owned")
+        self.assertEqual(veh_by_id["default-vehicle"]["fuel_price_per_l"], {"amount": "7.8", "currency": "CNY"})
+        self.assertEqual(veh_by_id["default-rental-vehicle"]["ownership"], "rental")
+        self.assertEqual(
+            veh_by_id["default-rental-vehicle"]["rental_terms"]["daily_rate"],
+            {"amount": "260", "currency": "CNY"},
+        )
+
+        route_by_id = {r["id"]: r for r in adapted["routes"]}
+        self.assertEqual(route_by_id["route-gz-gl-self"]["toll"], {"amount": "220", "currency": "CNY"})
+        self.assertIsNone(route_by_id["route-gl-yangshuo-hybrid"]["toll"])
+        self.assertNotIn("route-gz-gl-self-return", route_by_id)
+
+        ticket_by_id = {t["id"]: t for t in adapted["tickets"]}
+        self.assertEqual(ticket_by_id["ticket-gz-gl-out"]["service_no"], "G2906")
+        self.assertEqual(ticket_by_id["ticket-gz-gl-out"]["fare"], {"amount": "165", "currency": "CNY"})
+        self.assertEqual(ticket_by_id["ticket-gz-gl-out"]["depart_at"], "2026-10-01T08:00:00+08:00")
+        self.assertEqual(ticket_by_id["ticket-gl-gz-return"]["depart_at"], "2026-10-02T17:00:00+08:00")
+        self.assertEqual(ticket_by_id["ticket-gz-gl-out"]["cabin_or_class"], "second")
+
+        opt_by_id = {o["id"]: o for o in adapted["transport_options"]}
+        self.assertEqual(set(opt_by_id), {"self_drive", "hsr", "hybrid"})
+        self.assertEqual(opt_by_id["hybrid"]["template"], "hsr_rental")
+
+        self.assertEqual(adapted["hotels"][0]["nightly_rate"], {"amount": "420", "currency": "CNY"})
+        self.assertEqual(adapted["hotels"][0]["poi_source_id"], "src-amap-hotel-gl-001")
+        self.assertEqual(adapted["energy_pois"][0]["name_zh"], "Wuzhou Service Area Gas Station")
+        self.assertEqual(adapted["energy_pois"][0]["kind"], "gas_station")
+
+        day1, day2 = adapted["daily_plans"]
+        self.assertEqual(day1["timezone"], "Asia/Shanghai")
+        self.assertEqual(day1["lodging"]["type"], "hotel")
+        self.assertEqual(day1["lodging"]["hotel_id"], "hotel-gl-001")
+        self.assertEqual(
+            day1["food_recommendations"][0]["price_hint"],
+            {"min": "15", "max": "30", "currency": "CNY"},
+        )
+        self.assertEqual(day1["food_recommendations"][0]["poi_source_id"], "src-amap-food-guilin-rice-noodles")
+        self.assertEqual(day2["lodging"]["type"], "return_home")
+
+        # Already-v2 input returns an equal independent deep copy
+        re_adapted = v1_compat.adapt_bundle_v1_to_v2(adapted)
+        self.assertEqual(re_adapted, adapted)
+        re_adapted["trip"]["days"] = 99
+        self.assertEqual(adapted["trip"]["days"], 2)
+
+    def test_upgrade_bundle_v1_to_v2_mirrors_return_binds_daily_plans_and_is_idempotent(self) -> None:
+        import v1_compat
+
+        raw_v1 = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
+        snapshot = copy.deepcopy(raw_v1)
+
+        upgraded = v1_compat.upgrade_bundle_v1_to_v2(raw_v1)
+        self.assertEqual(raw_v1, snapshot)
+        self.assertEqual(v1_compat.find_legacy_fields_in_v2(upgraded), [])
+
+        route_ids = {r["id"] for r in upgraded["routes"]}
+        self.assertIn("route-gz-gl-self-return", route_ids)
+        poi_route_ids = [p["route_id"] for p in upgraded["energy_pois"]]
+        self.assertIn("route-gz-gl-self-return", poi_route_ids)
+
+        self_drive = next(o for o in upgraded["transport_options"] if o["id"] == "self_drive")
+        self.assertTrue(any(leg["role"] == "return" for leg in self_drive["legs"]))
+
+        day1, day2 = upgraded["daily_plans"]
+        self.assertIn("leg-self_drive-route-gz-gl-self", day1["leg_ids"])
+        self.assertIn("leg-self_drive-route-gz-gl-self-return", day2["leg_ids"])
+        self.assertEqual(day2["driving"]["route_id"], "route-gz-gl-self-return")
+        self.assertEqual(day2["lodging"]["type"], "return_home")
+        self.assertEqual(day2["lodging"]["leg_id"], "leg-self_drive-route-gz-gl-self-return")
+        self.assertEqual(day2["lodging"]["route_id"], "route-gz-gl-self-return")
+
+        # Persistent upgrade is strictly idempotent on already-upgraded v2 bundles
+        upgraded_again = v1_compat.upgrade_bundle_v1_to_v2(upgraded)
+        self.assertEqual(upgraded_again, upgraded)
+
+        # One-way v1 bundle does NOT synthesize a mirrored return route; handles EV POI, text price_hint, self_arranged
+        one_way_v1 = copy.deepcopy(raw_v1)
+        one_way_v1["trip"]["return_to"] = None
+        one_way_v1["energy_pois"].append(
+            {"name": "高速超级充电站", "route_id": "route-gz-gl-self", "km_marker": 200, "source_id": "src-amap-energy-wuzhou"}
+        )
+        one_way_v1["daily_plans"][0]["food_recommendations"][0]["price_hint_cny"] = "人均约45"
+        one_way_v1["daily_plans"][1]["lodging"] = {"name": "Friend's home"}
+        upgraded_one_way = v1_compat.upgrade_bundle_v1_to_v2(one_way_v1)
+        self.assertEqual(v1_compat.find_legacy_fields_in_v2(upgraded_one_way), [])
+        self.assertNotIn("route-gz-gl-self-return", {r["id"] for r in upgraded_one_way["routes"]})
+        self.assertEqual(upgraded_one_way["energy_pois"][-1]["kind"], "charging_station")
+        self.assertEqual(
+            upgraded_one_way["daily_plans"][0]["food_recommendations"][0]["price_hint"],
+            {"text": "人均约45", "currency": "CNY"},
+        )
+        self.assertEqual(upgraded_one_way["daily_plans"][1]["lodging"]["type"], "self_arranged")
+
+    def test_upgrade_binds_hsr_and_three_day_hybrid_daily_plans_cleanly(self) -> None:
+        import v1_compat
+
+        raw_v1 = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
+
+        # Primary option = hsr: strips non-primary driving/energy and links return_home to return ticket
+        hsr_v1 = copy.deepcopy(raw_v1)
+        hsr_v1["daily_plan_option_id"] = "hsr"
+        upgraded_hsr = v1_compat.upgrade_bundle_v1_to_v2(hsr_v1)
+        self.assertEqual(v1_compat.find_legacy_fields_in_v2(upgraded_hsr), [])
+        for day in upgraded_hsr["daily_plans"]:
+            self.assertNotIn("driving", day)
+            self.assertNotIn("energy", day)
+        self.assertEqual(upgraded_hsr["daily_plans"][1]["lodging"]["ticket_id"], "ticket-gl-gz-return")
+        self.assertEqual(upgraded_hsr["daily_plans"][1]["lodging"]["leg_id"], "leg-hsr-ticket-gl-gz-return")
+
+        # 3-day primary option = hybrid: in_destination rental leg binds to Day 2 (index 1)
+        hybrid_3d = copy.deepcopy(raw_v1)
+        hybrid_3d["trip"]["end_date"] = "2026-10-03"
+        hybrid_3d["trip"]["days"] = 3
+        hybrid_3d["daily_plan_option_id"] = "hybrid"
+        day3 = copy.deepcopy(hybrid_3d["daily_plans"][1])
+        day3["day_index"] = 3
+        day3["date"] = "2026-10-03"
+        hybrid_3d["daily_plans"][1]["lodging"] = copy.deepcopy(hybrid_3d["daily_plans"][0]["lodging"])
+        hybrid_3d["daily_plans"].append(day3)
+
+        upgraded_hybrid = v1_compat.upgrade_bundle_v1_to_v2(hybrid_3d)
+        self.assertEqual(v1_compat.find_legacy_fields_in_v2(upgraded_hybrid), [])
+        self.assertIn("leg-hybrid-ticket-gz-gl-out", upgraded_hybrid["daily_plans"][0]["leg_ids"])
+        self.assertIn("leg-hybrid-route-gl-yangshuo-hybrid", upgraded_hybrid["daily_plans"][1]["leg_ids"])
+        self.assertEqual(upgraded_hybrid["daily_plans"][1]["driving"]["route_id"], "route-gl-yangshuo-hybrid")
+        self.assertIn("leg-hybrid-ticket-gl-gz-return", upgraded_hybrid["daily_plans"][2]["leg_ids"])
+        self.assertEqual(upgraded_hybrid["daily_plans"][2]["lodging"]["ticket_id"], "ticket-gl-gz-return")
+
+    def test_v2_core_and_request_normalizer_quarantine_and_acyclic_dag(self) -> None:
+        import ast
+        import check_repo_hygiene as hygiene
+
+        scripts_dir = FIXTURES_DIR.parent / "scripts"
+        for filename in ("trip_bundle_v2.py", "normalize_trip_request.py"):
+            tree = ast.parse((scripts_dir / filename).read_text(encoding="utf-8"), filename=filename)
+            leaked = [
+                (node.lineno, node.value.strip())
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and hygiene.LEGACY_V1_FIELD_RE.match(node.value.strip())
+            ]
+            self.assertEqual(leaked, [], f"{filename} still contains legacy v1 literals: {leaked}")
+
+        # Ensure trip_bundle_v2.py does not import v1_compat at module top level (keeps DAG acyclic)
+        core_tree = ast.parse((scripts_dir / "trip_bundle_v2.py").read_text(encoding="utf-8"))
+        top_level_imports: set[str] = set()
+        for node in core_tree.body:
+            if isinstance(node, ast.Import):
+                top_level_imports.update(alias.name.split(".", 1)[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                top_level_imports.add(node.module.split(".", 1)[0])
+        self.assertNotIn("v1_compat", top_level_imports)
+
+        # Every function in v1_compat.py must be <= 250 lines
+        v1_tree = ast.parse((scripts_dir / "v1_compat.py").read_text(encoding="utf-8"))
+        oversized = [
+            (node.name, (node.end_lineno or node.lineno) - node.lineno + 1)
+            for node in ast.walk(v1_tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and ((node.end_lineno or node.lineno) - node.lineno + 1) > hygiene.MAX_NEW_FUNCTION_LINES
+        ]
+        self.assertEqual(oversized, [], f"v1_compat.py functions exceed 250-line cap: {oversized}")
+
+
 if __name__ == "__main__":
     unittest.main()

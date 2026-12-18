@@ -21,6 +21,7 @@ ALLOWLISTED_THIRD_PARTY_IMPORTS: dict[str, set[str]] = {
 }
 
 LEGACY_V1_BOUNDARY_FILES: set[str] = {
+    "v1_compat.py",
     "trip_bundle_v2.py",
     "cost_compare.py",
     "normalize_mcp_results.py",
