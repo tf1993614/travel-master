@@ -163,8 +163,9 @@ def _http_json(
         raise OverseasMapsError(
             f"{display} HTTP {exc.code} from {clean_url}{auth_hint}: {safe_body or exc.reason}"
         ) from exc
-    except urllib.error.URLError as exc:
-        safe_reason = _redact_secrets(str(exc.reason or exc), secrets)
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raw_reason = getattr(exc, "reason", None) or exc
+        safe_reason = _redact_secrets(str(raw_reason), secrets)
         raise OverseasMapsError(f"failed to reach {display} at {clean_url}: {safe_reason}") from exc
 
     try:

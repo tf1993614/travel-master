@@ -494,7 +494,7 @@ def list_html(items: list[Any], class_name: str = "lead-list") -> str:
 
 
 def estimated_table_row_lines(row: list[Any], column_widths: list[int]) -> int:
-    counts = [est_lines(value, width) for value, width in zip(row, column_widths)]
+    counts = [est_lines(value, width) for value, width in zip(row, column_widths, strict=False)]
     return max(counts or [1])
 
 
@@ -2132,9 +2132,13 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
         if flights_html:
             subpages[0].append(flights_html)
 
-        def _start_cont_page() -> None:
+        def _start_cont_page(
+            _subpages: list[list[str]] = subpages,
+            _bp_zh: str = bp_zh,
+            _d_idx: int = d_idx,
+        ) -> None:
             nonlocal cur_mm
-            subpages.append([f'<h1 class="c-day-title">{esc(bp_zh)} · D{esc(d_idx)} (续)</h1>'])
+            _subpages.append([f'<h1 class="c-day-title">{esc(_bp_zh)} · D{esc(_d_idx)} (续)</h1>'])
             cur_mm = 11.0
 
         def _pack_daily_section(
@@ -2145,6 +2149,8 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             min_start_mm: float,
             header_mm: float,
             guard_non_empty_first_page: bool = False,
+            _subpages: list[list[str]] = subpages,
+            _scale: float = scale,
         ) -> None:
             nonlocal cur_mm
             if not entries:
@@ -2152,15 +2158,15 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
             buf: list[str] = []
             continued = False
             if cur_mm + min_start_mm > DAILY_COMPACT_PAGE_MM and (
-                not guard_non_empty_first_page or len(subpages[-1]) > 1
+                not guard_non_empty_first_page or len(_subpages[-1]) > 1
             ):
                 _start_cont_page()
             cur_mm += header_mm
             for entry_html, entry_mm in entries:
-                c_mm = entry_mm * scale
+                c_mm = entry_mm * _scale
                 if buf and (cur_mm + c_mm > DAILY_COMPACT_PAGE_MM):
                     heading = f"{title}（续）" if continued else title
-                    subpages[-1].append(wrap_fn(heading, "".join(buf)))
+                    _subpages[-1].append(wrap_fn(heading, "".join(buf)))
                     buf = []
                     continued = True
                     _start_cont_page()
@@ -2169,7 +2175,7 @@ def _daily_pages(ctx: dict[str, Any]) -> list[tuple[str, str, str]]:
                 cur_mm += c_mm
             if buf:
                 heading = f"{title}（续）" if continued else title
-                subpages[-1].append(wrap_fn(heading, "".join(buf)))
+                _subpages[-1].append(wrap_fn(heading, "".join(buf)))
 
         _pack_daily_section(
             tl_entries,

@@ -21,10 +21,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run Ruff static lint (F, E9)
+      - name: Run Ruff static lint (F, E9, B)
         run: |
           python3 -m pip install --quiet ruff
-          ruff check --select F,E9 scripts/ tests/
+          ruff check --select F,E9,B scripts/ tests/
 
       - name: Run pure-stdlib repository hygiene guardrails
         run: python3 scripts/check_repo_hygiene.py

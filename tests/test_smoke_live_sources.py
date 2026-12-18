@@ -417,7 +417,7 @@ class TestSmokeLiveSourcesLoopback(unittest.TestCase):
         ci_text = (ROOT / ".github" / "workflows" / "selftest.yml").read_text(encoding="utf-8")
         self.assertNotIn("smoke_live_sources", selftest_text)
         self.assertNotIn("smoke_live_sources", ci_text)
-        self.assertIn("ruff check --select F,E9 scripts/ tests/", ci_text)
+        self.assertIn("ruff check --select F,E9,B scripts/ tests/", ci_text)
         self.assertIn("scripts/check_repo_hygiene.py", ci_text)
         self.assertIn("scripts/selftest.py --milestone all --require-chrome", ci_text)
 

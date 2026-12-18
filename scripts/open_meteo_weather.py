@@ -242,7 +242,7 @@ def fetch_json(url: str, timeout: float = 12.0) -> dict[str, Any]:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             payload = response.read().decode("utf-8")
-    except urllib.error.URLError as exc:
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise OpenMeteoError(f"failed to fetch Open-Meteo response: {exc}") from exc
     return _parse_json_object(payload, label=url)
 

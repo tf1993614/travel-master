@@ -543,7 +543,7 @@ def derive_trip_border_crossing(
     topo = derive_trip_topology(origin, destinations, return_to=return_to)
     stops = topo["ordered_places"]
     best = derive_border_crossing(origin, origin)
-    for first, second in zip(stops, stops[1:]):
+    for first, second in zip(stops, stops[1:], strict=False):
         candidate = derive_border_crossing(first, second)
         if _BORDER_PRIORITY[candidate["type"]] > _BORDER_PRIORITY[best["type"]]:
             best = candidate

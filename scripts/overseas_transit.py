@@ -438,8 +438,9 @@ def fetch_json(
             payload = raw_bytes.decode("utf-8")
     except urllib.error.HTTPError as exc:
         raise OverseasTransitError(f"upstream HTTP {exc.code} error for {url.split('?', 1)[0]}") from exc
-    except urllib.error.URLError as exc:
-        raise OverseasTransitError(f"network error fetching {url.split('?', 1)[0]}: {exc.reason}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", None) or exc
+        raise OverseasTransitError(f"network error fetching {url.split('?', 1)[0]}: {reason}") from exc
     try:
         return json.loads(payload)
     except json.JSONDecodeError as exc:
@@ -464,8 +465,9 @@ def fetch_text(url: str, *, timeout: float = 12.0, headers: dict[str, str] | Non
             return response.read().decode("utf-8-sig")
     except urllib.error.HTTPError as exc:
         raise OverseasTransitError(f"upstream HTTP {exc.code} error for {url.split('?', 1)[0]}") from exc
-    except urllib.error.URLError as exc:
-        raise OverseasTransitError(f"network error fetching {url.split('?', 1)[0]}: {exc.reason}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        reason = getattr(exc, "reason", None) or exc
+        raise OverseasTransitError(f"network error fetching {url.split('?', 1)[0]}: {reason}") from exc
 
 
 def build_hk_mtr_schedule_url(line: str, station: str, *, base_url: str | None = None) -> str:

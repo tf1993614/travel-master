@@ -106,18 +106,21 @@ def collect_source_refs(value: Any) -> set[str]:
     return refs
 
 
+V2_SOURCE_REF_KEYS: tuple[str, ...] = (
+    "source_id",
+    "poi_source_id",
+    "toll_source_id",
+    "fare_source_id",
+    "fuel_price_source_id",
+    "charge_price_source_id",
+)
+
+
 def collect_v2_source_refs(value: Any) -> set[str]:
     refs: set[str] = set()
     if isinstance(value, dict):
         for key, child in value.items():
-            if key in (
-                "source_id",
-                "poi_source_id",
-                "toll_source_id",
-                "fare_source_id",
-                "fuel_price_source_id",
-                "charge_price_source_id",
-            ) and child:
+            if key in V2_SOURCE_REF_KEYS and child:
                 refs.add(str(child))
             elif key in ("source_ids", "verified_source_ids") and isinstance(child, list):
                 refs.update(str(item) for item in child if item)
@@ -1721,7 +1724,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                         return total_min, True
         return None, False
 
-    for d_idx, (day, entries) in enumerate(zip(daily_plans, parsed_day_timelines), start=1):
+    for d_idx, (day, entries) in enumerate(zip(daily_plans, parsed_day_timelines, strict=False), start=1):
         day_has_buffer_item = any(e["item"].get("kind") == "buffer" for e in entries)
         day_needs_explicit_buffer = False
         next_entries = parsed_day_timelines[d_idx] if d_idx < len(parsed_day_timelines) else None
@@ -1936,7 +1939,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
                     return arr_local
         return None
 
-    for d_idx, (day, d_date, entries) in enumerate(zip(daily_plans, parsed_day_dates, parsed_day_timelines), start=1):
+    for d_idx, (day, d_date, entries) in enumerate(zip(daily_plans, parsed_day_dates, parsed_day_timelines, strict=False), start=1):
         prefix = f"daily_plans[{d_idx}]"
         lodging = day.get("lodging")
         if not isinstance(lodging, dict):
@@ -2098,7 +2101,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
         or _trip_has_elderly_or_children(trip, prefs)
     )
 
-    for d_idx, (day, d_date, entries) in enumerate(zip(daily_plans, parsed_day_dates, parsed_day_timelines), start=1):
+    for d_idx, (day, d_date, entries) in enumerate(zip(daily_plans, parsed_day_dates, parsed_day_timelines, strict=False), start=1):
         prefix = f"daily_plans[{d_idx}]"
         lodging = day.get("lodging") if isinstance(day.get("lodging"), dict) else {}
         l_type = str(lodging.get("type") or "")
@@ -2680,7 +2683,7 @@ def _validate_v2_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[st
     # 11e. Daily weather provider, forecast_date, historical_climate & generalized Mainland 1-4d / 5-16d degradation trail
     weather_attempts = [item for item in (bundle.get("weather_attempts") or []) if isinstance(item, dict)]
 
-    for d_idx, (day, d_date) in enumerate(zip(daily_plans, parsed_day_dates), start=1):
+    for d_idx, (day, d_date) in enumerate(zip(daily_plans, parsed_day_dates, strict=False), start=1):
         prefix = f"daily_plans[{d_idx}]"
         day_region = trip_regions_clean[0]
         day_region_explicit = False

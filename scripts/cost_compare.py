@@ -466,7 +466,7 @@ def _evaluate_option_metrics(
 
     # Add 45-min pickup+return handover buffer once per distinct rental vehicle without explicit buffer
     rental_buf = int(default_leg_buffer_spec("rental_car", "none")["total_min"])
-    for vid in sorted(rental_vehicles_needing_default_buffer - rental_vehicles_with_explicit_buffer):
+    for _vid in sorted(rental_vehicles_needing_default_buffer - rental_vehicles_with_explicit_buffer):
         door_to_door_min += rental_buf
 
     max_daily_driving_min = max(daily_driving_buckets.values(), default=0)
