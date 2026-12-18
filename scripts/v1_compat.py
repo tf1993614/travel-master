@@ -9,8 +9,11 @@ compatibility seam so v2 core modules stay free of legacy fields and branching.
 from __future__ import annotations
 
 import copy
+import math
 import re
 import sys
+from collections.abc import Mapping
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -19,23 +22,37 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from trip_bundle_v2 import (  # noqa: E402
+    CANONICAL_COMPONENTS,
     DRIVING_MODES,
     SCHEMA_VERSION_V2,
     TRAVEL_REGION_OVERSEAS,
+    OptionView,
+    ResolvedLeg,
+    ResolvedRoute,
+    ResolvedTicket,
+    ResolvedVehicle,
+    SettlementItem,
     derive_border_crossing,
     derive_travel_regions,
     derive_trip_border_crossing,
     infer_rental_vehicle_class,
     is_v2_bundle,
+    load_trip_bundle,
     make_money,
+    normalize_energy_bucket,
     normalize_place,
+    parse_decimal,
+    parse_money,
+    resolve_vehicle_specs,
     validate_currency,
 )
 
 __all__ = [
     "adapt_bundle_v1_to_v2",
+    "compare_v1_bundle",
     "convert_v1_vehicle_to_v2",
     "find_legacy_fields_in_v2",
+    "plan_v1_energy",
     "upgrade_bundle_v1_to_v2",
 ]
 
@@ -785,3 +802,785 @@ def adapt_bundle_v1_to_v2(
 def upgrade_bundle_v1_to_v2(bundle: dict[str, Any]) -> dict[str, Any]:
     """Explicitly convert a v1 Trip Bundle into a schema-valid persisted trip_bundle.v2."""
     return adapt_bundle_v1_to_v2(bundle, persistent_upgrade=True)
+
+
+# ---------------------------------------------------------------------------
+# Legacy v1 Cost Comparison & Energy Planning Compatibility (Issue #38)
+# ---------------------------------------------------------------------------
+
+
+def _v1_practical_range(vehicle: dict[str, Any]) -> float:
+    usable = float(vehicle.get("usable_range_km") or 0)
+    raw_reserve = vehicle.get("reserve_ratio")
+    reserve = 0.2 if raw_reserve in (None, "") else float(raw_reserve)
+    if usable <= 0:
+        raise ValueError("vehicle.usable_range_km is required for energy planning")
+    if not 0 <= reserve < 0.8:
+        raise ValueError("vehicle.reserve_ratio must be between 0 and 0.8")
+    return usable * (1 - reserve)
+
+
+def _v1_poi_kind(vehicle: dict[str, Any]) -> str:
+    energy_type = str(vehicle.get("energy_type") or "").lower()
+    if energy_type in ("ev", "bev", "electric"):
+        return "charging_station"
+    if energy_type in ("phev", "hybrid"):
+        return "gas_station_or_charging_station"
+    return "gas_station"
+
+
+def _v1_nearest_poi(candidates: list[dict[str, Any]], route_id: str, target_km: float) -> dict[str, Any] | None:
+    scoped = [poi for poi in candidates if not poi.get("route_id") or poi.get("route_id") == route_id]
+    if not scoped:
+        return None
+    return min(scoped, key=lambda poi: abs(float(poi.get("km_marker", target_km)) - target_km))
+
+
+def plan_v1_energy(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Plan legacy v1 refueling/charging stops non-destructively via the v1->v2 in-memory adapter."""
+    adapted = adapt_bundle_v1_to_v2(bundle)
+    raw_vehicle = bundle.get("vehicle") or {}
+    adapted_owned = next(
+        (v for v in adapted.get("vehicles") or [] if v.get("ownership") == "owned"),
+        raw_vehicle,
+    )
+    max_leg = _v1_practical_range(adapted_owned)
+    candidates = bundle.get("energy_pois") or []
+    recommendations: list[dict[str, Any]] = []
+
+    for route in adapted.get("routes", []):
+        if route.get("mode") not in DRIVING_MODES:
+            continue
+        distance = float(route.get("distance_km") or 0)
+        if distance <= 0:
+            continue
+        mandatory_count = max(0, math.ceil(distance / max_leg) - 1)
+        stops = []
+        for index in range(mandatory_count):
+            target = min(distance - 1, max_leg * (index + 1))
+            poi = _v1_nearest_poi(candidates, route.get("id", ""), target)
+            stops.append(
+                {
+                    "target_km": round(target, 1),
+                    "poi": copy.deepcopy(poi) if poi is not None else None,
+                    "status": "poi_selected" if poi else "needs_amap_poi_search",
+                }
+            )
+        recommendations.append(
+            {
+                "route_id": route.get("id"),
+                "kind": _v1_poi_kind(adapted_owned),
+                "distance_km": distance,
+                "practical_range_km": round(max_leg, 1),
+                "mandatory_stop_count": len(stops),
+                "conclusion": (
+                    "No mandatory energy stop based on range reserve."
+                    if not stops
+                    else f"{len(stops)} mandatory energy stop(s) recommended."
+                ),
+                "stops": stops,
+            }
+        )
+
+    return {"energy_plan": recommendations}
+
+
+_V1_TOLL_EXACT_STATUSES = {"provided", "confirmed_zero"}
+_V1_TOLL_ESTIMATE_STATUS = "missing_estimate"
+
+
+def _v1_raw_amount_str(value: Any) -> str:
+    if isinstance(value, Mapping) and value.get("amount") not in (None, ""):
+        return str(value["amount"])
+    return str(value)
+
+
+def _v1_parse_money_field(value: Any, *, default_currency: str) -> tuple[Decimal, str]:
+    if isinstance(value, Mapping):
+        return parse_money(dict(value), default_currency=default_currency)
+    return parse_decimal(value, "amount"), validate_currency(default_currency)
+
+
+def _v1_add_bucket_item(
+    buckets: dict[str, list[SettlementItem]],
+    component: str,
+    amount: Decimal,
+    currency: str,
+    *,
+    min_amount: Decimal | None = None,
+    max_amount: Decimal | None = None,
+    range_currency: str | None = None,
+) -> None:
+    buckets[component].append(
+        SettlementItem(
+            amount=amount,
+            currency=validate_currency(currency),
+            min_amount=min_amount,
+            max_amount=max_amount,
+            range_currency=validate_currency(range_currency) if range_currency else None,
+        )
+    )
+
+
+def _v1_check_topology(opt: OptionView, missing_required: list[str]) -> bool:
+    """Relaxed legacy v1 three-option topology check (ADR-0002 Consequence 4)."""
+    opt_id = opt.id or "<unknown>"
+    legs = opt.legs.items
+    missing_trunk_leg = False
+    if not legs:
+        missing_required.append(f"{opt_id} transport legs")
+        missing_trunk_leg = True
+
+    for leg in legs:
+        leg_id = leg.id or f"leg-{leg.index + 1}"
+        if not leg.route_id and not leg.ticket_id:
+            missing_required.append(f"{opt_id} leg {leg_id} missing route_id/ticket_id")
+            if leg.is_trunk:
+                missing_trunk_leg = True
+        if leg.route_id and leg.route is None:
+            missing_required.append(f"{opt_id} missing route {leg.route_id}")
+            if leg.is_trunk:
+                missing_trunk_leg = True
+        if leg.ticket_id and leg.ticket is None:
+            missing_required.append(f"{opt_id} missing ticket {leg.ticket_id}")
+            if leg.is_trunk:
+                missing_trunk_leg = True
+
+    v1_tickets = [leg for leg in legs if leg.ticket is not None]
+    v1_driving = [leg for leg in legs if leg.mode == "driving" and leg.route is not None]
+    v1_any_drive = [leg for leg in legs if leg.is_driving and leg.route is not None]
+    if opt_id == "self_drive" and not v1_driving:
+        missing_required.append("self_drive driving route")
+        missing_trunk_leg = True
+    if opt_id == "hsr" and len(v1_tickets) < 2:
+        missing_required.append("hsr outbound and return tickets")
+        missing_trunk_leg = True
+    if opt_id == "hybrid":
+        if len(v1_tickets) < 2:
+            missing_required.append("hybrid outbound and return HSR tickets")
+            missing_trunk_leg = True
+        if not v1_any_drive:
+            missing_required.append("hybrid rental-car route")
+    return missing_trunk_leg
+
+
+def _v1_price_ticket(
+    opt: OptionView,
+    buckets: dict[str, list[SettlementItem]],
+    ticket: ResolvedTicket,
+    *,
+    component: str,
+    leg_mode: str,
+    needs_checked_baggage: bool,
+    missing_required: list[str],
+) -> bool:
+    opt_id = opt.id or "<unknown>"
+    t_raw = ticket.raw
+    t_id = ticket.id or "<unknown>"
+    travelers = opt.bundle.travelers
+    count = int(t_raw["count"]) if t_raw.get("count") not in (None, "") else travelers
+    fare_status = str(t_raw.get("fare_status") or "live_exact").strip().lower()
+    transport_type = ticket.transport_type or leg_mode.strip().lower()
+    used_estimated = False
+
+    if fare_status == "pass_covered":
+        pass_id = t_raw.get("pass_id")
+        if not pass_id or str(pass_id) not in opt.passes:
+            missing_required.append(f"{opt_id} ticket {t_id} pass_id")
+    elif fare_status == "reference_range":
+        fare_range = t_raw.get("fare_range")
+        valid_range = False
+        r_min = Decimal("0")
+        r_max = Decimal("0")
+        r_cur = opt.bundle.settlement_currency
+        if isinstance(fare_range, Mapping):
+            try:
+                r_min = parse_decimal(fare_range.get("min"), "fare_range.min")
+                r_max = parse_decimal(fare_range.get("max"), "fare_range.max")
+                r_cur = validate_currency(fare_range.get("currency"))
+                if r_min >= 0 and r_max >= r_min:
+                    valid_range = True
+            except ValueError:
+                valid_range = False
+        if not valid_range:
+            missing_required.append(f"{opt_id} ticket {t_id} fare_range")
+        elif t_raw.get("fare") is not None:
+            point_amt, point_cur = parse_money(dict(t_raw["fare"]))
+            if point_amt < 0:
+                missing_required.append(f"{opt_id} ticket {t_id} fare")
+            else:
+                _v1_add_bucket_item(
+                    buckets,
+                    component,
+                    point_amt * count,
+                    point_cur,
+                    min_amount=r_min * count,
+                    max_amount=r_max * count,
+                    range_currency=r_cur,
+                )
+                used_estimated = True
+        else:
+            midpoint = (r_min + r_max) / Decimal("2")
+            _v1_add_bucket_item(
+                buckets,
+                component,
+                midpoint * count,
+                r_cur,
+                min_amount=r_min * count,
+                max_amount=r_max * count,
+                range_currency=r_cur,
+            )
+            used_estimated = True
+    elif fare_status == "unavailable_schedule_only":
+        missing_required.append(f"{opt_id} ticket {t_id} fare (unavailable_schedule_only)")
+    else:
+        if t_raw.get("fare") is None:
+            missing_required.append(f"{opt_id} ticket {t_id} price")
+        else:
+            fare_amt, fare_cur = parse_money(dict(t_raw["fare"]))
+            if fare_amt <= 0 and not t_raw.get("confirmed_zero_fare"):
+                missing_required.append(f"{opt_id} ticket {t_id} price")
+            else:
+                _v1_add_bucket_item(buckets, component, fare_amt * count, fare_cur)
+
+    taxes_included = t_raw.get("taxes_included")
+    taxes_and_fees = t_raw.get("taxes_and_fees")
+    if transport_type == "flight" and taxes_included is None:
+        missing_required.append(f"{opt_id} flight {t_id} taxes_included")
+    elif taxes_included is False:
+        if taxes_and_fees is None:
+            missing_required.append(f"{opt_id} ticket {t_id} taxes_and_fees")
+        else:
+            tax_amt, tax_cur = parse_money(dict(taxes_and_fees))
+            if tax_amt < 0:
+                missing_required.append(f"{opt_id} ticket {t_id} taxes_and_fees")
+            elif tax_amt > 0:
+                _v1_add_bucket_item(buckets, "ticket_taxes_and_baggage", tax_amt * count, tax_cur)
+
+    if transport_type == "flight" and needs_checked_baggage:
+        fd = t_raw.get("flight_details") if isinstance(t_raw.get("flight_details"), Mapping) else {}
+        bag = fd.get("checked_baggage") if isinstance(fd.get("checked_baggage"), Mapping) else {}
+        if bag.get("included") is not True:
+            extra_fee = bag.get("extra_fee")
+            if extra_fee is None:
+                missing_required.append(f"{opt_id} flight {t_id} checked_baggage extra_fee")
+            else:
+                bag_count_raw = (
+                    bag.get("count")
+                    if bag.get("count") not in (None, "")
+                    else t_raw.get("checked_baggage_count")
+                )
+                bag_count = int(bag_count_raw) if bag_count_raw not in (None, "") else count
+                bag_amt, bag_cur = parse_money(dict(extra_fee))
+                if bag_amt < 0:
+                    missing_required.append(f"{opt_id} flight {t_id} checked_baggage extra_fee")
+                elif bag_amt > 0 and bag_count > 0:
+                    _v1_add_bucket_item(buckets, "ticket_taxes_and_baggage", bag_amt * bag_count, bag_cur)
+    return used_estimated
+
+
+def _v1_price_route_toll(
+    opt: OptionView,
+    buckets: dict[str, list[SettlementItem]],
+    route: ResolvedRoute,
+    *,
+    dist: Decimal,
+    settlement_currency: str,
+    missing_required: list[str],
+    assumptions: list[str],
+) -> None:
+    opt_id = opt.id or "<unknown>"
+    r_id = route.id or "<unknown>"
+    r_raw = route.raw
+
+    def _apply_toll_estimate() -> None:
+        toll_per_km, _ = opt.cost_input("toll_per_km")
+        if toll_per_km is not None:
+            rate_amt, rate_cur = _v1_parse_money_field(toll_per_km, default_currency=settlement_currency)
+            _v1_add_bucket_item(buckets, "tolls", dist * rate_amt, rate_cur)
+            assumptions.append(
+                f"Toll estimate uses {_v1_raw_amount_str(toll_per_km)} CNY/km where exact toll is missing."
+            )
+        elif dist > 0:
+            assumptions.append("Toll cost is missing for at least one driving route.")
+            missing_required.append(f"{opt_id} route {r_id} toll")
+
+    toll_status = route.toll_status
+    if toll_status == "pass_covered":
+        pass_id = r_raw.get("pass_id")
+        if not pass_id or str(pass_id) not in opt.passes:
+            missing_required.append(f"{opt_id} route {r_id} pass_id")
+    elif toll_status in _V1_TOLL_EXACT_STATUSES:
+        if r_raw.get("toll") is None:
+            assumptions.append("Toll cost is missing for at least one driving route.")
+            missing_required.append(f"{opt_id} route {r_id} toll")
+        else:
+            toll_amt, toll_cur = parse_money(dict(r_raw["toll"]))
+            if toll_amt > 0:
+                _v1_add_bucket_item(buckets, "tolls", toll_amt, toll_cur)
+    elif toll_status == _V1_TOLL_ESTIMATE_STATUS:
+        _apply_toll_estimate()
+    else:
+        if r_raw.get("toll") is not None:
+            toll_amt, toll_cur = parse_money(dict(r_raw["toll"]))
+            if toll_amt > 0:
+                _v1_add_bucket_item(buckets, "tolls", toll_amt, toll_cur)
+        else:
+            _apply_toll_estimate()
+
+
+def _v1_price_driving_energy(
+    opt: OptionView,
+    buckets: dict[str, list[SettlementItem]],
+    *,
+    driving_dist_by_idx: dict[int, Decimal],
+    vehicles_by_idx: dict[int, ResolvedVehicle],
+    missing_required: list[str],
+    assumptions: list[str],
+) -> None:
+    opt_id = opt.id or "<unknown>"
+    for veh_idx, total_dist in driving_dist_by_idx.items():
+        if total_dist <= 0:
+            continue
+        veh = vehicles_by_idx[veh_idx]
+        resolved = dict(veh.specs) if veh.specs is not None else resolve_vehicle_specs(dict(veh.raw))
+        raw_energy = resolved.get("energy_type")
+        bucket = normalize_energy_bucket(str(raw_energy)) if raw_energy not in (None, "") else None
+        fuel_cons = resolved.get("fuel_consumption_l_per_100km")
+        fuel_price = resolved.get("fuel_price_per_l")
+        charge_cons = resolved.get("charge_consumption_kwh_per_100km")
+        charge_price = resolved.get("charge_price_per_kwh")
+
+        energy_priced = False
+        if bucket == "ev" or (bucket is None and charge_cons is not None and charge_price is not None and fuel_cons is None):
+            if charge_cons is not None and charge_price is not None:
+                c_dec = parse_decimal(charge_cons, "charge_consumption_kwh_per_100km")
+                p_amt, p_cur = parse_money(dict(charge_price))
+                _v1_add_bucket_item(buckets, "driving_energy", total_dist / Decimal("100") * c_dec * p_amt, p_cur)
+                assumptions.append(
+                    f"Charging cost uses {charge_cons} kWh/100km at {_v1_raw_amount_str(charge_price)} CNY/kWh."
+                )
+                energy_priced = True
+        else:
+            if fuel_cons is not None and fuel_price is not None:
+                c_dec = parse_decimal(fuel_cons, "fuel_consumption_l_per_100km")
+                p_amt, p_cur = parse_money(dict(fuel_price))
+                _v1_add_bucket_item(buckets, "driving_energy", total_dist / Decimal("100") * c_dec * p_amt, p_cur)
+                assumptions.append(
+                    f"Fuel cost uses {fuel_cons} L/100km at {_v1_raw_amount_str(fuel_price)} CNY/L."
+                )
+                energy_priced = True
+
+        if not energy_priced:
+            assumptions.append("Driving energy cost is incomplete because consumption or unit price is missing.")
+            missing_required.append(f"{opt_id} driving energy cost")
+
+
+def _v1_price_rental(
+    opt: OptionView,
+    buckets: dict[str, list[SettlementItem]],
+    *,
+    days: int,
+    rental_vehicles: list[ResolvedVehicle],
+    settlement_currency: str,
+    missing_required: list[str],
+    assumptions: list[str],
+) -> int:
+    opt_id = opt.id or "<unknown>"
+    total_rental_days_from_terms = 0
+    distinct_rental_leg_days = len(
+        {
+            ("day", lg.local_day_index) if lg.local_day_index is not None else ("date", lg.local_date)
+            for lg in opt.rental_legs
+            if lg.local_day_index is not None or lg.local_date is not None
+        }
+    )
+    targets: list[ResolvedVehicle | None] = list(rental_vehicles) if rental_vehicles else [None]
+    ci_rental_days, _ = opt.cost_input("rental_days")
+
+    for veh in targets:
+        terms = (
+            veh.raw.get("rental_terms")
+            if veh is not None and isinstance(veh.raw.get("rental_terms"), Mapping)
+            else None
+        )
+        if terms and terms.get("daily_rate") is not None:
+            rate_amt, rate_cur = parse_money(dict(terms["daily_rate"]))
+            r_days = int(terms.get("rental_days") or ci_rental_days or distinct_rental_leg_days or days)
+            if terms.get("rental_days") not in (None, ""):
+                total_rental_days_from_terms += int(terms["rental_days"])
+            _v1_add_bucket_item(buckets, "rental", rate_amt * r_days, rate_cur)
+            assumptions.append(f"Rental uses {_v1_raw_amount_str(terms['daily_rate'])} CNY/day for {r_days} days.")
+            if terms.get("one_way_fee") is not None:
+                ow_amt, ow_cur = parse_money(dict(terms["one_way_fee"]))
+                if ow_amt > 0:
+                    _v1_add_bucket_item(buckets, "rental", ow_amt, ow_cur)
+        else:
+            ci_rate, _ = opt.cost_input("rental_per_day")
+            if ci_rate is not None:
+                rate_amt, rate_cur = _v1_parse_money_field(ci_rate, default_currency=settlement_currency)
+                r_days = int(ci_rental_days or distinct_rental_leg_days or days)
+                _v1_add_bucket_item(buckets, "rental", rate_amt * r_days, rate_cur)
+                assumptions.append(f"Rental uses {_v1_raw_amount_str(ci_rate)} CNY/day for {r_days} days.")
+                ci_ow, _ = opt.cost_input("one_way_fee")
+                if ci_ow is not None:
+                    ow_amt, ow_cur = _v1_parse_money_field(ci_ow, default_currency=settlement_currency)
+                    if ow_amt > 0:
+                        _v1_add_bucket_item(buckets, "rental", ow_amt, ow_cur)
+            else:
+                missing_required.append(f"{opt_id} rental daily rate")
+    return total_rental_days_from_terms
+
+
+def _v1_price_hotels_and_daily_inputs(
+    opt: OptionView,
+    buckets: dict[str, list[SettlementItem]],
+    *,
+    days: int,
+    total_rental_days_from_terms: int,
+    explicit_in_dest_non_driving_legs: int,
+    settlement_currency: str,
+    missing_required: list[str],
+    assumptions: list[str],
+) -> None:
+    opt_id = opt.id or "<unknown>"
+    travelers = opt.bundle.travelers
+    rooms_default = opt.bundle.rooms
+    total_hotel_nights = 0
+
+    for hotel in opt.applicable_hotels:
+        h_raw = hotel.raw
+        h_id = hotel.id or hotel.name or "<unknown>"
+        nights = int(h_raw["nights"]) if h_raw.get("nights") not in (None, "") else 1
+        rooms = int(h_raw["rooms"]) if h_raw.get("rooms") not in (None, "") else rooms_default
+        total_hotel_nights += nights
+        if h_raw.get("nightly_rate") is None:
+            missing_required.append(f"{opt_id} hotel {h_id} nightly_rate")
+            continue
+        rate_amt, rate_cur = parse_money(dict(h_raw["nightly_rate"]))
+        if rate_amt > 0 and nights > 0 and rooms > 0:
+            _v1_add_bucket_item(buckets, "hotels", rate_amt * nights * rooms, rate_cur)
+        extra_taxes = h_raw.get("extra_taxes_per_night")
+        if extra_taxes is not None:
+            et_amt, et_cur = parse_money(dict(extra_taxes))
+            if et_amt > 0:
+                mult = travelers if h_raw.get("extra_taxes_per_person") is True else rooms
+                _v1_add_bucket_item(buckets, "hotels", et_amt * nights * mult, et_cur)
+
+    if days > 1 and total_hotel_nights <= 0:
+        exempt = bool(
+            opt.raw.get("lodging_not_required_reason") or opt.bundle.trip_raw.get("lodging_not_required_reason")
+        )
+        if not exempt and opt.overnight_legs_count >= max(1, days - 1):
+            exempt = True
+        if not exempt:
+            missing_required.append(f"{opt_id} lodging cost")
+
+    driving_legs = opt.driving_legs
+    rental_legs = opt.rental_legs
+    ci_raw = opt.bundle.cost_inputs_raw
+    has_driving_or_rental = bool(driving_legs) or opt_id in ("self_drive", "hybrid")
+
+    parking_rate, _ = opt.cost_input("parking_per_day")
+    by_opt_parking_days, has_opt_parking_days = opt.cost_input("parking_days")
+    if parking_rate is not None and (has_driving_or_rental or (has_opt_parking_days and int(by_opt_parking_days) > 0)):
+        rate_amt, rate_cur = _v1_parse_money_field(parking_rate, default_currency=settlement_currency)
+        if has_opt_parking_days:
+            parking_days = int(by_opt_parking_days)
+        elif total_rental_days_from_terms > 0:
+            parking_days = total_rental_days_from_terms
+        else:
+            ci_rental_days, _ = opt.cost_input("rental_days")
+            if rental_legs and ci_rental_days not in (None, ""):
+                parking_days = int(ci_rental_days)
+            else:
+                distinct_driving_days = {
+                    ("day", lg.local_day_index) if lg.local_day_index is not None else ("date", lg.local_date)
+                    for lg in driving_legs
+                    if lg.local_day_index is not None or lg.local_date is not None
+                }
+                if distinct_driving_days:
+                    parking_days = len(distinct_driving_days)
+                elif ci_raw.get("parking_days") not in (None, ""):
+                    parking_days = int(ci_raw["parking_days"])
+                elif ci_raw.get("driving_days") not in (None, ""):
+                    parking_days = int(ci_raw["driving_days"])
+                elif opt.template == "self_drive" or opt_id == "self_drive":
+                    parking_days = days if driving_legs else 0
+                elif driving_legs:
+                    parking_days = min(days, len(driving_legs))
+                else:
+                    parking_days = 0
+        if parking_days > 0 and rate_amt > 0:
+            _v1_add_bucket_item(buckets, "parking", rate_amt * parking_days, rate_cur)
+        if has_driving_or_rental or parking_days > 0:
+            assumptions.append(
+                f"Parking uses {_v1_raw_amount_str(parking_rate)} CNY/day for {parking_days} driving day(s)."
+            )
+
+    lt_rate, lt_is_opt_override = opt.cost_input("local_transit_per_day")
+    if lt_rate is not None:
+        should_apply_lt = lt_is_opt_override or (
+            not has_driving_or_rental and explicit_in_dest_non_driving_legs == 0
+        )
+        if should_apply_lt:
+            lt_amt, lt_cur = _v1_parse_money_field(lt_rate, default_currency=settlement_currency)
+            lt_days_raw, _ = opt.cost_input("local_transit_days")
+            lt_days = int(lt_days_raw) if lt_days_raw not in (None, "") else days
+            if lt_amt > 0 and lt_days > 0:
+                _v1_add_bucket_item(buckets, "local_transit", lt_amt * lt_days, lt_cur)
+                assumptions.append(f"Local transit uses {_v1_raw_amount_str(lt_rate)} CNY/day.")
+
+    meal_rate, _ = opt.cost_input("meal_per_person_day")
+    if meal_rate is not None:
+        m_amt, m_cur = _v1_parse_money_field(meal_rate, default_currency=settlement_currency)
+        if m_amt > 0:
+            _v1_add_bucket_item(buckets, "meals", m_amt * travelers * days, m_cur)
+            assumptions.append(f"Meals use {_v1_raw_amount_str(meal_rate)} CNY/person/day.")
+
+    misc_val, _ = opt.cost_input("misc")
+    if misc_val is not None:
+        misc_amt, misc_cur = _v1_parse_money_field(misc_val, default_currency=settlement_currency)
+        if misc_amt > 0:
+            _v1_add_bucket_item(buckets, "misc", misc_amt, misc_cur)
+
+
+def _evaluate_v1_option(
+    opt: OptionView,
+    *,
+    settlement_currency: str,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    from cost_compare import evaluate_option_metrics, price_option_fees, price_option_passes
+
+    opt_id = opt.id or "<unknown>"
+    opt_name = opt.name or opt_id
+    template = opt.template or "custom"
+    tb = opt.bundle
+    days = tb.days
+    prefs = tb.preferences_raw
+    needs_checked_baggage = (
+        bool(prefs["needs_checked_baggage"])
+        if prefs.get("needs_checked_baggage") is not None
+        else (days >= 3 or TRAVEL_REGION_OVERSEAS in tb.travel_regions)
+    )
+
+    buckets: dict[str, list[SettlementItem]] = {comp: [] for comp in CANONICAL_COMPONENTS}
+    assumptions: list[str] = []
+    missing_required: list[str] = []
+    has_estimated = False
+
+    missing_trunk_leg = _v1_check_topology(opt, missing_required)
+    price_option_passes(opt, buckets, missing_required)
+
+    driving_dist_by_idx: dict[int, Decimal] = {}
+    vehicles_by_idx: dict[int, ResolvedVehicle] = {}
+    rental_vehicles: list[ResolvedVehicle] = []
+    seen_rental_indices: set[int] = set()
+    unpriced_hub_transfer_legs: list[ResolvedLeg] = []
+    explicit_in_dest_non_driving = 0
+
+    for leg in opt.legs.items:
+        if leg.is_driving:
+            vres = leg.vehicle
+            if leg.mode == "rental_car" and vres.status == "resolved" and vres.vehicle is not None:
+                if vres.vehicle.index not in seen_rental_indices:
+                    seen_rental_indices.add(vres.vehicle.index)
+                    rental_vehicles.append(vres.vehicle)
+            if leg.route is not None:
+                dist = leg.route.distance_km if leg.route.distance_km is not None else Decimal("0")
+                if dist <= 0:
+                    missing_required.append(f"{opt_id} route {leg.route.id or leg.route_id} distance")
+                elif vres.status == "resolved" and vres.vehicle is not None:
+                    vehicles_by_idx[vres.vehicle.index] = vres.vehicle
+                    driving_dist_by_idx[vres.vehicle.index] = (
+                        driving_dist_by_idx.get(vres.vehicle.index, Decimal("0")) + dist
+                    )
+                elif vres.status == "unknown_id":
+                    missing_required.append(f"{opt_id} missing vehicle {vres.requested_id}")
+                else:
+                    assumptions.append(
+                        "Driving energy cost is incomplete because consumption or unit price is missing."
+                    )
+                    missing_required.append(f"{opt_id} driving energy cost")
+                _v1_price_route_toll(
+                    opt,
+                    buckets,
+                    leg.route,
+                    dist=dist,
+                    settlement_currency=settlement_currency,
+                    missing_required=missing_required,
+                    assumptions=assumptions,
+                )
+            continue
+
+        if leg.is_trunk and leg.ticket is not None:
+            if _v1_price_ticket(
+                opt,
+                buckets,
+                leg.ticket,
+                component="tickets",
+                leg_mode=leg.mode,
+                needs_checked_baggage=needs_checked_baggage,
+                missing_required=missing_required,
+            ):
+                has_estimated = True
+        elif leg.is_hub_transfer:
+            if leg.ticket is not None:
+                if _v1_price_ticket(
+                    opt,
+                    buckets,
+                    leg.ticket,
+                    component="hub_transfers",
+                    leg_mode=leg.mode,
+                    needs_checked_baggage=needs_checked_baggage,
+                    missing_required=missing_required,
+                ):
+                    has_estimated = True
+            else:
+                unpriced_hub_transfer_legs.append(leg)
+        elif leg.role == "in_destination":
+            explicit_in_dest_non_driving += 1
+            if leg.ticket is not None:
+                if _v1_price_ticket(
+                    opt,
+                    buckets,
+                    leg.ticket,
+                    component="local_transit",
+                    leg_mode=leg.mode,
+                    needs_checked_baggage=needs_checked_baggage,
+                    missing_required=missing_required,
+                ):
+                    has_estimated = True
+
+    for leg in unpriced_hub_transfer_legs:
+        missing_required.append(f"{opt_id} hub_transfer leg {leg.id or '<unknown>'} fare")
+
+    _v1_price_driving_energy(
+        opt,
+        buckets,
+        driving_dist_by_idx=driving_dist_by_idx,
+        vehicles_by_idx=vehicles_by_idx,
+        missing_required=missing_required,
+        assumptions=assumptions,
+    )
+
+    needs_rental = bool(opt.rental_legs) or template in ("hsr_rental", "flight_rental") or opt_id == "hybrid"
+    total_rental_days = (
+        _v1_price_rental(
+            opt,
+            buckets,
+            days=days,
+            rental_vehicles=rental_vehicles,
+            settlement_currency=settlement_currency,
+            missing_required=missing_required,
+            assumptions=assumptions,
+        )
+        if needs_rental
+        else 0
+    )
+
+    _v1_price_hotels_and_daily_inputs(
+        opt,
+        buckets,
+        days=days,
+        total_rental_days_from_terms=total_rental_days,
+        explicit_in_dest_non_driving_legs=explicit_in_dest_non_driving,
+        settlement_currency=settlement_currency,
+        missing_required=missing_required,
+        assumptions=assumptions,
+    )
+    price_option_fees(opt, buckets, missing_required)
+
+    metrics, _metric_missing, _has_valid_duration = evaluate_option_metrics(opt)
+    settled = tb.settle_buckets(buckets, settlement_currency=settlement_currency)
+    has_missing_fx = bool(settled.missing_fx_pairs)
+    for base_c, quote_c in settled.missing_fx_pairs:
+        missing_required.append(f"{opt_id} FX snapshot {base_c}->{quote_c}")
+
+    missing_required = sorted(set(missing_required))
+    deduped_assumptions = sorted({item for item in assumptions if item})
+
+    if missing_required:
+        status = "incomplete"
+        total_range = None
+    elif has_estimated:
+        status = "estimated"
+        total_range = {"min": settled.total_min, "max": settled.total_max}
+    else:
+        status = "complete"
+        total_range = None
+
+    entry = {
+        "option_id": opt_id,
+        "name": opt_name,
+        "template": template,
+        "applicability": "applicable",
+        "not_applicable_reason": None,
+        "status": status,
+        "is_blocked_contender": False,
+        "total": settled.total,
+        "total_cny": settled.total,
+        "total_range": total_range,
+        "components": dict(settled.components),
+        "original_currency_components": {k: dict(v) for k, v in settled.original_currency_components.items()},
+        "original_currency_totals": dict(settled.original_currency_totals),
+        "metrics": metrics,
+        "scores": None,
+        "missing_required": missing_required,
+        "assumptions": deduped_assumptions,
+    }
+    meta = {
+        "used_fx": [copy.deepcopy(snap) for snap in settled.used_fx],
+        "missing_trunk_leg": missing_trunk_leg,
+        "has_missing_fx": has_missing_fx,
+        "has_valid_duration": True,
+    }
+    return entry, meta
+
+
+def compare_v1_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Compare a legacy unversioned v1 Trip Bundle preserving ADR-0002 Consequence 4 outputs."""
+    from cost_compare import SCHEMA_VERSION, resolve_priority_profile, score_and_recommend
+
+    adapted = adapt_bundle_v1_to_v2(bundle)
+    tb = load_trip_bundle(adapted)
+    settlement_currency = validate_currency(tb.trip_raw.get("currency") or "CNY")
+    priority_profile, weights = resolve_priority_profile(tb)
+
+    options_out: list[dict[str, Any]] = []
+    meta_by_id: dict[str, dict[str, Any]] = {}
+    all_used_fx: dict[tuple[str, str, str], dict[str, Any]] = {}
+
+    for opt in tb.option_views():
+        entry, meta = _evaluate_v1_option(opt, settlement_currency=settlement_currency)
+        options_out.append(entry)
+        meta_by_id[entry["option_id"]] = meta
+        for snap in meta["used_fx"]:
+            key = (
+                str(snap.get("base") or "").upper(),
+                str(snap.get("quote") or "").upper(),
+                str(snap.get("source_id") or ""),
+            )
+            all_used_fx.setdefault(key, snap)
+
+    rec_status, recommended_option_id, blocked_contenders, summary = score_and_recommend(
+        options_out,
+        meta_by_id,
+        settlement_currency=settlement_currency,
+        priority_profile=priority_profile,
+        weights=weights,
+    )
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "settlement_currency": settlement_currency,
+        "currency": settlement_currency,
+        "priority_profile": priority_profile,
+        "weights": weights,
+        "recommendation_status": rec_status,
+        "recommended_option_id": recommended_option_id,
+        "recommendation_summary": summary,
+        "blocked_contenders": blocked_contenders,
+        "fx_rates_used": list(all_used_fx.values()),
+        "options": options_out,
+    }
