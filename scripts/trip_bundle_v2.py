@@ -2,6 +2,14 @@
 """Shared domain core for Trip Bundle v2 (ADR-0001, ADR-0002, ADR-0003, ADR-0005).
 
 Provides:
+- Immutable, crash-proof single-pass indexed `TripBundle` (`load_trip_bundle` /
+  `TripBundle.from_raw`) with bound `OptionView` handles, uniform `IndexedPool`
+  anomaly capture, read-only `.raw` visibility, unified strict-uniqueness
+  Transport Leg vehicle resolution, explicit scoped Risk Entry matching, and
+  deterministic per-bucket FX Snapshot settlement
+- Centralized single-source catalogs (`V2_SOURCE_REF_KEYS`, `CANONICAL_COMPONENTS`,
+  `COMPONENT_LABELS_ZH`, `PROFILE_LABELS_ZH`, `FATIGUE_LABELS_ZH`,
+  `FATIGUE_SHORT_LABELS_ZH`, `TRUNK_ROLES`, `HUB_TRANSFER_ROLES`)
 - Non-destructive in-memory v1 -> v2 compatibility adapter (`adapt_bundle_v1_to_v2`)
 - Explicit persistent `upgrade <v1.json> -o <v2.json>` CLI
 - Inline `Place`, trip topology, strictly two-valued `Travel Region`, and
@@ -20,10 +28,13 @@ import copy
 import json
 import re
 import sys
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
-from typing import Any, Iterable
+from types import MappingProxyType
+from typing import Any, Generic, TypeVar
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
@@ -106,8 +117,82 @@ LEG_ROLES = (
     "return",
 )
 DRIVING_MODES = frozenset({"driving", "rental_car"})
+TRUNK_ROLES = frozenset({"outbound", "intercity", "return"})
+HUB_TRANSFER_ROLES = frozenset({"airport_transfer", "station_transfer"})
 TOLL_STATUSES_V2 = frozenset({"provided", "confirmed_zero", "missing_estimate", "pass_covered"})
 LODGING_TYPES = ("hotel", "in_transit", "return_home", "self_arranged")
+
+V2_SOURCE_REF_KEYS: tuple[str, ...] = (
+    "source_id",
+    "poi_source_id",
+    "toll_source_id",
+    "fare_source_id",
+    "fuel_price_source_id",
+    "charge_price_source_id",
+)
+
+CANONICAL_COMPONENTS: tuple[str, ...] = (
+    "tickets",
+    "ticket_taxes_and_baggage",
+    "hub_transfers",
+    "hotels",
+    "rental",
+    "driving_energy",
+    "tolls",
+    "passes",
+    "parking",
+    "local_transit",
+    "entry_and_option_fees",
+    "meals",
+    "misc",
+)
+
+COMPONENT_LABELS_ZH: dict[str, str] = {
+    "tickets": "票务（机票/火车）",
+    "ticket_taxes_and_baggage": "税费与托运行李",
+    "hub_transfers": "枢纽接驳",
+    "hotels": "住宿",
+    "rental": "目的地租车",
+    "driving_energy": "燃油 / 补能",
+    "tolls": "高速 / 过路费",
+    "passes": "通票 / 高速贴",
+    "parking": "停车",
+    "local_transit": "市内交通",
+    "entry_and_option_fees": "签证与方案附加费",
+    "meals": "餐饮估算",
+    "misc": "杂项备用",
+}
+
+PROFILE_LABELS_ZH: dict[str, str] = {
+    "balanced": "均衡优先",
+    "budget_first": "省钱优先",
+    "time_first": "省时优先",
+    "low_fatigue": "低疲劳优先",
+}
+
+FATIGUE_LABELS_ZH: dict[str, str] = {
+    "none": "无驾驶",
+    "low": "低疲劳",
+    "moderate": "中等疲劳",
+    "high": "高疲劳",
+    "extreme": "极高疲劳",
+}
+
+FATIGUE_SHORT_LABELS_ZH: dict[str, str] = {
+    "none": "无驾驶",
+    "low": "低",
+    "moderate": "中",
+    "high": "高",
+    "extreme": "极高",
+}
+
+RISK_SEVERITY_RANK: dict[str, int] = {
+    "info": 0,
+    "low": 1,
+    "medium": 2,
+    "high": 3,
+    "critical": 4,
+}
 
 # Declarative template -> required leg modes shared by cost_compare.py and validate_trip_bundle.py (ADR-0002)
 # Each entry is (required_mode, scope, blocks_trunk_duration) where scope in {"trunk", "any"}.
@@ -318,6 +403,48 @@ class FxRateMissingError(ValueError):
 # ---------------------------------------------------------------------------
 # Schema detection & legacy field checks
 # ---------------------------------------------------------------------------
+
+
+def collect_v2_source_refs(value: Any) -> set[str]:
+    """Recursively collect every Source Entry ID referenced inside a v2 structure."""
+    refs: set[str] = set()
+    if isinstance(value, Mapping):
+        for key, child in value.items():
+            if key in V2_SOURCE_REF_KEYS and child:
+                refs.add(str(child))
+            elif key in ("source_ids", "verified_source_ids") and isinstance(child, (list, tuple)):
+                refs.update(str(item) for item in child if item)
+            else:
+                refs.update(collect_v2_source_refs(child))
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            refs.update(collect_v2_source_refs(item))
+    return refs
+
+
+def normalize_risk_severity(
+    risk_or_severity: Any,
+    *,
+    code: str | None = None,
+) -> str:
+    """Normalize a Risk Entry's severity to canonical display levels ('high'|'medium'|'low'|'info').
+
+    Maps 'critical' -> 'high' for display while preserving 'critical' >= 'high' in severity ranking.
+    """
+    if isinstance(risk_or_severity, Mapping):
+        raw_sev = str(risk_or_severity.get("severity") or "").strip().lower()
+        raw_code = str(risk_or_severity.get("code") or code or "").strip().lower()
+    elif hasattr(risk_or_severity, "severity") and hasattr(risk_or_severity, "code"):
+        return str(risk_or_severity.severity)
+    else:
+        raw_sev = str(risk_or_severity or "").strip().lower()
+        raw_code = str(code or "").strip().lower()
+
+    if raw_sev == "critical":
+        return "high"
+    if raw_sev in ("high", "medium", "low", "info"):
+        return raw_sev
+    return RISK_CODE_SEVERITY.get(raw_code, "medium")
 
 
 def is_v2_bundle(bundle: dict[str, Any]) -> bool:
@@ -964,6 +1091,2140 @@ def parse_timeline_window_utc(
 
 def utc_minutes_between(start_utc: datetime, end_utc: datetime) -> int:
     return int(round((end_utc - start_utc).total_seconds() / 60.0))
+
+
+# ---------------------------------------------------------------------------
+# Immutable read-only raw wrappers & indexed Trip Bundle query core
+# ---------------------------------------------------------------------------
+
+T = TypeVar("T")
+
+POOL_ANOMALY_KINDS: tuple[str, ...] = (
+    "non_object_root",
+    "non_list_pool",
+    "non_object_entry",
+    "missing_id",
+    "non_string_id",
+    "duplicate_id",
+)
+
+VEHICLE_RESOLUTION_STATUSES: tuple[str, ...] = (
+    "resolved",
+    "missing",
+    "unknown_id",
+    "ambiguous",
+)
+
+
+class _ReadOnlyDict(dict[str, Any]):
+    """Read-only dict subclass preserving isinstance(..., dict) and json/deepcopy ergonomics."""
+
+    def _readonly(self, *_args: Any, **_kwargs: Any) -> Any:
+        raise TypeError("TripBundle raw records are read-only")
+
+    __setitem__ = _readonly
+    __delitem__ = _readonly
+    pop = _readonly
+    popitem = _readonly
+    clear = _readonly
+    update = _readonly
+    setdefault = _readonly
+    __ior__ = _readonly
+
+    def __copy__(self) -> dict[str, Any]:
+        return dict(self)
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> dict[str, Any]:
+        return {copy.deepcopy(k, memo): copy.deepcopy(v, memo) for k, v in self.items()}
+
+
+class _ReadOnlyList(list[Any]):
+    """Read-only list subclass preserving isinstance(..., list) and json/deepcopy ergonomics."""
+
+    def _readonly(self, *_args: Any, **_kwargs: Any) -> Any:
+        raise TypeError("TripBundle raw records are read-only")
+
+    __setitem__ = _readonly
+    __delitem__ = _readonly
+    append = _readonly
+    extend = _readonly
+    insert = _readonly
+    pop = _readonly
+    remove = _readonly
+    clear = _readonly
+    reverse = _readonly
+    sort = _readonly
+    __iadd__ = _readonly
+    __imul__ = _readonly
+
+    def __copy__(self) -> list[Any]:
+        return list(self)
+
+    def __deepcopy__(self, memo: dict[int, Any]) -> list[Any]:
+        return [copy.deepcopy(v, memo) for v in self]
+
+
+def _freeze_raw(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return _ReadOnlyDict({str(k): _freeze_raw(v) for k, v in value.items()})
+    if isinstance(value, list):
+        return _ReadOnlyList([_freeze_raw(v) for v in value])
+    if isinstance(value, tuple):
+        return tuple(_freeze_raw(v) for v in value)
+    return value
+
+
+def _opt_str(value: Any) -> str | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        return text or None
+    text = str(value).strip()
+    return text or None
+
+
+def _safe_int(value: Any) -> int | None:
+    if value in (None, "") or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_float(value: Any) -> float | None:
+    if value in (None, "") or isinstance(value, bool):
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if num != num or num in (float("inf"), float("-inf")):
+        return None
+    return num
+
+
+def _safe_decimal(value: Any) -> Decimal | None:
+    try:
+        return parse_decimal(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_iso_date(value: Any) -> date | None:
+    text = _opt_str(value)
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _safe_iso_utc(value: Any) -> tuple[datetime | None, str | None]:
+    if value in (None, ""):
+        return None, None
+    try:
+        return parse_iso_to_utc(str(value)), None
+    except ValueError as exc:
+        return None, str(exc)
+
+
+def _safe_jurisdiction(value: Any) -> str | None:
+    if value in (None, ""):
+        return None
+    try:
+        return validate_jurisdiction(value)
+    except ValueError:
+        return None
+
+
+def _safe_timezone(value: Any) -> str | None:
+    if value in (None, ""):
+        return None
+    try:
+        return validate_timezone(value)
+    except ValueError:
+        return None
+
+
+def _safe_duration_int(value: Any) -> int | None:
+    num = _safe_float(value)
+    if num is None:
+        return None
+    return int(round(num))
+
+
+@dataclass(frozen=True)
+class PoolAnomaly:
+    pool: str
+    kind: str
+    index: int | None = None
+    item_id: str | None = None
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class IndexedPool(Generic[T]):
+    name: str
+    present: bool
+    is_list: bool
+    items: tuple[T, ...]
+    by_id: Mapping[str, T]
+    anomalies: tuple[PoolAnomaly, ...]
+
+    def get(self, item_id: str | None, default: T | None = None) -> T | None:
+        if not item_id or not isinstance(item_id, str):
+            return default
+        return self.by_id.get(item_id, default)
+
+    def __len__(self) -> int:
+        return len(self.items)
+
+    def __iter__(self) -> Iterator[T]:
+        return iter(self.items)
+
+    def __contains__(self, item_id: object) -> bool:
+        return isinstance(item_id, str) and item_id in self.by_id
+
+    def __bool__(self) -> bool:
+        return bool(self.items)
+
+
+def _build_indexed_pool(
+    parent: Mapping[str, Any],
+    key: str,
+    pool_name: str,
+    builder: Any,
+    *,
+    require_id: bool = True,
+    id_field: str = "id",
+) -> IndexedPool[Any]:
+    present = key in parent
+    if not present:
+        return IndexedPool(
+            name=pool_name,
+            present=False,
+            is_list=False,
+            items=(),
+            by_id=MappingProxyType({}),
+            anomalies=(),
+        )
+
+    raw_pool = parent.get(key)
+    if not isinstance(raw_pool, list):
+        return IndexedPool(
+            name=pool_name,
+            present=True,
+            is_list=False,
+            items=(),
+            by_id=MappingProxyType({}),
+            anomalies=(
+                PoolAnomaly(
+                    pool=pool_name,
+                    kind="non_list_pool",
+                    index=None,
+                    item_id=None,
+                    detail=f"{pool_name} must be a list, got {type(raw_pool).__name__}",
+                ),
+            ),
+        )
+
+    items: list[Any] = []
+    by_id: dict[str, Any] = {}
+    anomalies: list[PoolAnomaly] = []
+
+    for idx, entry in enumerate(raw_pool):
+        if not isinstance(entry, Mapping):
+            anomalies.append(
+                PoolAnomaly(
+                    pool=pool_name,
+                    kind="non_object_entry",
+                    index=idx,
+                    item_id=None,
+                    detail=f"{pool_name}[{idx}] must be an object, got {type(entry).__name__}",
+                )
+            )
+            continue
+
+        raw_id = entry.get(id_field)
+        resolved_id = ""
+        if raw_id is None or (isinstance(raw_id, str) and not raw_id.strip()):
+            if require_id:
+                anomalies.append(
+                    PoolAnomaly(
+                        pool=pool_name,
+                        kind="missing_id",
+                        index=idx,
+                        item_id=None,
+                        detail=f"{pool_name}[{idx}].{id_field} is missing",
+                    )
+                )
+        elif not isinstance(raw_id, str):
+            anomalies.append(
+                PoolAnomaly(
+                    pool=pool_name,
+                    kind="non_string_id",
+                    index=idx,
+                    item_id=None,
+                    detail=f"{pool_name}[{idx}].{id_field} must be a string, got {type(raw_id).__name__}",
+                )
+            )
+        else:
+            resolved_id = raw_id
+
+        built = builder(entry, idx, resolved_id)
+        items.append(built)
+
+        if resolved_id:
+            if resolved_id in by_id:
+                anomalies.append(
+                    PoolAnomaly(
+                        pool=pool_name,
+                        kind="duplicate_id",
+                        index=idx,
+                        item_id=resolved_id,
+                        detail=f"duplicate {pool_name} {id_field}: {resolved_id}",
+                    )
+                )
+            else:
+                by_id[resolved_id] = built
+
+    return IndexedPool(
+        name=pool_name,
+        present=True,
+        is_list=True,
+        items=tuple(items),
+        by_id=MappingProxyType(by_id),
+        anomalies=tuple(anomalies),
+    )
+
+
+@dataclass(frozen=True)
+class ResolvedSource:
+    id: str
+    index: int
+    provider: str
+    label: str
+    retrieved_at: str
+    details: str
+    attribution: str | None
+    raw: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ResolvedVehicle:
+    id: str
+    index: int
+    ownership: str
+    energy_type: str | None
+    energy_bucket: str | None
+    vehicle_class: str | None
+    specs: Mapping[str, Any] | None
+    specs_error: str | None
+    raw: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ResolvedRoute:
+    id: str
+    index: int
+    mode: str
+    distance_km: Decimal | None
+    duration_min: int | None
+    toll_status: str
+    jurisdictions: tuple[str, ...]
+    travel_regions: tuple[str, ...]
+    raw: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ResolvedTicket:
+    id: str
+    index: int
+    transport_type: str
+    duration_min: int | None
+    depart_at_utc: datetime | None
+    arrive_at_utc: datetime | None
+    depart_at_error: str | None
+    arrive_at_error: str | None
+    is_overnight: bool
+    raw: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ResolvedHotel:
+    id: str
+    index: int
+    name: str
+    option_ids: tuple[str, ...]
+    travel_region: str | None
+    jurisdiction: str | None
+    check_in: date | None
+    check_out: date | None
+    overnight_charging_confirmed: bool
+    raw: Mapping[str, Any]
+
+    def applies_to(self, option_id: str) -> bool:
+        return (not self.option_ids) or (bool(option_id) and option_id in self.option_ids)
+
+
+@dataclass(frozen=True)
+class ResolvedRisk:
+    index: int
+    code: str
+    severity: str
+    raw_severity: str
+    severity_rank: int
+    option_id: str | None
+    vehicle_id: str | None
+    leg_id: str | None
+    route_id: str | None
+    ticket_id: str | None
+    hotel_id: str | None
+    day_index: int | None
+    date: str | None
+    jurisdiction: str | None
+    raw: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ResolvedDailyPlan:
+    index: int
+    day_index: int | None
+    date_str: str | None
+    parsed_date: date | None
+    timezone: str | None
+    leg_ids: tuple[str, ...]
+    lodging_type: str | None
+    lodging_hotel_id: str | None
+    raw: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ResolvedPass:
+    id: str
+    index: int
+    pass_type: str
+    raw: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ResolvedTripFee:
+    id: str
+    index: int
+    option_ids: tuple[str, ...]
+    raw: Mapping[str, Any]
+
+    def applies_to(self, option_id: str) -> bool:
+        return (not self.option_ids) or (bool(option_id) and option_id in self.option_ids)
+
+
+@dataclass(frozen=True)
+class ResolvedFxRate:
+    index: int
+    base: str | None
+    quote: str | None
+    rate: Decimal | None
+    source_id: str | None
+    raw: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ResolvedEnergyPoi:
+    id: str
+    index: int
+    route_id: str | None
+    leg_id: str | None
+    kind: str
+    km_marker: float | None
+    raw: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class VehicleResolution:
+    status: str
+    vehicle: ResolvedVehicle | None = None
+    requested_id: str | None = None
+    required_ownership: str | None = None
+    ownership_mismatch: bool = False
+    candidate_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class LegGeo:
+    origin_jurisdiction: str | None
+    destination_jurisdiction: str | None
+    jurisdictions: tuple[str, ...]
+    travel_regions: tuple[str, ...]
+    border_crossing_type: str
+    border_crossing: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class LegConnection:
+    prev_leg_index: int
+    prev_leg_id: str
+    curr_leg_index: int
+    curr_leg_id: str
+    is_explicit: bool
+    is_same_direction_trunk: bool
+    is_self_transfer: bool
+    actual_wait_min: int | None
+    effective_wait_min: int | None
+    min_connection_min: int | None
+    connected_for_validation: bool
+    connected_for_costing: bool
+    raw: Mapping[str, Any] | None
+
+
+@dataclass(frozen=True)
+class LegBuffer:
+    spec_key: str
+    total_min: int
+    pre_recommended_min: int
+    pre_floor_min: int
+    post_recommended_min: int
+    post_floor_min: int
+    explicit_buffer_min: int | None
+    effective_floor_min: int
+    effective_recommended_min: int
+    default_costing_buffer_min: int
+
+
+@dataclass(frozen=True)
+class SettlementItem:
+    amount: Decimal
+    currency: str
+    min_amount: Decimal | None = None
+    max_amount: Decimal | None = None
+    range_currency: str | None = None
+
+
+@dataclass(frozen=True)
+class SettlementResult:
+    settlement_currency: str
+    components: Mapping[str, str]
+    component_decimals: Mapping[str, Decimal]
+    original_currency_components: Mapping[str, Mapping[str, str]]
+    original_currency_totals: Mapping[str, str]
+    total_dec: Decimal
+    total: str
+    total_min_dec: Decimal
+    total_min: str
+    total_max_dec: Decimal
+    total_max: str
+    used_fx: tuple[Mapping[str, Any], ...]
+    missing_fx_pairs: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
+class ResolvedLeg:
+    id: str
+    index: int
+    option_id: str
+    role: str
+    mode: str
+    route_id: str | None
+    ticket_id: str | None
+    vehicle_id: str | None
+    pass_id: str | None
+    route: ResolvedRoute | None
+    ticket: ResolvedTicket | None
+    vehicle: VehicleResolution
+    geo: LegGeo
+    connection: LegConnection | None
+    buffer: LegBuffer
+    duration_min: int | None
+    local_day_index: int | None
+    local_date: str | None
+    is_overnight: bool
+    is_driving: bool
+    is_trunk: bool
+    is_hub_transfer: bool
+    raw: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class ResolvedOption:
+    id: str
+    index: int
+    name: str
+    template: str
+    applicability: str
+    not_applicable_reason: str | None
+    legs: IndexedPool[ResolvedLeg]
+    passes: IndexedPool[ResolvedPass]
+    connections: Mapping[int, LegConnection]
+    rental_handover_bounds: Mapping[str, tuple[str, str]]
+    first_rental_leg_ids: frozenset[str]
+    last_rental_leg_ids: frozenset[str]
+    overnight_legs_count: int
+    applicable_hotels: tuple[ResolvedHotel, ...]
+    applicable_trip_fees: tuple[ResolvedTripFee, ...]
+    raw: Mapping[str, Any]
+
+    @property
+    def is_applicable(self) -> bool:
+        return self.applicability == "applicable"
+
+
+@dataclass(frozen=True)
+class OptionView:
+    """Option-scoped handle binding a ResolvedOption to its TripBundle."""
+
+    bundle: TripBundle
+    option: ResolvedOption
+
+    @property
+    def id(self) -> str:
+        return self.option.id
+
+    @property
+    def index(self) -> int:
+        return self.option.index
+
+    @property
+    def name(self) -> str:
+        return self.option.name
+
+    @property
+    def template(self) -> str:
+        return self.option.template
+
+    @property
+    def applicability(self) -> str:
+        return self.option.applicability
+
+    @property
+    def is_applicable(self) -> bool:
+        return self.option.is_applicable
+
+    @property
+    def not_applicable_reason(self) -> str | None:
+        return self.option.not_applicable_reason
+
+    @property
+    def legs(self) -> IndexedPool[ResolvedLeg]:
+        return self.option.legs
+
+    @property
+    def passes(self) -> IndexedPool[ResolvedPass]:
+        return self.option.passes
+
+    @property
+    def raw(self) -> Mapping[str, Any]:
+        return self.option.raw
+
+    @property
+    def connections(self) -> Mapping[int, LegConnection]:
+        return self.option.connections
+
+    @property
+    def rental_handover_bounds(self) -> Mapping[str, tuple[str, str]]:
+        return self.option.rental_handover_bounds
+
+    @property
+    def first_rental_leg_ids(self) -> frozenset[str]:
+        return self.option.first_rental_leg_ids
+
+    @property
+    def last_rental_leg_ids(self) -> frozenset[str]:
+        return self.option.last_rental_leg_ids
+
+    @property
+    def overnight_legs_count(self) -> int:
+        return self.option.overnight_legs_count
+
+    @property
+    def applicable_hotels(self) -> tuple[ResolvedHotel, ...]:
+        return self.option.applicable_hotels
+
+    @property
+    def applicable_trip_fees(self) -> tuple[ResolvedTripFee, ...]:
+        return self.option.applicable_trip_fees
+
+    @property
+    def driving_legs(self) -> tuple[ResolvedLeg, ...]:
+        return tuple(leg for leg in self.option.legs.items if leg.is_driving)
+
+    @property
+    def rental_legs(self) -> tuple[ResolvedLeg, ...]:
+        return tuple(leg for leg in self.option.legs.items if leg.mode == "rental_car")
+
+    @property
+    def trunk_legs(self) -> tuple[ResolvedLeg, ...]:
+        return tuple(leg for leg in self.option.legs.items if leg.is_trunk)
+
+    @property
+    def hub_transfer_legs(self) -> tuple[ResolvedLeg, ...]:
+        return tuple(leg for leg in self.option.legs.items if leg.is_hub_transfer)
+
+    @property
+    def has_driving_legs(self) -> bool:
+        return any(leg.is_driving for leg in self.option.legs.items)
+
+    def cost_input(self, key: str, default: Any = None) -> tuple[Any, bool]:
+        """Resolve a cost_inputs value with per-option override, returning (value, is_override)."""
+        return self.bundle.cost_input(key, option_id=self.id, default=default)
+
+    def matching_risks(
+        self,
+        codes: str | Iterable[str] | None = None,
+        *,
+        vehicle_id: str | None = None,
+        leg_id: str | None = None,
+        route_id: str | None = None,
+        ticket_id: str | None = None,
+        hotel_id: str | None = None,
+        day_index: int | None = None,
+        date: str | None = None,
+        jurisdiction: str | None = None,
+        min_severity: str | None = None,
+    ) -> tuple[ResolvedRisk, ...]:
+        return self.bundle.matching_risks(
+            codes,
+            option_id=self.id,
+            vehicle_id=vehicle_id,
+            leg_id=leg_id,
+            route_id=route_id,
+            ticket_id=ticket_id,
+            hotel_id=hotel_id,
+            day_index=day_index,
+            date=date,
+            jurisdiction=jurisdiction,
+            min_severity=min_severity,
+        )
+
+    def has_risk(
+        self,
+        codes: str | Iterable[str] | None = None,
+        *,
+        vehicle_id: str | None = None,
+        leg_id: str | None = None,
+        route_id: str | None = None,
+        ticket_id: str | None = None,
+        hotel_id: str | None = None,
+        day_index: int | None = None,
+        date: str | None = None,
+        jurisdiction: str | None = None,
+        min_severity: str | None = None,
+    ) -> bool:
+        return bool(
+            self.matching_risks(
+                codes,
+                vehicle_id=vehicle_id,
+                leg_id=leg_id,
+                route_id=route_id,
+                ticket_id=ticket_id,
+                hotel_id=hotel_id,
+                day_index=day_index,
+                date=date,
+                jurisdiction=jurisdiction,
+                min_severity=min_severity,
+            )
+        )
+
+    def resolve_schedule_date(self, leg: ResolvedLeg | str) -> tuple[int | None, str | None]:
+        """Resolve (day_index, ISO date) for a leg, consulting daily_plans ONLY when bound to this option.
+
+        Strictly preserves ADR-0002 separation: leg.local_day_index / leg.local_date never touch daily_plans,
+        and unchosen options never inherit daily_plans links or IDL dates from the primary option.
+        """
+        target = self.legs.get(leg) if isinstance(leg, str) else leg
+        if target is None:
+            return None, None
+
+        day_idx = target.local_day_index
+        day_date = target.local_date
+        trip_start = self.bundle.start_date
+
+        dp_opt = self.bundle.daily_plan_option_id
+        use_daily_links = (not dp_opt) or (dp_opt == self.id)
+
+        day_index_to_date: dict[int, str] = {}
+        date_to_day_index: dict[str, int] = {}
+        if use_daily_links:
+            leg_to_day: dict[str, tuple[int | None, str | None]] = {}
+            route_to_day: dict[str, tuple[int | None, str | None]] = {}
+            for dp in self.bundle.daily_plans.items:
+                if dp.day_index is not None and dp.date_str:
+                    day_index_to_date[dp.day_index] = dp.date_str
+                    date_to_day_index[dp.date_str] = dp.day_index
+                for lid in dp.leg_ids:
+                    leg_to_day.setdefault(lid, (dp.day_index, dp.date_str))
+                driving = dp.raw.get("driving")
+                if isinstance(driving, Mapping):
+                    for lid in driving.get("leg_ids") or ():
+                        if lid:
+                            leg_to_day.setdefault(str(lid), (dp.day_index, dp.date_str))
+                    if driving.get("route_id"):
+                        route_to_day.setdefault(str(driving["route_id"]), (dp.day_index, dp.date_str))
+                    for rid in driving.get("route_ids") or ():
+                        if rid:
+                            route_to_day.setdefault(str(rid), (dp.day_index, dp.date_str))
+
+            if day_idx is None or day_date is None:
+                inferred = (
+                    leg_to_day.get(target.id)
+                    if target.id
+                    else None
+                ) or (
+                    route_to_day.get(target.route_id)
+                    if target.route_id
+                    else None
+                )
+                if inferred:
+                    if day_idx is None:
+                        day_idx = inferred[0]
+                    if day_date is None:
+                        day_date = inferred[1]
+
+        if day_idx is not None and day_date is None:
+            if day_idx in day_index_to_date:
+                day_date = day_index_to_date[day_idx]
+            elif trip_start is not None:
+                day_date = (trip_start + timedelta(days=day_idx - 1)).isoformat()
+
+        if day_date is not None and day_idx is None:
+            if day_date in date_to_day_index:
+                day_idx = date_to_day_index[day_date]
+            elif trip_start is not None:
+                parsed = _safe_iso_date(day_date)
+                if parsed is not None:
+                    day_idx = (parsed - trip_start).days + 1
+
+        return day_idx, day_date
+
+
+def _parse_option_ids(raw: Mapping[str, Any]) -> tuple[str, ...]:
+    raw_ids = raw.get("option_ids")
+    if not isinstance(raw_ids, list):
+        return ()
+    return tuple(str(item).strip() for item in raw_ids if item not in (None, "") and str(item).strip())
+
+
+def _build_source(entry: Mapping[str, Any], idx: int, sid: str) -> ResolvedSource:
+    return ResolvedSource(
+        id=sid,
+        index=idx,
+        provider=str(entry.get("provider") or ""),
+        label=str(entry.get("label") or ""),
+        retrieved_at=str(entry.get("retrieved_at") or ""),
+        details=str(entry.get("details") or ""),
+        attribution=_opt_str(entry.get("attribution")),
+        raw=entry,
+    )
+
+
+def _build_vehicle(entry: Mapping[str, Any], idx: int, vid: str) -> ResolvedVehicle:
+    raw_own = str(entry.get("ownership") or "owned").strip().lower()
+    raw_energy = _opt_str(entry.get("energy_type"))
+    energy_type = raw_energy.lower() if raw_energy else None
+    vclass = _opt_str(entry.get("vehicle_class"))
+    specs: Mapping[str, Any] | None = None
+    specs_error: str | None = None
+    try:
+        specs = _freeze_raw(resolve_vehicle_specs(entry))
+    except (TypeError, ValueError) as exc:
+        specs_error = str(exc)
+
+    if energy_type:
+        bucket: str | None = normalize_energy_bucket(energy_type)
+    elif raw_own == "rental":
+        bucket = "gasoline"
+    else:
+        bucket = None
+
+    return ResolvedVehicle(
+        id=vid,
+        index=idx,
+        ownership=raw_own,
+        energy_type=energy_type,
+        energy_bucket=bucket,
+        vehicle_class=vclass.lower() if vclass else None,
+        specs=specs,
+        specs_error=specs_error,
+        raw=entry,
+    )
+
+
+def _build_ticket(entry: Mapping[str, Any], idx: int, tid: str) -> ResolvedTicket:
+    dep_utc, dep_err = _safe_iso_utc(entry.get("depart_at"))
+    arr_utc, arr_err = _safe_iso_utc(entry.get("arrive_at"))
+    dep_str = str(entry.get("depart_at") or "")
+    arr_str = str(entry.get("arrive_at") or "")
+    is_overnight = len(dep_str) >= 10 and len(arr_str) >= 10 and arr_str[:10] > dep_str[:10]
+    dur = _safe_duration_int(entry.get("duration_min"))
+    return ResolvedTicket(
+        id=tid,
+        index=idx,
+        transport_type=str(entry.get("transport_type") or "").strip().lower(),
+        duration_min=dur,
+        depart_at_utc=dep_utc,
+        arrive_at_utc=arr_utc,
+        depart_at_error=dep_err,
+        arrive_at_error=arr_err,
+        is_overnight=is_overnight,
+        raw=entry,
+    )
+
+
+def _build_daily_plan(entry: Mapping[str, Any], idx: int, _did: str) -> ResolvedDailyPlan:
+    raw_legs = entry.get("leg_ids")
+    leg_ids = (
+        tuple(str(item) for item in raw_legs if isinstance(item, str) and item.strip())
+        if isinstance(raw_legs, list)
+        else ()
+    )
+    lodging = entry.get("lodging") if isinstance(entry.get("lodging"), Mapping) else None
+    lodging_type = _opt_str(lodging.get("type")) if lodging else None
+    lodging_hotel_id = _opt_str(lodging.get("hotel_id")) if lodging else None
+    date_str = _opt_str(entry.get("date"))
+    return ResolvedDailyPlan(
+        index=idx,
+        day_index=_safe_int(entry.get("day_index")),
+        date_str=date_str,
+        parsed_date=_safe_iso_date(date_str),
+        timezone=_safe_timezone(entry.get("timezone")),
+        leg_ids=leg_ids,
+        lodging_type=lodging_type.lower() if lodging_type else None,
+        lodging_hotel_id=lodging_hotel_id,
+        raw=entry,
+    )
+
+
+def _build_risk(entry: Mapping[str, Any], idx: int, _rid: str) -> ResolvedRisk:
+    raw_code = str(entry.get("code") or "").strip().lower()
+    raw_sev = str(entry.get("severity") or "").strip().lower()
+    norm_sev = normalize_risk_severity(entry)
+    rank = RISK_SEVERITY_RANK[raw_sev] if raw_sev in RISK_SEVERITY_RANK else RISK_SEVERITY_RANK[norm_sev]
+    jur = _safe_jurisdiction(entry.get("jurisdiction"))
+    return ResolvedRisk(
+        index=idx,
+        code=raw_code,
+        severity=norm_sev,
+        raw_severity=raw_sev,
+        severity_rank=rank,
+        option_id=_opt_str(entry.get("option_id")),
+        vehicle_id=_opt_str(entry.get("vehicle_id")),
+        leg_id=_opt_str(entry.get("leg_id")),
+        route_id=_opt_str(entry.get("route_id")),
+        ticket_id=_opt_str(entry.get("ticket_id")),
+        hotel_id=_opt_str(entry.get("hotel_id")),
+        day_index=_safe_int(entry.get("day_index")),
+        date=_opt_str(entry.get("date")),
+        jurisdiction=jur,
+        raw=entry,
+    )
+
+
+def _build_fx_rate(entry: Mapping[str, Any], idx: int, _fid: str) -> ResolvedFxRate:
+    base = None
+    quote = None
+    if entry.get("base") not in (None, ""):
+        try:
+            base = validate_currency(entry.get("base"))
+        except ValueError:
+            base = None
+    if entry.get("quote") not in (None, ""):
+        try:
+            quote = validate_currency(entry.get("quote"))
+        except ValueError:
+            quote = None
+    rate = _safe_decimal(entry.get("rate"))
+    if rate is not None and rate <= 0:
+        rate = None
+    return ResolvedFxRate(
+        index=idx,
+        base=base,
+        quote=quote,
+        rate=rate,
+        source_id=_opt_str(entry.get("source_id")),
+        raw=entry,
+    )
+
+
+def _build_energy_poi(entry: Mapping[str, Any], idx: int, pid: str) -> ResolvedEnergyPoi:
+    return ResolvedEnergyPoi(
+        id=pid,
+        index=idx,
+        route_id=_opt_str(entry.get("route_id")),
+        leg_id=_opt_str(entry.get("leg_id")),
+        kind=str(entry.get("kind") or "").strip().lower(),
+        km_marker=_safe_float(entry.get("km_marker")),
+        raw=entry,
+    )
+
+
+def _build_trip_fee(entry: Mapping[str, Any], idx: int, fid: str) -> ResolvedTripFee:
+    return ResolvedTripFee(
+        id=fid,
+        index=idx,
+        option_ids=_parse_option_ids(entry),
+        raw=entry,
+    )
+
+
+def _build_pass(entry: Mapping[str, Any], idx: int, pid: str) -> ResolvedPass:
+    return ResolvedPass(
+        id=pid,
+        index=idx,
+        pass_type=str(entry.get("type") or "").strip().lower(),
+        raw=entry,
+    )
+
+
+def extract_route_jurisdictions(
+    route: Mapping[str, Any],
+    linked_legs: Iterable[Mapping[str, Any]] | None = None,
+) -> list[str]:
+    """Collect ordered unique ISO-3166-1 alpha-2 jurisdictions from a route and its linked legs."""
+    jurs: list[str] = []
+
+    def _add(raw_jur: Any) -> None:
+        code = _safe_jurisdiction(raw_jur)
+        if code and code not in jurs:
+            jurs.append(code)
+
+    for place in (route.get("origin"), route.get("destination")):
+        if isinstance(place, Mapping):
+            _add(place.get("jurisdiction"))
+    raw_transit = route.get("transit_jurisdictions")
+    if isinstance(raw_transit, (list, tuple)):
+        for raw_extra in raw_transit:
+            _add(raw_extra)
+    for leg in linked_legs or ():
+        if not isinstance(leg, Mapping):
+            continue
+        for place in (leg.get("origin"), leg.get("destination")):
+            if isinstance(place, Mapping):
+                _add(place.get("jurisdiction"))
+    return jurs
+
+
+def effective_route_travel_regions(
+    route: Mapping[str, Any],
+    default_regions: Iterable[str] | None = None,
+    linked_legs: Iterable[Mapping[str, Any]] | None = None,
+) -> list[str]:
+    """Derive route Travel Regions, unioning explicit travel_regions with place/transit jurisdictions."""
+    regions_set: set[str] = set()
+    raw = route.get("travel_regions")
+    if isinstance(raw, (list, tuple)):
+        for item in raw:
+            if item in TRAVEL_REGIONS:
+                regions_set.add(str(item))
+    for jur in extract_route_jurisdictions(route, linked_legs=linked_legs):
+        regions_set.add(travel_region_for_jurisdiction(jur))
+    if regions_set:
+        return [r for r in TRAVEL_REGIONS if r in regions_set]
+    fallback = [str(r) for r in (default_regions or ()) if r in TRAVEL_REGIONS]
+    return fallback or [TRAVEL_REGION_MAINLAND]
+
+
+def infer_hotel_travel_region(
+    hotel: Mapping[str, Any],
+    *,
+    daily_plans: Iterable[Mapping[str, Any]] = (),
+    trip: Mapping[str, Any] | None = None,
+    trip_regions: Iterable[str] = (),
+) -> str | None:
+    """Infer hotel Travel Region using the canonical 5-step priority order without guessing mixed regions."""
+    # Step 1: explicit hotel.jurisdiction
+    jur = _safe_jurisdiction(hotel.get("jurisdiction"))
+    if jur:
+        return travel_region_for_jurisdiction(jur)
+
+    # Step 2: explicit valid hotel.travel_region
+    raw_tr = str(hotel.get("travel_region") or "").strip()
+    if raw_tr in TRAVEL_REGIONS:
+        return raw_tr
+
+    # Step 3: matched daily_plans[] lodging -> day.base_place.jurisdiction
+    h_id = str(hotel.get("id") or "")
+    h_sid = str(hotel.get("source_id") or "")
+    for day in daily_plans:
+        if not isinstance(day, Mapping):
+            continue
+        lodging = day.get("lodging")
+        if not isinstance(lodging, Mapping):
+            continue
+        matched = (bool(h_id) and str(lodging.get("hotel_id") or "") == h_id) or (
+            bool(h_sid) and str(lodging.get("source_id") or "") == h_sid
+        )
+        if matched:
+            bp = day.get("base_place")
+            bp_jur = _safe_jurisdiction(bp.get("jurisdiction")) if isinstance(bp, Mapping) else None
+            if bp_jur:
+                return travel_region_for_jurisdiction(bp_jur)
+
+    # Step 4: substring match of trip destinations / origin / return_to names in hotel text
+    trip_map = trip if isinstance(trip, Mapping) else {}
+    city_text = f"{hotel.get('city') or ''} {hotel.get('address') or ''} {hotel.get('name') or ''}".strip().lower()
+    places_to_check: list[Mapping[str, Any]] = []
+    raw_dests = trip_map.get("destinations")
+    if isinstance(raw_dests, (list, tuple)):
+        places_to_check.extend(d for d in raw_dests if isinstance(d, Mapping))
+    for key in ("origin", "return_to"):
+        val = trip_map.get(key)
+        if isinstance(val, Mapping):
+            places_to_check.append(val)
+
+    if city_text:
+        for place in places_to_check:
+            p_jur = _safe_jurisdiction(place.get("jurisdiction"))
+            if not p_jur:
+                continue
+            for token in (place.get("name_zh"), place.get("local_name")):
+                tok = str(token or "").strip().lower()
+                if tok and tok in city_text:
+                    return travel_region_for_jurisdiction(p_jur)
+
+    # Step 5: single unique region across trip.destinations[], else single unique trip_region, else None
+    dest_regions: set[str] = set()
+    if isinstance(raw_dests, (list, tuple)):
+        for dest in raw_dests:
+            if isinstance(dest, Mapping):
+                d_jur = _safe_jurisdiction(dest.get("jurisdiction"))
+                if d_jur:
+                    dest_regions.add(travel_region_for_jurisdiction(d_jur))
+    if len(dest_regions) == 1:
+        return next(iter(dest_regions))
+
+    clean_trip_regions = [r for r in TRAVEL_REGIONS if r in set(trip_regions)]
+    if len(clean_trip_regions) == 1:
+        return clean_trip_regions[0]
+    return None
+
+
+def _derive_trip_regions_safe(trip: Mapping[str, Any]) -> tuple[str, ...]:
+    raw_regions = trip.get("travel_regions")
+    regions_set: set[str] = set()
+    if isinstance(raw_regions, list):
+        for item in raw_regions:
+            if item in TRAVEL_REGIONS:
+                regions_set.add(str(item))
+    if not regions_set:
+        places: list[Any] = []
+        if isinstance(trip.get("origin"), Mapping):
+            places.append(trip["origin"])
+        if isinstance(trip.get("destinations"), list):
+            places.extend(p for p in trip["destinations"] if isinstance(p, Mapping))
+        if isinstance(trip.get("return_to"), Mapping):
+            places.append(trip["return_to"])
+        for place in places:
+            jur = _safe_jurisdiction(place.get("jurisdiction"))
+            if jur:
+                regions_set.add(travel_region_for_jurisdiction(jur))
+    return tuple(r for r in TRAVEL_REGIONS if r in regions_set)
+
+
+def _derive_trip_border_crossing_type_safe(trip: Mapping[str, Any]) -> str:
+    raw_bc = trip.get("border_crossing")
+    if isinstance(raw_bc, Mapping):
+        bc_type = str(raw_bc.get("type") or "").strip().lower()
+        if bc_type in BORDER_CROSSING_TYPES:
+            return bc_type
+    origin = trip.get("origin")
+    dests = trip.get("destinations")
+    if isinstance(origin, Mapping) and isinstance(dests, list) and dests:
+        valid_dests = [d for d in dests if isinstance(d, Mapping) and _safe_jurisdiction(d.get("jurisdiction"))]
+        if _safe_jurisdiction(origin.get("jurisdiction")) and valid_dests:
+            return_to_arg: Any = _UNSET
+            if "return_to" in trip:
+                ret = trip.get("return_to")
+                if ret is None:
+                    return_to_arg = None
+                elif isinstance(ret, Mapping) and _safe_jurisdiction(ret.get("jurisdiction")):
+                    return_to_arg = ret
+            try:
+                return derive_trip_border_crossing(dict(origin), [dict(d) for d in valid_dests], return_to=return_to_arg)[
+                    "type"
+                ]
+            except ValueError:
+                pass
+    return "none"
+
+
+def _resolve_leg_vehicle_strict(
+    mode: str,
+    requested_id: str | None,
+    vehicles: IndexedPool[ResolvedVehicle],
+) -> VehicleResolution:
+    """Unified strict-uniqueness Transport Leg vehicle resolution."""
+    is_driving = mode in DRIVING_MODES
+    required: str | None = ("rental" if mode == "rental_car" else "owned") if is_driving else None
+
+    if requested_id:
+        found = vehicles.get(requested_id)
+        if found is None:
+            return VehicleResolution(
+                status="unknown_id",
+                vehicle=None,
+                requested_id=requested_id,
+                required_ownership=required,
+                ownership_mismatch=False,
+                candidate_ids=(),
+            )
+        mismatch = (required is not None) and (found.ownership != required)
+        return VehicleResolution(
+            status="resolved",
+            vehicle=found,
+            requested_id=requested_id,
+            required_ownership=required,
+            ownership_mismatch=mismatch,
+            candidate_ids=(found.id,),
+        )
+
+    if required is None:
+        return VehicleResolution(
+            status="missing",
+            vehicle=None,
+            requested_id=None,
+            required_ownership=None,
+            ownership_mismatch=False,
+            candidate_ids=(),
+        )
+
+    matching = [v for v in vehicles.items if v.ownership == required]
+    if len(matching) == 1:
+        chosen = matching[0]
+        return VehicleResolution(
+            status="resolved",
+            vehicle=chosen,
+            requested_id=None,
+            required_ownership=required,
+            ownership_mismatch=False,
+            candidate_ids=(chosen.id,),
+        )
+    if len(matching) > 1:
+        return VehicleResolution(
+            status="ambiguous",
+            vehicle=None,
+            requested_id=None,
+            required_ownership=required,
+            ownership_mismatch=False,
+            candidate_ids=tuple(v.id for v in matching),
+        )
+    if len(vehicles.items) == 1:
+        sole = vehicles.items[0]
+        return VehicleResolution(
+            status="resolved",
+            vehicle=sole,
+            requested_id=None,
+            required_ownership=required,
+            ownership_mismatch=(sole.ownership != required),
+            candidate_ids=(sole.id,),
+        )
+    return VehicleResolution(
+        status="missing",
+        vehicle=None,
+        requested_id=None,
+        required_ownership=required,
+        ownership_mismatch=False,
+        candidate_ids=(),
+    )
+
+
+def _compute_option_connections(
+    raw_legs: Sequence[tuple[int, str, Mapping[str, Any]]],
+    tickets: IndexedPool[ResolvedTicket],
+) -> dict[int, LegConnection]:
+    """Compute consecutive leg connections preserving both validator and costing wait semantics."""
+    connections: dict[int, LegConnection] = {}
+    for pos in range(1, len(raw_legs)):
+        prev_idx, prev_id, prev_raw = raw_legs[pos - 1]
+        curr_idx, curr_id, curr_raw = raw_legs[pos]
+
+        raw_conn = curr_raw.get("connection")
+        is_explicit = isinstance(raw_conn, Mapping)
+        prev_role = str(prev_raw.get("role") or "")
+        curr_role = str(curr_raw.get("role") or "")
+        is_same_dir = (
+            prev_role in {"outbound", "return"}
+            and curr_role == prev_role
+            and bool(_opt_str(prev_raw.get("ticket_id")))
+            and bool(_opt_str(curr_raw.get("ticket_id")))
+        )
+        if not is_explicit and not is_same_dir:
+            continue
+
+        prev_tkt = tickets.get(_opt_str(prev_raw.get("ticket_id")))
+        curr_tkt = tickets.get(_opt_str(curr_raw.get("ticket_id")))
+
+        actual_wait: int | None = None
+        effective_wait: int | None = None
+        parsed_ticket_wait = False
+
+        if (
+            prev_tkt is not None
+            and curr_tkt is not None
+            and prev_tkt.arrive_at_utc is not None
+            and curr_tkt.depart_at_utc is not None
+        ):
+            wait = utc_minutes_between(prev_tkt.arrive_at_utc, curr_tkt.depart_at_utc)
+            parsed_ticket_wait = True
+            if -1440 <= wait <= 1440:
+                actual_wait = wait
+            if 0 <= wait <= 1440:
+                effective_wait = wait
+
+        min_conn_min = _safe_int(raw_conn.get("min_connection_min")) if is_explicit else None
+        if actual_wait is None and is_explicit:
+            actual_wait = _safe_int(raw_conn.get("actual_connection_min"))
+        if not parsed_ticket_wait and is_explicit and min_conn_min is not None:
+            effective_wait = max(0, min_conn_min)
+
+        connected_for_val = is_explicit or (actual_wait is not None and 0 <= actual_wait <= 1440)
+        connected_for_cost = effective_wait is not None
+        if not connected_for_val and not connected_for_cost:
+            continue
+
+        connections[curr_idx] = LegConnection(
+            prev_leg_index=prev_idx,
+            prev_leg_id=prev_id,
+            curr_leg_index=curr_idx,
+            curr_leg_id=curr_id,
+            is_explicit=is_explicit,
+            is_same_direction_trunk=is_same_dir,
+            is_self_transfer=bool(is_explicit and raw_conn.get("is_self_transfer") is True),
+            actual_wait_min=actual_wait,
+            effective_wait_min=effective_wait,
+            min_connection_min=min_conn_min,
+            connected_for_validation=connected_for_val,
+            connected_for_costing=connected_for_cost,
+            raw=raw_conn if is_explicit else None,
+        )
+    return connections
+
+
+def _build_leg_buffer(
+    mode: str,
+    bc_type: str,
+    explicit_buffer_min: int | None,
+    *,
+    is_first_rental: bool,
+    is_last_rental: bool,
+    from_prev_val: bool,
+    to_next_val: bool,
+    from_prev_cost: bool,
+    to_next_cost: bool,
+) -> LegBuffer:
+    spec = default_leg_buffer_spec(mode, bc_type)
+    pre_rec = int(spec["pre_recommended_min"])
+    pre_floor = int(spec["pre_floor_min"])
+    post_rec = int(spec["post_recommended_min"])
+    post_floor = int(spec["post_floor_min"])
+    total_min = int(spec["total_min"])
+
+    if mode == "rental_car":
+        eff_floor = (pre_floor if is_first_rental else 0) + (post_floor if is_last_rental else 0)
+        eff_rec = (pre_rec if is_first_rental else 0) + (post_rec if is_last_rental else 0)
+        default_cost_buf = eff_rec
+    else:
+        if from_prev_val and to_next_val:
+            eff_floor, eff_rec = 0, 0
+        elif from_prev_val:
+            eff_floor, eff_rec = post_floor, post_rec
+        elif to_next_val:
+            eff_floor, eff_rec = pre_floor, pre_rec
+        else:
+            eff_floor, eff_rec = pre_floor + post_floor, pre_rec + post_rec
+
+        if from_prev_cost and to_next_cost:
+            default_cost_buf = 0
+        elif from_prev_cost:
+            default_cost_buf = post_rec
+        elif to_next_cost:
+            default_cost_buf = pre_rec
+        else:
+            default_cost_buf = total_min
+
+    return LegBuffer(
+        spec_key=str(spec["key"]),
+        total_min=total_min,
+        pre_recommended_min=pre_rec,
+        pre_floor_min=pre_floor,
+        post_recommended_min=post_rec,
+        post_floor_min=post_floor,
+        explicit_buffer_min=explicit_buffer_min,
+        effective_floor_min=eff_floor,
+        effective_recommended_min=eff_rec,
+        default_costing_buffer_min=default_cost_buf,
+    )
+
+
+def _build_leg_geo(
+    entry: Mapping[str, Any],
+    route: ResolvedRoute | None,
+) -> LegGeo:
+    bc_type = resolve_leg_border_crossing_type(entry)
+    if bc_type not in BORDER_CROSSING_TYPES:
+        bc_type = "none"
+
+    origin = entry.get("origin")
+    dest = entry.get("destination")
+    o_jur = _safe_jurisdiction(origin.get("jurisdiction")) if isinstance(origin, Mapping) else None
+    d_jur = _safe_jurisdiction(dest.get("jurisdiction")) if isinstance(dest, Mapping) else None
+
+    jurs: list[str] = []
+    for j in (o_jur, d_jur):
+        if j and j not in jurs:
+            jurs.append(j)
+    if route is not None:
+        for r_jur in route.jurisdictions:
+            if r_jur not in jurs:
+                jurs.append(r_jur)
+    regs: set[str] = set()
+    if isinstance(entry.get("travel_regions"), (list, tuple)):
+        for r in entry["travel_regions"]:
+            if r in TRAVEL_REGIONS:
+                regs.add(str(r))
+    for j in jurs:
+        regs.add(travel_region_for_jurisdiction(j))
+    if not regs and route is not None:
+        regs.update(route.travel_regions)
+
+    raw_bc = entry.get("border_crossing")
+    override_reason = _opt_str(raw_bc.get("override_reason")) if isinstance(raw_bc, Mapping) else None
+    from_j = (
+        _safe_jurisdiction(raw_bc.get("from_jurisdiction")) if isinstance(raw_bc, Mapping) else None
+    ) or o_jur
+    to_j = (
+        _safe_jurisdiction(raw_bc.get("to_jurisdiction")) if isinstance(raw_bc, Mapping) else None
+    ) or d_jur
+
+    return LegGeo(
+        origin_jurisdiction=o_jur,
+        destination_jurisdiction=d_jur,
+        jurisdictions=tuple(jurs),
+        travel_regions=tuple(r for r in TRAVEL_REGIONS if r in regs),
+        border_crossing_type=bc_type,
+        border_crossing=_ReadOnlyDict(
+            {
+                "type": bc_type,
+                "from_jurisdiction": from_j,
+                "to_jurisdiction": to_j,
+                "override_reason": override_reason,
+            }
+        ),
+    )
+
+
+def _resolve_basic_leg(
+    entry: Mapping[str, Any],
+    idx: int,
+    lid: str,
+    *,
+    opt_id: str,
+    routes: IndexedPool[ResolvedRoute],
+    tickets: IndexedPool[ResolvedTicket],
+    vehicle_res: VehicleResolution,
+    connection: LegConnection | None,
+    buffer: LegBuffer,
+    geo: LegGeo,
+) -> ResolvedLeg:
+    role = str(entry.get("role") or "").strip()
+    mode = str(entry.get("mode") or "").strip()
+    route_id = _opt_str(entry.get("route_id"))
+    ticket_id = _opt_str(entry.get("ticket_id"))
+    vehicle_id = _opt_str(entry.get("vehicle_id"))
+    pass_id = _opt_str(entry.get("pass_id"))
+    route = routes.get(route_id)
+    ticket = tickets.get(ticket_id)
+
+    dur: int | None = None
+    if ticket is not None and ticket.raw.get("duration_min") not in (None, ""):
+        dur = ticket.duration_min if (ticket.duration_min is not None and ticket.duration_min > 0) else None
+    elif route is not None and route.raw.get("duration_min") not in (None, ""):
+        dur = route.duration_min if (route.duration_min is not None and route.duration_min > 0) else None
+    else:
+        leg_dur = _safe_duration_int(entry.get("duration_min"))
+        dur = leg_dur if (leg_dur is not None and leg_dur > 0) else None
+
+    is_overnight = (entry.get("overnight") is True) or (ticket is not None and ticket.is_overnight)
+    return ResolvedLeg(
+        id=lid,
+        index=idx,
+        option_id=opt_id,
+        role=role,
+        mode=mode,
+        route_id=route_id,
+        ticket_id=ticket_id,
+        vehicle_id=vehicle_id,
+        pass_id=pass_id,
+        route=route,
+        ticket=ticket,
+        vehicle=vehicle_res,
+        geo=geo,
+        connection=connection,
+        buffer=buffer,
+        duration_min=dur,
+        local_day_index=_safe_int(entry.get("day_index")),
+        local_date=_opt_str(entry.get("date")),
+        is_overnight=is_overnight,
+        is_driving=mode in DRIVING_MODES,
+        is_trunk=role in TRUNK_ROLES,
+        is_hub_transfer=role in HUB_TRANSFER_ROLES,
+        raw=entry,
+    )
+
+
+def _build_option(
+    entry: Mapping[str, Any],
+    idx: int,
+    oid: str,
+    *,
+    routes: IndexedPool[ResolvedRoute],
+    tickets: IndexedPool[ResolvedTicket],
+    vehicles: IndexedPool[ResolvedVehicle],
+    hotels: IndexedPool[ResolvedHotel],
+    trip_fees: IndexedPool[ResolvedTripFee],
+) -> ResolvedOption:
+    opt_label = oid or str(idx)
+    raw_legs_pool = _build_indexed_pool(
+        entry,
+        "legs",
+        f"transport_options[{opt_label}].legs",
+        lambda leg_raw, l_idx, lid: (l_idx, lid, leg_raw),
+        require_id=True,
+    )
+
+    raw_leg_tuples: tuple[tuple[int, str, Mapping[str, Any]], ...] = raw_legs_pool.items
+    connections = _compute_option_connections(raw_leg_tuples, tickets)
+    val_connected = {i for i, c in connections.items() if c.connected_for_validation}
+    cost_connected = {i for i, c in connections.items() if c.connected_for_costing}
+
+    # Pre-resolve vehicle per leg and group rental_car handover bounds by resolved vehicle key
+    veh_resolutions: list[VehicleResolution] = []
+    rental_by_vkey: dict[str, list[tuple[int, str]]] = {}
+    for pos, (l_idx, lid, leg_raw) in enumerate(raw_leg_tuples):
+        mode = str(leg_raw.get("mode") or "").strip()
+        req_vid = _opt_str(leg_raw.get("vehicle_id"))
+        vres = _resolve_leg_vehicle_strict(mode, req_vid, vehicles)
+        veh_resolutions.append(vres)
+        if mode == "rental_car":
+            eff_lid = lid or f"leg-{l_idx + 1}"
+            vkey = (
+                vres.vehicle.id
+                if (vres.vehicle is not None and vres.vehicle.id)
+                else (req_vid or "__default_rental__")
+            )
+            rental_by_vkey.setdefault(vkey, []).append((pos, eff_lid))
+
+    rental_bounds: dict[str, tuple[str, str]] = {}
+    first_rental_ids: set[str] = set()
+    last_rental_ids: set[str] = set()
+    first_rental_positions: set[int] = set()
+    last_rental_positions: set[int] = set()
+    for vkey, pairs in rental_by_vkey.items():
+        first_pos, first_id = pairs[0]
+        last_pos, last_id = pairs[-1]
+        rental_bounds[vkey] = (first_id, last_id)
+        first_rental_ids.add(first_id)
+        last_rental_ids.add(last_id)
+        first_rental_positions.add(first_pos)
+        last_rental_positions.add(last_pos)
+
+    resolved_legs: list[ResolvedLeg] = []
+    legs_by_id: dict[str, ResolvedLeg] = {}
+    for pos, (l_idx, lid, leg_raw) in enumerate(raw_leg_tuples):
+        mode = str(leg_raw.get("mode") or "").strip()
+        route = routes.get(_opt_str(leg_raw.get("route_id")))
+        geo = _build_leg_geo(leg_raw, route)
+        next_idx = raw_leg_tuples[pos + 1][0] if pos + 1 < len(raw_leg_tuples) else -1
+        buf = _build_leg_buffer(
+            mode,
+            geo.border_crossing_type,
+            _safe_int(leg_raw.get("buffer_min")),
+            is_first_rental=pos in first_rental_positions,
+            is_last_rental=pos in last_rental_positions,
+            from_prev_val=l_idx in val_connected,
+            to_next_val=next_idx in val_connected,
+            from_prev_cost=l_idx in cost_connected,
+            to_next_cost=next_idx in cost_connected,
+        )
+        leg_obj = _resolve_basic_leg(
+            leg_raw,
+            l_idx,
+            lid,
+            opt_id=oid,
+            routes=routes,
+            tickets=tickets,
+            vehicle_res=veh_resolutions[pos],
+            connection=connections.get(l_idx),
+            buffer=buf,
+            geo=geo,
+        )
+        resolved_legs.append(leg_obj)
+        if lid and lid not in legs_by_id:
+            legs_by_id[lid] = leg_obj
+
+    legs_pool = IndexedPool(
+        name=raw_legs_pool.name,
+        present=raw_legs_pool.present,
+        is_list=raw_legs_pool.is_list,
+        items=tuple(resolved_legs),
+        by_id=MappingProxyType(legs_by_id),
+        anomalies=raw_legs_pool.anomalies,
+    )
+    passes_pool = _build_indexed_pool(
+        entry,
+        "passes",
+        f"transport_options[{opt_label}].passes",
+        _build_pass,
+        require_id=True,
+    )
+    app_hotels = tuple(h for h in hotels.items if h.applies_to(oid))
+    app_fees = tuple(f for f in trip_fees.items if f.applies_to(oid))
+    overnight_count = sum(1 for lg in legs_pool.items if lg.is_overnight)
+    return ResolvedOption(
+        id=oid,
+        index=idx,
+        name=str(entry.get("name") or ""),
+        template=str(entry.get("template") or ""),
+        applicability=str(entry.get("applicability") or ""),
+        not_applicable_reason=_opt_str(entry.get("not_applicable_reason")),
+        legs=legs_pool,
+        passes=passes_pool,
+        connections=MappingProxyType(connections),
+        rental_handover_bounds=MappingProxyType(rental_bounds),
+        first_rental_leg_ids=frozenset(first_rental_ids),
+        last_rental_leg_ids=frozenset(last_rental_ids),
+        overnight_legs_count=overnight_count,
+        applicable_hotels=app_hotels,
+        applicable_trip_fees=app_fees,
+        raw=entry,
+    )
+
+
+@dataclass(frozen=True)
+class TripBundle:
+    """Immutable, crash-proof single-pass indexed view of a Trip Bundle."""
+
+    raw: Mapping[str, Any]
+    root_valid: bool
+    schema_version: str | None
+    is_v2: bool
+    is_v1: bool
+    trip_raw: Mapping[str, Any]
+    preferences_raw: Mapping[str, Any]
+    cost_inputs_raw: Mapping[str, Any]
+    settlement_currency: str
+    travel_regions: tuple[str, ...]
+    start_date: date | None
+    end_date: date | None
+    days: int
+    travelers: int
+    rooms: int
+    is_one_way: bool
+    border_crossing_type: str
+    daily_plan_option_id: str | None
+    sources: IndexedPool[ResolvedSource]
+    vehicles: IndexedPool[ResolvedVehicle]
+    routes: IndexedPool[ResolvedRoute]
+    tickets: IndexedPool[ResolvedTicket]
+    hotels: IndexedPool[ResolvedHotel]
+    options: IndexedPool[ResolvedOption]
+    daily_plans: IndexedPool[ResolvedDailyPlan]
+    risks: IndexedPool[ResolvedRisk]
+    fx_rates: IndexedPool[ResolvedFxRate]
+    energy_pois: IndexedPool[ResolvedEnergyPoi]
+    trip_fees: IndexedPool[ResolvedTripFee]
+    root_anomalies: tuple[PoolAnomaly, ...]
+    source_refs: frozenset[str]
+
+    @property
+    def missing_source_refs(self) -> tuple[str, ...]:
+        """Return sorted Source Entry IDs referenced in the bundle but absent from sources[]."""
+        return tuple(sorted(ref for ref in self.source_refs if ref not in self.sources))
+
+    @property
+    def anomalies(self) -> tuple[PoolAnomaly, ...]:
+        result: list[PoolAnomaly] = list(self.root_anomalies)
+        for pool in (
+            self.sources,
+            self.vehicles,
+            self.routes,
+            self.tickets,
+            self.hotels,
+            self.options,
+            self.daily_plans,
+            self.risks,
+            self.fx_rates,
+            self.energy_pois,
+            self.trip_fees,
+        ):
+            result.extend(pool.anomalies)
+        for opt in self.options.items:
+            result.extend(opt.legs.anomalies)
+            result.extend(opt.passes.anomalies)
+        return tuple(result)
+
+    def option_view(self, option_id: str | None) -> OptionView | None:
+        opt = self.options.get(option_id)
+        return OptionView(bundle=self, option=opt) if opt is not None else None
+
+    def option_views(self) -> tuple[OptionView, ...]:
+        return tuple(OptionView(bundle=self, option=opt) for opt in self.options.items)
+
+    def applicable_options(self) -> tuple[OptionView, ...]:
+        return tuple(OptionView(bundle=self, option=opt) for opt in self.options.items if opt.is_applicable)
+
+    def not_applicable_options(self) -> tuple[OptionView, ...]:
+        return tuple(
+            OptionView(bundle=self, option=opt)
+            for opt in self.options.items
+            if opt.applicability == "not_applicable"
+        )
+
+    def primary_option(self) -> OptionView | None:
+        return self.option_view(self.daily_plan_option_id)
+
+    def cost_input(
+        self,
+        key: str,
+        *,
+        option_id: str | None = None,
+        default: Any = None,
+    ) -> tuple[Any, bool]:
+        """Resolve cost_inputs with optional by_option[option_id] override, returning (value, is_override)."""
+        ci = self.cost_inputs_raw
+        if option_id:
+            by_option = ci.get("by_option")
+            if isinstance(by_option, Mapping):
+                opt_ci = by_option.get(option_id)
+                if isinstance(opt_ci, Mapping) and key in opt_ci and opt_ci[key] is not None:
+                    return opt_ci[key], True
+        if key in ci and ci[key] is not None:
+            return ci[key], False
+        return default, False
+
+    def matching_risks(
+        self,
+        codes: str | Iterable[str] | None = None,
+        *,
+        option_id: str | None = None,
+        vehicle_id: str | None = None,
+        leg_id: str | None = None,
+        route_id: str | None = None,
+        ticket_id: str | None = None,
+        hotel_id: str | None = None,
+        day_index: int | None = None,
+        date: str | None = None,
+        jurisdiction: str | None = None,
+        min_severity: str | None = None,
+    ) -> tuple[ResolvedRisk, ...]:
+        """Return Risk Entries matching explicit canonical code(s), wildcard scopes, and min_severity."""
+        wanted_codes: set[str] | None = None
+        if codes is not None:
+            if isinstance(codes, str):
+                text = codes.strip().lower()
+                wanted_codes = {text} if text else set()
+            else:
+                wanted_codes = {str(c).strip().lower() for c in codes if str(c).strip()}
+            if not wanted_codes:
+                return ()
+
+        min_rank: int | None = None
+        if min_severity is not None:
+            sev_key = str(min_severity).strip().lower()
+            if sev_key not in RISK_SEVERITY_RANK:
+                raise ValueError(f"invalid min_severity: {min_severity!r}")
+            min_rank = RISK_SEVERITY_RANK[sev_key]
+
+        wanted_jur = _safe_jurisdiction(jurisdiction) if jurisdiction is not None else None
+        wanted_day = int(day_index) if day_index is not None else None
+
+        matched: list[ResolvedRisk] = []
+        for risk in self.risks.items:
+            if wanted_codes is not None and risk.code not in wanted_codes:
+                continue
+            if min_rank is not None and risk.severity_rank < min_rank:
+                continue
+            if option_id and risk.option_id and risk.option_id != option_id:
+                continue
+            if vehicle_id and risk.vehicle_id and risk.vehicle_id != vehicle_id:
+                continue
+            if leg_id and risk.leg_id and risk.leg_id != leg_id:
+                continue
+            if route_id and risk.route_id and risk.route_id != route_id:
+                continue
+            if ticket_id and risk.ticket_id and risk.ticket_id != ticket_id:
+                continue
+            if hotel_id and risk.hotel_id and risk.hotel_id != hotel_id:
+                continue
+            if wanted_day is not None and risk.day_index is not None and risk.day_index != wanted_day:
+                continue
+            if date and risk.date and risk.date != date:
+                continue
+            if wanted_jur and risk.jurisdiction and risk.jurisdiction != wanted_jur:
+                continue
+            matched.append(risk)
+        return tuple(matched)
+
+    def has_risk(
+        self,
+        codes: str | Iterable[str] | None = None,
+        *,
+        option_id: str | None = None,
+        vehicle_id: str | None = None,
+        leg_id: str | None = None,
+        route_id: str | None = None,
+        ticket_id: str | None = None,
+        hotel_id: str | None = None,
+        day_index: int | None = None,
+        date: str | None = None,
+        jurisdiction: str | None = None,
+        min_severity: str | None = None,
+    ) -> bool:
+        """Return True iff at least one Risk Entry matches the explicit code, wildcard scope, and severity."""
+        return bool(
+            self.matching_risks(
+                codes,
+                option_id=option_id,
+                vehicle_id=vehicle_id,
+                leg_id=leg_id,
+                route_id=route_id,
+                ticket_id=ticket_id,
+                hotel_id=hotel_id,
+                day_index=day_index,
+                date=date,
+                jurisdiction=jurisdiction,
+                min_severity=min_severity,
+            )
+        )
+
+    def lookup_fx_rate(
+        self,
+        base_currency: str,
+        settlement_currency: str | None = None,
+    ) -> tuple[Decimal, Mapping[str, Any] | None, str]:
+        """Lookup direct or exact reciprocal FX Snapshot on this Trip Bundle (never multi-hop)."""
+        quote = validate_currency(settlement_currency or self.settlement_currency)
+        raw_rates = [fx.raw for fx in self.fx_rates.items]
+        return lookup_fx_rate(base_currency, quote, raw_rates)
+
+    def convert_money(
+        self,
+        money_obj: Mapping[str, Any],
+        *,
+        settlement_currency: str | None = None,
+        quantize: bool = False,
+    ) -> tuple[Decimal, Mapping[str, Any] | None]:
+        """Convert a Money object using this Trip Bundle's FX Snapshots."""
+        quote = validate_currency(settlement_currency or self.settlement_currency)
+        raw_rates = [fx.raw for fx in self.fx_rates.items]
+        return convert_money(dict(money_obj), quote, raw_rates, quantize=quantize)
+
+    def settle_buckets(
+        self,
+        bucket_items: Mapping[str, Iterable[SettlementItem | Mapping[str, Any]]],
+        *,
+        settlement_currency: str | None = None,
+        bucket_order: Sequence[str] = CANONICAL_COMPONENTS,
+        strict_fx: bool = False,
+    ) -> SettlementResult:
+        """Accumulate multi-currency items per bucket at full precision and ROUND_HALF_UP once per bucket."""
+        quote = validate_currency(settlement_currency or self.settlement_currency)
+        raw_rates = [fx.raw for fx in self.fx_rates.items]
+
+        ordered_buckets: list[str] = list(bucket_order)
+        for key in bucket_items:
+            if key not in ordered_buckets:
+                ordered_buckets.append(key)
+
+        used_fx: dict[tuple[str, str, str], Mapping[str, Any]] = {}
+        missing_fx_pairs: set[tuple[str, str]] = set()
+        orig_totals: dict[str, Decimal] = {}
+
+        def _sum_round(items: list[tuple[Decimal, str]]) -> Decimal:
+            subtotal = Decimal("0")
+            for amt, cur in items:
+                try:
+                    converted, snap = convert_money(
+                        {"amount": decimal_to_plain_str(amt), "currency": cur},
+                        quote,
+                        raw_rates,
+                        quantize=False,
+                    )
+                except FxRateMissingError:
+                    missing_fx_pairs.add((cur, quote))
+                    continue
+                subtotal += converted
+                if snap is not None:
+                    key = (
+                        str(snap.get("base") or "").upper(),
+                        str(snap.get("quote") or "").upper(),
+                        str(snap.get("source_id") or ""),
+                    )
+                    used_fx.setdefault(key, snap)
+            return round_money_amount(subtotal, quote)
+
+        components: dict[str, str] = {}
+        component_decimals: dict[str, Decimal] = {}
+        orig_components_fmt: dict[str, Mapping[str, str]] = {}
+        total_point = Decimal("0")
+        total_min = Decimal("0")
+        total_max = Decimal("0")
+
+        for bucket in ordered_buckets:
+            point_entries: list[tuple[Decimal, str]] = []
+            min_entries: list[tuple[Decimal, str]] = []
+            max_entries: list[tuple[Decimal, str]] = []
+            comp_by_cur: dict[str, Decimal] = {}
+
+            for raw_item in bucket_items.get(bucket) or ():
+                if isinstance(raw_item, SettlementItem):
+                    amt = parse_decimal(raw_item.amount, "amount")
+                    cur = validate_currency(raw_item.currency)
+                    rcur = validate_currency(raw_item.range_currency or cur)
+                    lo = amt if raw_item.min_amount is None else parse_decimal(raw_item.min_amount, "min_amount")
+                    hi = amt if raw_item.max_amount is None else parse_decimal(raw_item.max_amount, "max_amount")
+                else:
+                    amt, cur = parse_money(raw_item)
+                    rcur = cur
+                    lo = amt
+                    hi = amt
+
+                if amt != 0:
+                    point_entries.append((amt, cur))
+                    comp_by_cur[cur] = comp_by_cur.get(cur, Decimal("0")) + amt
+                    orig_totals[cur] = orig_totals.get(cur, Decimal("0")) + amt
+                if lo != 0:
+                    min_entries.append((lo, rcur))
+                if hi != 0:
+                    max_entries.append((hi, rcur))
+
+            p_rounded = _sum_round(point_entries)
+            lo_rounded = _sum_round(min_entries)
+            hi_rounded = _sum_round(max_entries)
+
+            if p_rounded != 0:
+                components[bucket] = format_money_amount(p_rounded, quote)
+                component_decimals[bucket] = p_rounded
+            non_zero_orig = {
+                cur: format_money_amount(val, cur)
+                for cur, val in sorted(comp_by_cur.items())
+                if val != 0
+            }
+            if non_zero_orig:
+                orig_components_fmt[bucket] = MappingProxyType(non_zero_orig)
+
+            total_point += p_rounded
+            total_min += lo_rounded
+            total_max += hi_rounded
+
+        sorted_missing = tuple(sorted(missing_fx_pairs))
+        if strict_fx and sorted_missing:
+            pairs_text = ", ".join(f"{base}->{q}" for base, q in sorted_missing)
+            raise FxRateMissingError(
+                f"Missing direct or reciprocal FX Snapshot for {pairs_text} (multi-hop conversion is prohibited)."
+            )
+
+        orig_totals_fmt = {
+            cur: format_money_amount(val, cur)
+            for cur, val in sorted(orig_totals.items())
+            if val != 0
+        }
+        return SettlementResult(
+            settlement_currency=quote,
+            components=MappingProxyType(components),
+            component_decimals=MappingProxyType(component_decimals),
+            original_currency_components=MappingProxyType(orig_components_fmt),
+            original_currency_totals=MappingProxyType(orig_totals_fmt),
+            total_dec=total_point,
+            total=format_money_amount(total_point, quote),
+            total_min_dec=total_min,
+            total_min=format_money_amount(total_min, quote),
+            total_max_dec=total_max,
+            total_max=format_money_amount(total_max, quote),
+            used_fx=tuple(used_fx.values()),
+            missing_fx_pairs=sorted_missing,
+        )
+
+    @classmethod
+    def from_raw(cls, raw: Any) -> TripBundle:
+        root_anomalies: list[PoolAnomaly] = []
+        if isinstance(raw, Mapping):
+            root_valid = True
+            frozen_root: Mapping[str, Any] = _freeze_raw(raw)
+        else:
+            root_valid = False
+            frozen_root = _ReadOnlyDict()
+            root_anomalies.append(
+                PoolAnomaly(
+                    pool="root",
+                    kind="non_object_root",
+                    index=None,
+                    item_id=None,
+                    detail=f"Trip Bundle root must be an object, got {type(raw).__name__}",
+                )
+            )
+
+        schema_ver = _opt_str(frozen_root.get("schema_version"))
+        is_v2_flag = root_valid and frozen_root.get("schema_version") == SCHEMA_VERSION_V2
+        is_v1_flag = root_valid and frozen_root.get("schema_version") in (None, "", SCHEMA_VERSION_V1)
+
+        raw_trip = frozen_root.get("trip")
+        trip_raw: Mapping[str, Any] = raw_trip if isinstance(raw_trip, Mapping) else _ReadOnlyDict()
+        raw_prefs = trip_raw.get("preferences")
+        prefs_raw: Mapping[str, Any] = raw_prefs if isinstance(raw_prefs, Mapping) else _ReadOnlyDict()
+        raw_ci = frozen_root.get("cost_inputs")
+        ci_raw: Mapping[str, Any] = raw_ci if isinstance(raw_ci, Mapping) else _ReadOnlyDict()
+
+        try:
+            settlement_currency = validate_currency(trip_raw.get("currency") or "CNY")
+        except ValueError:
+            settlement_currency = "CNY"
+
+        trip_regions = _derive_trip_regions_safe(trip_raw)
+        start_d = _safe_iso_date(trip_raw.get("start_date"))
+        end_d = _safe_iso_date(trip_raw.get("end_date"))
+
+        sources = _build_indexed_pool(frozen_root, "sources", "sources", _build_source, require_id=True)
+        vehicles = _build_indexed_pool(frozen_root, "vehicles", "vehicles", _build_vehicle, require_id=True)
+        tickets = _build_indexed_pool(frozen_root, "tickets", "tickets", _build_ticket, require_id=True)
+        daily_plans = _build_indexed_pool(frozen_root, "daily_plans", "daily_plans", _build_daily_plan, require_id=False)
+        risks = _build_indexed_pool(frozen_root, "risks", "risks", _build_risk, require_id=False)
+        fx_rates = _build_indexed_pool(frozen_root, "fx_rates", "fx_rates", _build_fx_rate, require_id=False)
+        energy_pois = _build_indexed_pool(frozen_root, "energy_pois", "energy_pois", _build_energy_poi, require_id=False)
+        trip_fees = _build_indexed_pool(frozen_root, "trip_fees", "trip_fees", _build_trip_fee, require_id=False)
+
+        legs_by_route_id: dict[str, list[Mapping[str, Any]]] = {}
+        raw_opts = frozen_root.get("transport_options")
+        if isinstance(raw_opts, list):
+            for opt_raw in raw_opts:
+                if not isinstance(opt_raw, Mapping):
+                    continue
+                opt_legs = opt_raw.get("legs")
+                if not isinstance(opt_legs, list):
+                    continue
+                for leg_raw in opt_legs:
+                    if isinstance(leg_raw, Mapping):
+                        rid = _opt_str(leg_raw.get("route_id"))
+                        if rid:
+                            legs_by_route_id.setdefault(rid, []).append(leg_raw)
+
+        routes = _build_indexed_pool(
+            frozen_root,
+            "routes",
+            "routes",
+            lambda e, i, rid: ResolvedRoute(
+                id=rid,
+                index=i,
+                mode=str(e.get("mode") or "").strip(),
+                distance_km=_safe_decimal(e.get("distance_km")),
+                duration_min=_safe_duration_int(e.get("duration_min")),
+                toll_status=str(e.get("toll_status") or "").strip(),
+                jurisdictions=tuple(extract_route_jurisdictions(e, legs_by_route_id.get(rid))),
+                travel_regions=tuple(
+                    effective_route_travel_regions(e, trip_regions, legs_by_route_id.get(rid))
+                ),
+                raw=e,
+            ),
+            require_id=True,
+        )
+        raw_daily_plan_dicts = tuple(dp.raw for dp in daily_plans.items)
+        hotels = _build_indexed_pool(
+            frozen_root,
+            "hotels",
+            "hotels",
+            lambda e, i, hid: ResolvedHotel(
+                id=hid,
+                index=i,
+                name=str(e.get("name") or ""),
+                option_ids=_parse_option_ids(e),
+                travel_region=infer_hotel_travel_region(
+                    e,
+                    daily_plans=raw_daily_plan_dicts,
+                    trip=trip_raw,
+                    trip_regions=trip_regions,
+                ),
+                jurisdiction=_safe_jurisdiction(e.get("jurisdiction")),
+                check_in=_safe_iso_date(e.get("check_in")),
+                check_out=_safe_iso_date(e.get("check_out")),
+                overnight_charging_confirmed=e.get("overnight_charging_confirmed") is True,
+                raw=e,
+            ),
+            require_id=True,
+        )
+        options = _build_indexed_pool(
+            frozen_root,
+            "transport_options",
+            "transport_options",
+            lambda e, i, oid: _build_option(
+                e,
+                i,
+                oid,
+                routes=routes,
+                tickets=tickets,
+                vehicles=vehicles,
+                hotels=hotels,
+                trip_fees=trip_fees,
+            ),
+            require_id=True,
+        )
+
+        raw_days = _safe_int(trip_raw.get("days"))
+        if raw_days is not None and raw_days > 0:
+            days = raw_days
+        elif start_d is not None and end_d is not None and end_d >= start_d:
+            days = (end_d - start_d).days + 1
+        elif len(daily_plans) > 0:
+            days = len(daily_plans)
+        else:
+            days = 1
+
+        raw_travelers = _safe_int(trip_raw.get("travelers"))
+        travelers = raw_travelers if (raw_travelers is not None and raw_travelers > 0) else 1
+        raw_rooms = _safe_int(trip_raw.get("rooms"))
+        rooms = raw_rooms if (raw_rooms is not None and raw_rooms > 0) else max(1, (travelers + 1) // 2)
+
+        source_refs = frozenset(
+            collect_v2_source_refs({k: v for k, v in frozen_root.items() if k != "sources"})
+        )
+
+        return cls(
+            raw=frozen_root,
+            root_valid=root_valid,
+            schema_version=schema_ver,
+            is_v2=is_v2_flag,
+            is_v1=is_v1_flag,
+            trip_raw=trip_raw,
+            preferences_raw=prefs_raw,
+            cost_inputs_raw=ci_raw,
+            settlement_currency=settlement_currency,
+            travel_regions=trip_regions,
+            start_date=start_d,
+            end_date=end_d,
+            days=days,
+            travelers=travelers,
+            rooms=rooms,
+            is_one_way=("return_to" in trip_raw and trip_raw.get("return_to") is None),
+            border_crossing_type=_derive_trip_border_crossing_type_safe(trip_raw),
+            daily_plan_option_id=_opt_str(frozen_root.get("daily_plan_option_id")),
+            sources=sources,
+            vehicles=vehicles,
+            routes=routes,
+            tickets=tickets,
+            hotels=hotels,
+            options=options,
+            daily_plans=daily_plans,
+            risks=risks,
+            fx_rates=fx_rates,
+            energy_pois=energy_pois,
+            trip_fees=trip_fees,
+            root_anomalies=tuple(root_anomalies),
+            source_refs=source_refs,
+        )
+
+
+def load_trip_bundle(raw: Any) -> TripBundle:
+    """Crash-proof entry point returning an immutable single-pass indexed TripBundle."""
+    return TripBundle.from_raw(raw)
 
 
 # ---------------------------------------------------------------------------
