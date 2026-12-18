@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import contextlib
 import copy
-import io
 import json
 import tempfile
 import unittest
@@ -1054,38 +1052,36 @@ def run_validator(
     as_json: bool = True,
     use_subprocess: bool = False,
 ) -> tuple[int, dict[str, Any] | None, str, str]:
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "bundle.json"
-        path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
-        argv = [str(path)]
-        if as_json:
-            argv.append("--json")
-        if strict:
-            argv.append("--strict")
-
-        if use_subprocess:
+    if use_subprocess:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bundle.json"
+            path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
+            argv = [str(path)]
+            if as_json:
+                argv.append("--json")
+            if strict:
+                argv.append("--strict")
             proc = run_cli([PY, "scripts/validate_trip_bundle.py", *argv], check=False)
             rc, stdout, stderr = proc.returncode, proc.stdout, proc.stderr
-        else:
-            out_buf = io.StringIO()
-            err_buf = io.StringIO()
-            with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
-                rc = validator_cli.main(argv)
-            stdout, stderr = out_buf.getvalue(), err_buf.getvalue()
-
         parsed = json.loads(stdout) if as_json and stdout.strip() else None
-        if parsed is not None:
-            # Invariant check on every JSON response: canonical warning shape
-            for w in parsed.get("warnings", []):
-                if set(w.keys()) != {"code", "day_index", "severity", "details"}:
-                    raise AssertionError(f"Malformed warning object keys: {w!r}")
-                if w["severity"] not in {"low", "medium", "high"}:
-                    raise AssertionError(f"Invalid warning severity: {w!r}")
-                if not isinstance(w["code"], str) or not w["code"]:
-                    raise AssertionError(f"Invalid warning code: {w!r}")
-                if not isinstance(w["details"], str) or not w["details"]:
-                    raise AssertionError(f"Invalid warning details: {w!r}")
-        return rc, parsed, stdout, stderr
+    else:
+        result = validator_cli.evaluate_bundle(bundle, strict=strict)
+        rc = 0 if result.valid else 1
+        parsed = result.to_dict() if as_json else None
+        stdout, stderr = "", ""
+
+    if parsed is not None:
+        # Invariant check on every JSON response: canonical warning shape
+        for w in parsed.get("warnings", []):
+            if set(w.keys()) != {"code", "day_index", "severity", "details"}:
+                raise AssertionError(f"Malformed warning object keys: {w!r}")
+            if w["severity"] not in {"low", "medium", "high"}:
+                raise AssertionError(f"Invalid warning severity: {w!r}")
+            if not isinstance(w["code"], str) or not w["code"]:
+                raise AssertionError(f"Invalid warning code: {w!r}")
+            if not isinstance(w["details"], str) or not w["details"]:
+                raise AssertionError(f"Invalid warning details: {w!r}")
+    return rc, parsed, stdout, stderr
 
 
 class TestDualLayerContractAndLegacyBlock(unittest.TestCase):
@@ -1113,6 +1109,48 @@ class TestDualLayerContractAndLegacyBlock(unittest.TestCase):
         api_errors, api_warnings = validator_cli.validate_bundle(bundle)
         self.assertEqual(api_errors, [])
         self.assertEqual(api_warnings, [])
+
+    def test_evaluate_bundle_and_validation_result_strict_semantics(self) -> None:
+        clean = make_clean_v2_bundle()
+        res_clean = validator_cli.evaluate_bundle(clean, strict=True)
+        self.assertIsInstance(res_clean, validator_cli.ValidationResult)
+        self.assertTrue(res_clean.valid)
+        self.assertEqual(res_clean.errors, ())
+        self.assertEqual(res_clean.warnings, ())
+        self.assertEqual(res_clean.to_dict(), {"valid": True, "errors": [], "warnings": []})
+
+        with self.assertRaises(AttributeError):
+            res_clean.valid = False  # type: ignore[misc]
+
+        warn_bundle = make_clean_v2_bundle()
+        warn_bundle["daily_plans"][0]["timeline"][0]["time"] = "07:15-08:30"
+        res_non_strict = validator_cli.evaluate_bundle(warn_bundle, strict=False)
+        self.assertTrue(res_non_strict.valid)
+        self.assertEqual(res_non_strict.errors, ())
+        self.assertEqual(len(res_non_strict.warnings), 1)
+        self.assertEqual(res_non_strict.warnings[0]["code"], "buffer_below_recommended")
+
+        res_strict = validator_cli.evaluate_bundle(warn_bundle, strict=True)
+        self.assertFalse(res_strict.valid)
+        self.assertEqual(res_strict.errors, ())
+        self.assertEqual(len(res_strict.warnings), 1)
+        payload = res_strict.to_dict()
+        self.assertFalse(payload["valid"])
+        self.assertEqual(payload["errors"], [])
+        self.assertEqual(len(payload["warnings"]), 1)
+        payload["warnings"][0]["code"] = "mutated"
+        self.assertEqual(res_strict.warnings[0]["code"], "buffer_below_recommended")
+
+        err_bundle = make_clean_v2_bundle()
+        err_bundle["trip"]["title"] = ""
+        res_err = validator_cli.evaluate_bundle(err_bundle, strict=False)
+        self.assertFalse(res_err.valid)
+        self.assertTrue(any("trip.title" in e for e in res_err.errors))
+
+        res_root = validator_cli.evaluate_bundle(["not-a-dict"])  # type: ignore[arg-type]
+        self.assertFalse(res_root.valid)
+        self.assertEqual(res_root.errors, ("trip bundle root must be a JSON object",))
+        self.assertEqual(res_root.warnings, ())
 
     def test_end_to_end_cost_compare_and_energy_plan_merge_passes_strict(self) -> None:
         raw = make_clean_v2_bundle()
@@ -1199,6 +1237,33 @@ class TestDualLayerContractAndLegacyBlock(unittest.TestCase):
             self.assertEqual(errs, [])
             self.assertEqual(warns, [])
             self.assertEqual(v1_snapshot, orig_copy)
+
+    def test_v1_compat_validate_v1_bundle_seam(self) -> None:
+        import cost_compare
+        import v1_compat
+
+        self.assertIn("validate_v1_bundle", v1_compat.__all__)
+        self.assertEqual(v1_compat.__all__, sorted(v1_compat.__all__))
+
+        raw_v1 = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
+        merged_v1 = {**raw_v1, "cost_comparison": cost_compare.compare(raw_v1)}
+        snapshot = copy.deepcopy(merged_v1)
+
+        errs, warns = v1_compat.validate_v1_bundle(merged_v1)
+        self.assertEqual(errs, [])
+        self.assertEqual(warns, [])
+        self.assertEqual(merged_v1, snapshot)
+
+        bad_ticket = copy.deepcopy(merged_v1)
+        bad_ticket["tickets"][0]["source_id"] = "src-amap-route-drive"
+        errs_tkt, warns_tkt = v1_compat.validate_v1_bundle(bad_ticket)
+        self.assertEqual(warns_tkt, [])
+        self.assertTrue(any("12306" in e for e in errs_tkt), errs_tkt)
+
+        res_via_eval = validator_cli.evaluate_bundle(bad_ticket, strict=True)
+        self.assertFalse(res_via_eval.valid)
+        self.assertEqual(list(res_via_eval.errors), errs_tkt)
+        self.assertEqual(list(res_via_eval.warnings), [])
 
     def test_v2_prohibits_legacy_fields_as_hard_errors(self) -> None:
         mutations: list[tuple[str, str, Any]] = [
@@ -1452,6 +1517,50 @@ class TestApplicabilityTopologyAndTemplates(unittest.TestCase):
         self.assertNotEqual(rc5, 0)
         assert data5 is not None
         self.assertTrue(any("travel_regions" in err for err in data5["errors"]), data5["errors"])
+
+    def test_malformed_v2_pools_and_ambiguous_multi_vehicle_omitted_id(self) -> None:
+        # 1. Non-iterable / malformed pools must not crash evaluate_bundle
+        malformed: dict[str, Any] = {
+            "schema_version": "trip_bundle.v2",
+            "trip": {"title": "Broken", "days": "bad-int"},
+            "sources": 123,
+            "risks": 456,
+            "routes": 789,
+            "tickets": 101,
+            "vehicles": 202,
+            "hotels": 303,
+            "transport_options": 404,
+            "daily_plans": 505,
+        }
+        res_bad = validator_cli.evaluate_bundle(malformed, strict=True)
+        self.assertFalse(res_bad.valid)
+        self.assertTrue(any("sources" in err for err in res_bad.errors), res_bad.errors)
+        self.assertTrue(any("transport_options" in err for err in res_bad.errors), res_bad.errors)
+        self.assertTrue(any("daily_plans" in err for err in res_bad.errors), res_bad.errors)
+
+        # 2. Ambiguous multi-vehicle omitted vehicle_id must be rejected cleanly
+        b_ambig = make_clean_v2_bundle()
+        second_rental = copy.deepcopy(b_ambig["vehicles"][0])
+        second_rental["id"] = "veh-sanya-rental-compact"
+        second_rental["vehicle_class"] = "compact"
+        b_ambig["vehicles"].append(second_rental)
+        b_ambig["transport_options"][0]["legs"][1].pop("vehicle_id", None)
+        res_ambig = validator_cli.evaluate_bundle(b_ambig, strict=False)
+        self.assertFalse(res_ambig.valid)
+        self.assertTrue(
+            any("vehicle_id" in err and "leg-fr-drive-d1" in err for err in res_ambig.errors),
+            res_ambig.errors,
+        )
+
+        # 3. Unknown explicit vehicle_id must never fall back to implicit match
+        b_unk = make_clean_v2_bundle()
+        b_unk["transport_options"][0]["legs"][1]["vehicle_id"] = "veh-does-not-exist"
+        res_unk = validator_cli.evaluate_bundle(b_unk, strict=False)
+        self.assertFalse(res_unk.valid)
+        self.assertTrue(
+            any("unknown vehicle_id" in err and "veh-does-not-exist" in err for err in res_unk.errors),
+            res_unk.errors,
+        )
 
     def test_multiday_applicable_option_lodging_coverage_and_incomplete_recommendation_guard(self) -> None:
         # Secondary applicable option has 0 hotels, 0 overnight legs, no exemption -> error

@@ -13,6 +13,7 @@ import math
 import re
 import sys
 from collections.abc import Mapping
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -21,9 +22,12 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from provider_registry import provider_aliases, resolve_provider  # noqa: E402
 from trip_bundle_v2 import (  # noqa: E402
     CANONICAL_COMPONENTS,
     DRIVING_MODES,
+    RISK_ENERGY_POI_UNAVAILABLE,
+    RISK_WEATHER_WEB_FALLBACK,
     SCHEMA_VERSION_V2,
     TRAVEL_REGION_OVERSEAS,
     OptionView,
@@ -32,6 +36,7 @@ from trip_bundle_v2 import (  # noqa: E402
     ResolvedTicket,
     ResolvedVehicle,
     SettlementItem,
+    collect_v2_source_refs,
     derive_border_crossing,
     derive_travel_regions,
     derive_trip_border_crossing,
@@ -54,6 +59,7 @@ __all__ = [
     "find_legacy_fields_in_v2",
     "plan_v1_energy",
     "upgrade_bundle_v1_to_v2",
+    "validate_v1_bundle",
 ]
 
 _V1_COST_INPUT_MONEY_MAP: dict[str, str] = {
@@ -91,16 +97,20 @@ def find_legacy_fields_in_v2(bundle: dict[str, Any]) -> list[str]:
     if "vehicle" in bundle:
         violations.append("vehicle (singular legacy field; use vehicles[])")
 
-    for idx, route in enumerate(bundle.get("routes") or []):
-        if isinstance(route, dict) and "option_ids" in route:
-            violations.append(f"routes[{idx}].option_ids")
+    raw_routes = bundle.get("routes")
+    if isinstance(raw_routes, list):
+        for idx, route in enumerate(raw_routes):
+            if isinstance(route, dict) and "option_ids" in route:
+                violations.append(f"routes[{idx}].option_ids")
 
-    for idx, ticket in enumerate(bundle.get("tickets") or []):
-        if isinstance(ticket, dict):
-            if "option_ids" in ticket:
-                violations.append(f"tickets[{idx}].option_ids")
-            if "train_no" in ticket:
-                violations.append(f"tickets[{idx}].train_no")
+    raw_tickets = bundle.get("tickets")
+    if isinstance(raw_tickets, list):
+        for idx, ticket in enumerate(raw_tickets):
+            if isinstance(ticket, dict):
+                if "option_ids" in ticket:
+                    violations.append(f"tickets[{idx}].option_ids")
+                if "train_no" in ticket:
+                    violations.append(f"tickets[{idx}].train_no")
 
     def _walk(node: Any, path: str) -> None:
         if isinstance(node, dict):
@@ -802,6 +812,437 @@ def adapt_bundle_v1_to_v2(
 def upgrade_bundle_v1_to_v2(bundle: dict[str, Any]) -> dict[str, Any]:
     """Explicitly convert a v1 Trip Bundle into a schema-valid persisted trip_bundle.v2."""
     return adapt_bundle_v1_to_v2(bundle, persistent_upgrade=True)
+
+
+# ===========================================================================
+# Legacy v1 Trip Bundle validation (Issue #39 — quarantined from core v2)
+# ===========================================================================
+
+_V1_WEATHER_COVERAGE_STATUSES: frozenset[str] = frozenset({"exact", "fallback_unavailable", "stale_reference"})
+_V1_FINAL_WEATHER_COVERAGE_STATUSES: frozenset[str] = frozenset({"exact", "fallback_unavailable"})
+_V1_TOLL_STATUSES: frozenset[str] = frozenset({"provided", "confirmed_zero", "missing_estimate"})
+
+
+def _v1_resolved_provider_id(source_by_id: dict[str, dict[str, Any]], source_id: str | None) -> str | None:
+    if not source_id:
+        return None
+    src = source_by_id.get(str(source_id))
+    if not isinstance(src, dict):
+        return None
+    raw = str(src.get("provider_id") or src.get("provider") or "").strip()
+    if not raw:
+        return None
+    res = resolve_provider(raw)
+    return str(res["provider_id"]) if res["status"] == "allowed" else None
+
+
+def _v1_source_covers_date(
+    source_by_id: dict[str, dict[str, Any]],
+    source_id: str | None,
+    forecast_date: str | None,
+) -> bool:
+    if not source_id or not forecast_date:
+        return False
+    source = source_by_id.get(str(source_id)) or {}
+    covered = source.get("covered_dates")
+    if isinstance(covered, list) and str(forecast_date) in {str(item) for item in covered}:
+        return True
+    for key in ("forecast_date", "date"):
+        if source.get(key) and str(source.get(key)) == str(forecast_date):
+            return True
+    return False
+
+
+def _v1_text_mentions_provider(text_lower: str, target_pid: str) -> bool:
+    aliases = provider_aliases(target_pid)
+    return any(alias in text_lower for alias in aliases if len(alias) >= 2)
+
+
+def _v1_attempt_matches_provider(attempt: dict[str, Any], target_pid: str, day_date_str: str) -> bool:
+    raw = str(
+        attempt.get("provider_id") or attempt.get("provider") or attempt.get("tool") or attempt.get("source") or ""
+    ).strip()
+    if not raw:
+        return False
+    attempt_date = attempt.get("date") or attempt.get("forecast_date")
+    if attempt_date and str(attempt_date) != day_date_str:
+        return False
+    status = str(attempt.get("status") or "").strip().lower()
+    if status in {"", "success", "exact", "ok", "complete"}:
+        return False
+    if resolve_provider(raw).get("provider_id") == target_pid:
+        return True
+    return _v1_text_mentions_provider(raw.lower(), target_pid)
+
+
+def _v1_has_weather_fallback_risk(
+    risks: list[dict[str, Any]],
+    day_date_str: str,
+    required_provider_groups: list[tuple[str, ...]],
+) -> bool:
+    for risk in risks:
+        if not isinstance(risk, dict) or risk.get("code") != RISK_WEATHER_WEB_FALLBACK:
+            continue
+        risk_date = risk.get("date")
+        if risk_date and str(risk_date) != day_date_str:
+            continue
+        text = f"{risk.get('title', '')} {risk.get('details', '')}".lower()
+        if all(any(_v1_text_mentions_provider(text, pid) for pid in group) for group in required_provider_groups):
+            return True
+    return False
+
+
+def _v1_has_risk(adapted: dict[str, Any], code: str, route_id: str | None = None) -> bool:
+    for risk in adapted.get("risks", []):
+        if not isinstance(risk, dict):
+            continue
+        if risk.get("code") != code:
+            continue
+        if route_id is None or risk.get("route_id") == route_id:
+            return True
+    return False
+
+
+def _v1_mandatory_energy_stop_count(route: dict[str, Any], vehicle: dict[str, Any]) -> int:
+    usable = vehicle.get("usable_range_km")
+    if usable in (None, "", 0):
+        return 0
+    reserve = float(vehicle.get("reserve_ratio", 0.2))
+    practical = float(usable) * (1 - reserve)
+    if practical <= 0:
+        return 0
+    return max(0, math.ceil(float(route.get("distance_km") or 0) / practical) - 1)
+
+
+def _v1_vehicle_has_cost_fallback(vehicle: dict[str, Any]) -> bool:
+    has_range = vehicle.get("usable_range_km") not in (None, "", 0)
+    has_energy_type = vehicle.get("energy_type") not in (None, "")
+    has_fuel = (
+        vehicle.get("fuel_consumption_l_per_100km") not in (None, "")
+        and vehicle.get("fuel_price_per_l") is not None
+    )
+    has_charge = (
+        vehicle.get("charge_consumption_kwh_per_100km") not in (None, "")
+        and vehicle.get("charge_price_per_kwh") is not None
+    )
+    return bool(has_range and has_energy_type and (has_fuel or has_charge))
+
+
+def _validate_v1_daily_plans(
+    daily: list[dict[str, Any]],
+    expected_days: int | None,
+    source_by_id: dict[str, dict[str, Any]],
+    risks: list[dict[str, Any]],
+    weather_attempts: list[dict[str, Any]],
+    errors: list[str],
+) -> None:
+    if expected_days is not None and len(daily) != expected_days:
+        errors.append(f"daily_plans must contain exactly {expected_days} day(s)")
+
+    for index, day in enumerate(daily, start=1):
+        prefix = f"daily_plans[{index}]"
+        for field in ["day_index", "date", "location", "weather", "lodging", "timeline", "notes"]:
+            if day.get(field) in (None, "", []):
+                errors.append(f"{prefix}.{field} is required")
+        if day.get("day_index") not in (index, str(index)):
+            errors.append(f"{prefix}.day_index must be {index}")
+
+        weather = day.get("weather") or {}
+        if not weather.get("summary"):
+            errors.append(f"{prefix}.weather.summary is required")
+        forecast_date = weather.get("forecast_date")
+        coverage_status = weather.get("coverage_status")
+        if not forecast_date:
+            errors.append(f"{prefix}.weather.forecast_date is required")
+        elif str(forecast_date) != str(day.get("date")):
+            errors.append(f"{prefix}.weather.forecast_date must match {prefix}.date")
+        if not coverage_status:
+            errors.append(f"{prefix}.weather.coverage_status is required")
+        elif coverage_status not in _V1_WEATHER_COVERAGE_STATUSES:
+            errors.append(f"{prefix}.weather.coverage_status is invalid")
+        elif coverage_status not in _V1_FINAL_WEATHER_COVERAGE_STATUSES:
+            errors.append(f"{prefix}.weather.coverage_status cannot be used as final daily weather")
+
+        w_sid = weather.get("source_id")
+        w_pid = _v1_resolved_provider_id(source_by_id, w_sid)
+        day_date_str = str(day.get("date") or "")
+        if not w_sid:
+            errors.append(f"{prefix}.weather.source_id is required")
+        elif w_pid not in {"amap", "wttr", "web_fallback"}:
+            errors.append(f"{prefix}.weather.source_id must point to an Amap, wttr, or web fallback source")
+        elif w_pid in {"amap", "wttr"}:
+            if coverage_status and coverage_status != "exact":
+                errors.append(f"{prefix}.weather.coverage_status must be exact for Amap or wttr weather")
+            if forecast_date and not _v1_source_covers_date(source_by_id, w_sid, str(forecast_date)):
+                errors.append(f"{prefix}.weather.source_id does not cover {forecast_date}")
+        elif w_pid == "web_fallback":
+            if not _v1_has_weather_fallback_risk(risks, day_date_str, [("amap",), ("wttr",)]):
+                errors.append(
+                    f"{prefix}.weather.source_id uses web fallback but risks lacks {RISK_WEATHER_WEB_FALLBACK} "
+                    "with Amap and wttr failure details"
+                )
+            elif not (
+                any(_v1_attempt_matches_provider(att, "amap", day_date_str) for att in weather_attempts)
+                and any(_v1_attempt_matches_provider(att, "wttr", day_date_str) for att in weather_attempts)
+            ):
+                errors.append(
+                    f"{prefix}.weather.source_id uses web fallback but weather_attempts lacks failed Amap and wttr attempts"
+                )
+
+        lodging = day.get("lodging") or {}
+        if not lodging.get("name"):
+            errors.append(f"{prefix}.lodging.name is required")
+        if not lodging.get("source_id"):
+            errors.append(f"{prefix}.lodging.source_id is required")
+
+        if not isinstance(day.get("timeline"), list) or not day.get("timeline"):
+            errors.append(f"{prefix}.timeline must be a non-empty list")
+        else:
+            for item_index, item in enumerate(day["timeline"], start=1):
+                item_prefix = f"{prefix}.timeline[{item_index}]"
+                for field in ["time", "activity", "source_id"]:
+                    if item.get(field) in (None, ""):
+                        errors.append(f"{item_prefix}.{field} is required")
+
+        if "food_recommendations" in day:
+            food_items = day.get("food_recommendations")
+            if not isinstance(food_items, list):
+                errors.append(f"{prefix}.food_recommendations must be a list")
+            else:
+                for food_index, item in enumerate(food_items, start=1):
+                    item_prefix = f"{prefix}.food_recommendations[{food_index}]"
+                    if not isinstance(item, dict):
+                        errors.append(f"{item_prefix} must be an object")
+                        continue
+                    for field in ["name", "category", "area_or_address", "reason", "source_id"]:
+                        if item.get(field) in (None, ""):
+                            errors.append(f"{item_prefix}.{field} is required")
+                    if item.get("source_id") and item.get("source_id") not in source_by_id:
+                        errors.append(f"{item_prefix}.source_id is missing from sources")
+                    poi_sid = item.get("poi_source_id")
+                    if poi_sid:
+                        if poi_sid not in source_by_id:
+                            errors.append(f"{item_prefix}.amap_source_id is missing from sources")
+                        elif _v1_resolved_provider_id(source_by_id, poi_sid) != "amap":
+                            errors.append(f"{item_prefix}.amap_source_id must point to an Amap source")
+
+
+def _validate_v1_driving_and_energy(
+    adapted: dict[str, Any],
+    daily: list[dict[str, Any]],
+    adapted_routes: list[dict[str, Any]],
+    source_by_id: dict[str, dict[str, Any]],
+    errors: list[str],
+) -> None:
+    driving_routes = [r for r in adapted_routes if r.get("mode") in DRIVING_MODES]
+    driving_route_ids = {r.get("id") for r in driving_routes if r.get("id")}
+    referenced_route_ids = {
+        (day.get("driving") or {}).get("route_id")
+        for day in daily
+        if (day.get("driving") or {}).get("route_id")
+    }
+    primary_vehicle = (adapted.get("vehicles") or [{}])[0] if adapted.get("vehicles") else {}
+
+    if driving_routes:
+        if not primary_vehicle.get("model") and not _v1_vehicle_has_cost_fallback(primary_vehicle):
+            errors.append(
+                "vehicle.model or fallback energy_type/range/consumption/unit-price fields are required "
+                "when self-drive or rental-car routes exist"
+            )
+        for index, day in enumerate(daily, start=1):
+            prefix = f"daily_plans[{index}]"
+            driving = day.get("driving") or {}
+            energy = day.get("energy") or {}
+            day_has_driving = bool(driving.get("route_id") or driving.get("summary") or energy)
+            if driving.get("route_id") and driving.get("route_id") not in driving_route_ids:
+                errors.append(f"{prefix}.driving.route_id does not match a driving route")
+            if day_has_driving:
+                if not driving.get("summary"):
+                    errors.append(f"{prefix}.driving.summary is required on driving or rental-car days")
+                if not driving.get("route_id"):
+                    errors.append(f"{prefix}.driving.route_id is required on driving or rental-car days")
+                if not energy.get("conclusion"):
+                    errors.append(f"{prefix}.energy.conclusion is required on driving or rental-car days")
+                if not energy.get("source_ids"):
+                    errors.append(f"{prefix}.energy.source_ids is required on driving or rental-car days")
+            for sid in energy.get("source_ids") or []:
+                if _v1_resolved_provider_id(source_by_id, sid) != "amap":
+                    errors.append(f"{prefix}.energy.source_ids must point to Amap sources")
+        missing_route_refs = sorted(str(rid) for rid in driving_route_ids - referenced_route_ids)
+        if missing_route_refs:
+            errors.append("driving routes not referenced by daily plans: " + ", ".join(missing_route_refs))
+
+    energy_plan_by_route = {
+        item.get("route_id"): item
+        for item in (adapted.get("energy_plan") or [])
+        if isinstance(item, dict)
+    }
+    for route in driving_routes:
+        required_stops = _v1_mandatory_energy_stop_count(route, primary_vehicle)
+        if required_stops <= 0:
+            continue
+        route_id = route.get("id")
+        plan = energy_plan_by_route.get(route_id)
+        if not plan and not _v1_has_risk(adapted, RISK_ENERGY_POI_UNAVAILABLE, route_id):
+            errors.append(f"energy_plan missing mandatory-stop result for route {route_id}")
+            continue
+        for stop_index, stop in enumerate((plan or {}).get("stops", []), start=1):
+            poi = stop.get("poi") or {}
+            if stop.get("status") == "needs_amap_poi_search" and not _v1_has_risk(
+                adapted, RISK_ENERGY_POI_UNAVAILABLE, route_id
+            ):
+                errors.append(f"energy_plan[{route_id}].stops[{stop_index}] needs Amap POI or unavailable-data risk")
+            if poi and poi.get("source_id") and _v1_resolved_provider_id(source_by_id, poi.get("source_id")) != "amap":
+                errors.append(f"energy_plan[{route_id}].stops[{stop_index}].poi.source_id must point to an Amap source")
+
+
+def _validate_v1_facts_and_sources(
+    adapted: dict[str, Any],
+    daily: list[dict[str, Any]],
+    adapted_routes: list[dict[str, Any]],
+    source_by_id: dict[str, dict[str, Any]],
+    risks: list[dict[str, Any]],
+    errors: list[str],
+) -> None:
+    required_opt_ids = {
+        str(opt.get("id")) for opt in (adapted.get("transport_options") or []) if isinstance(opt, dict) and opt.get("id")
+    }
+    comparison = adapted.get("cost_comparison") or {}
+    option_ids = {item.get("option_id") for item in (comparison.get("options") or []) if isinstance(item, dict)}
+    missing_options = required_opt_ids - option_ids
+    if missing_options:
+        errors.append("cost_comparison.options missing: " + ", ".join(sorted(missing_options)))
+
+    adapted_hotels = [h for h in (adapted.get("hotels") or []) if isinstance(h, dict)]
+    if not adapted_hotels:
+        errors.append("hotels is required for the hotel overview page")
+    if not risks:
+        errors.append("risks is required for the final risk appendix")
+    if not adapted.get("sources"):
+        errors.append("sources is required for the source index")
+
+    source_ids = set(source_by_id)
+    source_refs = collect_v2_source_refs(
+        {
+            "routes": adapted_routes,
+            "tickets": adapted.get("tickets"),
+            "hotels": adapted_hotels,
+            "daily_plans": daily,
+        }
+    )
+    missing_refs = sorted(ref for ref in source_refs if ref not in source_ids)
+    if missing_refs:
+        errors.append("source references missing from sources: " + ", ".join(missing_refs))
+
+    for src in adapted.get("sources") or []:
+        if not isinstance(src, dict):
+            continue
+        for field in ["id", "provider", "label", "retrieved_at", "details"]:
+            if src.get(field) in (None, ""):
+                errors.append(f"sources entry missing {field}: {src.get('id', '<unknown>')}")
+
+    for route in adapted_routes:
+        r_id = route.get("id", "<unknown>")
+        prefix = f"routes[{r_id}]"
+        r_mode = route.get("mode")
+        if r_mode in ("driving", "rental_car", "transit") and not route.get("id"):
+            errors.append(f"{prefix}.id is required")
+        if r_mode in ("driving", "rental_car", "transit") and not route.get("source_id"):
+            errors.append(f"{prefix}.source_id is required")
+        if r_mode in DRIVING_MODES and route.get("source_id"):
+            if _v1_resolved_provider_id(source_by_id, route.get("source_id")) != "amap":
+                errors.append(f"{prefix}.source_id must point to an Amap source")
+        if r_mode in DRIVING_MODES:
+            toll_status = route.get("toll_status")
+            toll_obj = route.get("toll")
+            if toll_status not in _V1_TOLL_STATUSES:
+                errors.append(f"{prefix}.toll_status must be one of: confirmed_zero, missing_estimate, provided")
+            elif toll_status in ("provided", "confirmed_zero") and toll_obj is None:
+                errors.append(f"{prefix}.toll_cny is required when toll_status is {toll_status}")
+            if toll_obj is not None and toll_status not in ("confirmed_zero", "missing_estimate"):
+                try:
+                    toll_amt, _cur = parse_money(toll_obj)
+                except ValueError:
+                    toll_amt = None
+                if toll_amt == 0:
+                    details = str((source_by_id.get(str(route.get("source_id"))) or {}).get("details") or "").lower()
+                    if any(marker in details for marker in ("did not include toll", "missing toll", "未返回", "未包含", "未提供")):
+                        errors.append(
+                            f"{prefix}.toll_cny=0 conflicts with missing toll source details; "
+                            "use toll_status missing_estimate or confirmed_zero"
+                        )
+
+    for ticket in adapted.get("tickets") or []:
+        if not isinstance(ticket, dict):
+            continue
+        prefix = f"tickets[{ticket.get('id', '<unknown>')}]"
+        if not ticket.get("source_id"):
+            errors.append(f"{prefix}.source_id is required")
+        elif _v1_resolved_provider_id(source_by_id, ticket.get("source_id")) != "12306":
+            errors.append(f"{prefix}.source_id must point to a 12306 source")
+
+    for hotel in adapted_hotels:
+        prefix = f"hotels[{hotel.get('id', '<unknown>')}]"
+        if not hotel.get("source_id"):
+            errors.append(f"{prefix}.source_id is required for the price or booking source")
+        poi_sid = hotel.get("poi_source_id")
+        if not poi_sid:
+            errors.append(f"{prefix}.amap_source_id is required for Amap lodging confirmation")
+        elif _v1_resolved_provider_id(source_by_id, poi_sid) != "amap":
+            errors.append(f"{prefix}.amap_source_id must point to an Amap source")
+
+    for index, note in enumerate(adapted.get("inspiration_notes") or [], start=1):
+        if not isinstance(note, dict):
+            continue
+        if not note.get("source_id"):
+            errors.append(f"inspiration_notes[{index}].source_id is required")
+        elif note.get("source_id") not in source_ids:
+            errors.append(f"inspiration_notes[{index}].source_id is missing from sources")
+        for verified_id in note.get("verified_source_ids") or []:
+            if verified_id not in source_ids:
+                errors.append(f"inspiration_notes[{index}].verified_source_ids contains unknown source: {verified_id}")
+
+
+def validate_v1_bundle(bundle: dict[str, Any]) -> tuple[list[str], list[dict[str, Any]]]:
+    """Validate an unversioned or trip_bundle.v1 bundle non-destructively via adapt_bundle_v1_to_v2."""
+    errors: list[str] = []
+
+    try:
+        adapted = adapt_bundle_v1_to_v2(bundle)
+    except Exception as exc:  # noqa: BLE001
+        return [f"v1 compatibility adapter failed: {exc}"], []
+
+    raw_trip = bundle.get("trip") or {}
+    for field in ["title", "origin", "destination", "start_date", "end_date", "travelers", "rooms"]:
+        if raw_trip.get(field) in (None, ""):
+            errors.append(f"trip.{field} is required")
+
+    trip = adapted.get("trip") or {}
+    source_by_id = {
+        str(item.get("id")): item
+        for item in (adapted.get("sources") or [])
+        if isinstance(item, dict) and item.get("id")
+    }
+    risks = [r for r in (adapted.get("risks") or []) if isinstance(r, dict)]
+    weather_attempts = [a for a in (adapted.get("weather_attempts") or []) if isinstance(a, dict)]
+
+    try:
+        start = date.fromisoformat(str(trip.get("start_date")))
+        end = date.fromisoformat(str(trip.get("end_date")))
+        expected_days = (end - start).days + 1
+        if expected_days <= 0:
+            errors.append("trip.end_date must be on or after start_date")
+    except Exception:
+        expected_days = None
+        errors.append("trip.start_date and trip.end_date must be YYYY-MM-DD")
+
+    daily = adapted.get("daily_plans") or []
+    adapted_routes = [r for r in (adapted.get("routes") or []) if isinstance(r, dict)]
+
+    _validate_v1_daily_plans(daily, expected_days, source_by_id, risks, weather_attempts, errors)
+    _validate_v1_driving_and_energy(adapted, daily, adapted_routes, source_by_id, errors)
+    _validate_v1_facts_and_sources(adapted, daily, adapted_routes, source_by_id, risks, errors)
+    return errors, []
 
 
 # ---------------------------------------------------------------------------

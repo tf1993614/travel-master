@@ -2,10 +2,7 @@
 
 from __future__ import annotations
 
-import contextlib
 import copy
-import io
-import json
 import unittest
 from typing import Any
 
@@ -19,22 +16,9 @@ def run_validator(
     *,
     strict: bool = False,
 ) -> tuple[int, dict[str, Any], str, str]:
-    """Run validate_trip_bundle.main() in-process via stdin with --json."""
-    argv = ["-", "--json"]
-    if strict:
-        argv.append("--strict")
-    stdin_buf = io.StringIO(json.dumps(bundle, ensure_ascii=False))
-    stdout_buf = io.StringIO()
-    stderr_buf = io.StringIO()
-    old_stdin = validator_cli.sys.stdin
-    try:
-        validator_cli.sys.stdin = stdin_buf
-        with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
-            rc = validator_cli.main(argv)
-    finally:
-        validator_cli.sys.stdin = old_stdin
-    data = json.loads(stdout_buf.getvalue())
-    return rc, data, stdout_buf.getvalue(), stderr_buf.getvalue()
+    """Run validate_trip_bundle.evaluate_bundle() directly in-process."""
+    result = validator_cli.evaluate_bundle(bundle, strict=strict)
+    return (0 if result.valid else 1), result.to_dict(), "", ""
 
 
 def make_clean_hmt_bundle() -> dict[str, Any]:
