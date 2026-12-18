@@ -40,6 +40,10 @@ _Avoid_: Currency cache, Hardcoded rate, Exchange table
 A timestamped citation recording the provider and factual details that back a claim in a **Trip Bundle**.
 _Avoid_: Reference, Citation, Link
 
+**Risk Entry**:
+An explicit, scoped disclosure on a **Trip Bundle** recording a travel hazard, unverified estimate, or fallback assumption with a canonical code, severity, and optional **Transport Option** or jurisdiction scope.
+_Avoid_: Risk item, Risk note, Risk flag
+
 **Preference Profile**:
 A named traveler priority setting that governs how **Transport Options** are weighed across cost, **Door-to-Door Duration**, transfers, and driving fatigue.
 _Avoid_: Weight mode, Sort preset, Ranking mode
