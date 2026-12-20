@@ -3550,6 +3550,75 @@ class TestProviderRegistryWeatherAndFareRules(unittest.TestCase):
         rc2, data2, _o, _e = run_validator(b2, strict=True)
         self.assertEqual(rc2, 0, data2)
 
+    def test_duplicate_and_missing_id_tickets_and_pool_anomalies_are_never_skipped(self) -> None:
+        import validate_trip_bundle
+
+        # 1. Duplicate-ID ticket carrying bad timestamp, blacklisted provider, and missing source_id must fail
+        b_dup = make_clean_v2_bundle()
+        first_id = b_dup["tickets"][0]["id"]
+        b_dup["tickets"].append(
+            {
+                "id": first_id,
+                "transport_type": "flight",
+                "provider": "amadeus_self_service",
+                "depart_at": "not-a-timestamp",
+                "arrive_at": "also-bad",
+                # intentionally omits source_id
+            }
+        )
+        res_dup = validate_trip_bundle.evaluate_bundle(b_dup)
+        self.assertFalse(res_dup.valid, "duplicate-ID ticket with errors must fail validation")
+        joined_dup = "\n".join(res_dup.errors)
+        self.assertIn("duplicate", joined_dup.lower())
+        self.assertIn("depart_at", joined_dup)
+        self.assertIn("blacklisted", joined_dup.lower())
+        self.assertIn("source_id is required", joined_dup)
+
+        # 2. Duplicate-ID pure-overseas rail ticket claiming 12306 must be blocked
+        b_dup_12306 = make_clean_v2_bundle()
+        b_dup_12306["tickets"].append(
+            {
+                "id": first_id,
+                "transport_type": "rail",
+                "provider": "12306",
+                "origin_hub": {"name_zh": "巴黎", "jurisdiction": "FR", "timezone": "Europe/Paris"},
+                "destination_hub": {"name_zh": "里昂", "jurisdiction": "FR", "timezone": "Europe/Paris"},
+                "depart_at": "2026-10-01T10:00:00+02:00",
+                "arrive_at": "2026-10-01T12:00:00+02:00",
+                "source_id": b_dup_12306["sources"][0]["id"],
+            }
+        )
+        res_12306 = validate_trip_bundle.evaluate_bundle(b_dup_12306)
+        self.assertFalse(res_12306.valid)
+        self.assertTrue(any("12306" in err for err in res_12306.errors), res_12306.errors)
+
+        # 3. Missing-ID ticket with bad timestamp & blacklisted provider must still be validated
+        b_noid = make_clean_v2_bundle()
+        b_noid["tickets"].append(
+            {
+                "transport_type": "flight",
+                "provider": "amadeus_self_service",
+                "depart_at": "2026-10-01T10:00:00+08:00",
+                "arrive_at": "2026-10-01T09:00:00+08:00",
+            }
+        )
+        res_noid = validate_trip_bundle.evaluate_bundle(b_noid)
+        self.assertFalse(res_noid.valid)
+        joined_noid = "\n".join(res_noid.errors)
+        self.assertIn("blacklisted", joined_noid.lower())
+        self.assertIn("arrive_at must be after depart_at", joined_noid)
+        self.assertIn("missing", joined_noid.lower())
+
+        # 4. Non-string leg.id (e.g. int 456) must be rejected via PoolAnomaly
+        b_int_leg = make_clean_v2_bundle()
+        b_int_leg["transport_options"][0]["legs"][0]["id"] = 456
+        res_int_leg = validate_trip_bundle.evaluate_bundle(b_int_leg)
+        self.assertFalse(res_int_leg.valid)
+        self.assertTrue(
+            any("must be a string" in err and "legs" in err for err in res_int_leg.errors),
+            res_int_leg.errors,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

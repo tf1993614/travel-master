@@ -8,7 +8,7 @@ and the indexed `TripBundle` so every domain phase stays focused and <= 250 line
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
@@ -319,7 +319,15 @@ def _validate_non_pricing_route_tolls(
         return
 
     if toll_status == "missing_estimate" or (has_tolls and toll_status == "pass_covered"):
-        if not ctx.has_risk(RISK_TOLL_ESTIMATE_UNVERIFIED, route_id=r_id):
+        linked_opt_ids = list(dict.fromkeys(lg.option_id for lg in ctx.legs_by_route.get(r_id, ()) if lg.option_id))
+        target_opts: list[str | None] = linked_opt_ids or [None]
+        target_jurs: list[str | None] = r_jurs or [None]
+        toll_risk_covered = all(
+            ctx.has_risk(RISK_TOLL_ESTIMATE_UNVERIFIED, option_id=oid, route_id=r_id, jurisdiction=jur)
+            for oid in target_opts
+            for jur in target_jurs
+        )
+        if not toll_risk_covered:
             ctx.add_error(
                 f"{rprefix} uses non-pricing map provider {r_pid!r} (toll_status={toll_status!r}) "
                 f"and requires '{RISK_TOLL_ESTIMATE_UNVERIFIED}' in risks[]"
@@ -447,7 +455,19 @@ def validate_hotels_poi_governance(ctx: _ValidationContext) -> None:
                     ctx.add_error(
                         f"{hprefix}.source_id ({h_sid}) cannot back keyless Overseas hotel omitting poi_source_id: {reason}"
                     )
-            if not ctx.has_risk(RISK_OVERSEAS_POI_UNVERIFIED, hotel_id=h_id):
+            hotel_target_opts: list[str | None] = [
+                opt.id for opt in ctx.applicable_option_views if opt.id and hotel_obj.applies_to(opt.id)
+            ] or [None]
+            poi_risk_covered = all(
+                ctx.has_risk(
+                    RISK_OVERSEAS_POI_UNVERIFIED,
+                    option_id=oid,
+                    hotel_id=h_id,
+                    jurisdiction=hotel_obj.jurisdiction,
+                )
+                for oid in hotel_target_opts
+            )
+            if not poi_risk_covered:
                 ctx.add_error(
                     f"{hprefix} is an Overseas hotel omitting poi_source_id and requires "
                     f"'{RISK_OVERSEAS_POI_UNVERIFIED}' in risks[]"
@@ -469,7 +489,8 @@ def validate_tickets_governance(ctx: _ValidationContext) -> None:
         if leg.ticket_id and leg.local_day_index is not None:
             primary_ticket_to_day.setdefault(leg.ticket_id, leg.local_day_index)
 
-    for t_id, tkt_obj in ctx.bundle.tickets.by_id.items():
+    for tkt_obj in ctx.bundle.tickets.items:
+        t_id = tkt_obj.id or f"index-{tkt_obj.index}"
         tkt = tkt_obj.raw
         tprefix = f"tickets[{t_id}]"
         if tkt.get("provider"):
@@ -484,8 +505,8 @@ def validate_tickets_governance(ctx: _ValidationContext) -> None:
             for p in (tkt.get("origin_hub"), tkt.get("destination_hub"))
             if isinstance(p, Mapping) and p.get("jurisdiction")
         ]
-        if not t_places:
-            for lg in ctx.legs_by_ticket.get(t_id, ()):
+        if not t_places and tkt_obj.id:
+            for lg in ctx.legs_by_ticket.get(tkt_obj.id, ()):
                 for p in (lg.raw.get("origin"), lg.raw.get("destination")):
                     if isinstance(p, Mapping) and p.get("jurisdiction"):
                         t_places.append(dict(p))
@@ -542,7 +563,21 @@ def validate_tickets_governance(ctx: _ValidationContext) -> None:
             fd = tkt.get("flight_details") if isinstance(tkt.get("flight_details"), Mapping) else {}
             rcp = fd.get("refund_change_policy") if isinstance(fd.get("refund_change_policy"), Mapping) else {}
             if str(rcp.get("status") or "").strip().lower() == "unverified":
-                if not ctx.has_risk(RISK_UNVERIFIED_FARE_RULES, ticket_id=t_id):
+                linked_tkt_legs = ctx.legs_by_ticket.get(tkt_obj.id, ()) if tkt_obj.id else ()
+                fare_rule_covered = (
+                    all(
+                        ctx.has_risk(
+                            RISK_UNVERIFIED_FARE_RULES,
+                            option_id=lg.option_id or None,
+                            leg_id=lg.id or None,
+                            ticket_id=tkt_obj.id,
+                        )
+                        for lg in linked_tkt_legs
+                    )
+                    if linked_tkt_legs
+                    else ctx.has_risk(RISK_UNVERIFIED_FARE_RULES, ticket_id=tkt_obj.id or None)
+                )
+                if not fare_rule_covered:
                     ctx.add_warning(
                         RISK_UNVERIFIED_FARE_RULES,
                         f"航班 {t_id} 退改签规则状态为 unverified，且 risks[] 缺少 {RISK_UNVERIFIED_FARE_RULES} 风险提示。",
@@ -690,40 +725,33 @@ def _has_verified_date_line_ticket(
             return False
 
     for leg in ctx.primary_legs:
-        if leg.ticket is None:
+        tkt_obj = leg.ticket
+        if tkt_obj is None:
             continue
-        tkt = leg.ticket.raw
-        raw_dep = str(tkt.get("depart_at") or "").strip()
-        raw_arr = str(tkt.get("arrive_at") or "").strip()
-        if not raw_dep or not raw_arr:
+        if (
+            tkt_obj.depart_at_utc is None
+            or tkt_obj.arrive_at_utc is None
+            or tkt_obj.depart_offset_min is None
+            or tkt_obj.arrive_offset_min is None
+        ):
             continue
-        try:
-            dep_dt = datetime.fromisoformat(raw_dep.replace("Z", "+00:00"))
-            arr_dt = datetime.fromisoformat(raw_arr.replace("Z", "+00:00"))
-        except ValueError:
+        if tkt_obj.depart_local_date != d_curr or tkt_obj.arrive_local_date != d_next:
             continue
-        dep_off = dep_dt.utcoffset()
-        arr_off = arr_dt.utcoffset()
-        if dep_off is None or arr_off is None:
+        if tkt_obj.local_day_delta != expected_delta:
             continue
-        if dep_dt.date() != d_curr or arr_dt.date() != d_next:
-            continue
-        if (arr_dt.date() - dep_dt.date()).days != expected_delta:
-            continue
-        elapsed_hours = (arr_dt.astimezone(ZoneInfo("UTC")) - dep_dt.astimezone(ZoneInfo("UTC"))).total_seconds() / 3600.0
+        elapsed_hours = (tkt_obj.arrive_at_utc - tkt_obj.depart_at_utc).total_seconds() / 3600.0
         if not (0.0 < elapsed_hours < 36.0):
             continue
-        offset_delta_hours = (arr_off - dep_off).total_seconds() / 3600.0
-        if expected_delta == 2 and offset_delta_hours < 12.0:
+        if expected_delta == 2 and tkt_obj.idl_crossing_direction != "westbound":
             continue
-        if expected_delta == 0 and offset_delta_hours > -12.0:
+        if expected_delta == 0 and tkt_obj.idl_crossing_direction != "eastbound":
             continue
         if expected_delta not in (0, 2):
             continue
 
         if curr_zi is not None and next_zi is not None:
-            curr_day_off = dep_dt.astimezone(curr_zi).utcoffset()
-            next_day_off = arr_dt.astimezone(next_zi).utcoffset()
+            curr_day_off = tkt_obj.depart_at_utc.astimezone(curr_zi).utcoffset()
+            next_day_off = tkt_obj.arrive_at_utc.astimezone(next_zi).utcoffset()
             if curr_day_off is None or next_day_off is None:
                 continue
             day_tz_delta_hours = (next_day_off - curr_day_off).total_seconds() / 3600.0
@@ -731,9 +759,9 @@ def _has_verified_date_line_ticket(
                 continue
             if expected_delta == 0 and day_tz_delta_hours > -12.0:
                 continue
-            if abs((curr_day_off - dep_off).total_seconds()) > 4 * 3600:
+            if abs(curr_day_off.total_seconds() - tkt_obj.depart_offset_min * 60) > 4 * 3600:
                 continue
-            if abs((next_day_off - arr_off).total_seconds()) > 4 * 3600:
+            if abs(next_day_off.total_seconds() - tkt_obj.arrive_offset_min * 60) > 4 * 3600:
                 continue
         return True
     return False
@@ -840,7 +868,7 @@ def _requires_travel_prep(ctx: _ValidationContext) -> bool:
 def _has_passport_assumed_risk(ctx: _ValidationContext) -> bool:
     if ctx.has_risk(RISK_PASSPORT_JURISDICTION_ASSUMED):
         return True
-    for risk in ctx.risks:
+    for risk in ctx.bundle.matching_risks(require_scope_coverage=True):
         text = f"{risk.code} {risk.raw.get('title', '')} {risk.raw.get('details', '')}".lower()
         has_doc = any(k in text for k in ("护照", "passport", "passport_jurisdiction"))
         has_assump = any(k in text for k in ("假设", "推定", "默认", "assumed", "inferred", "出发地"))
@@ -849,17 +877,28 @@ def _has_passport_assumed_risk(ctx: _ValidationContext) -> bool:
     return False
 
 
-def _has_transit_visa_risk(ctx: _ValidationContext) -> bool:
+def _has_transit_visa_risk(
+    ctx: _ValidationContext,
+    *,
+    option_id: str | None = None,
+    jurisdiction: str | None = None,
+) -> bool:
     if ctx.has_risk(
         (
             RISK_TRANSIT_VISA_REQUIRED,
             "self_transfer_transit_visa",
             "cross_airport_transit_visa",
             "transit_visa",
-        )
+        ),
+        option_id=option_id,
+        jurisdiction=jurisdiction,
     ):
         return True
-    for risk in ctx.risks:
+    for risk in ctx.bundle.matching_risks(
+        option_id=option_id,
+        jurisdiction=jurisdiction,
+        require_scope_coverage=True,
+    ):
         text = f"{risk.code} {risk.raw.get('title', '')} {risk.raw.get('details', '')}".lower()
         has_transit_kw = any(
             kw in text
@@ -886,14 +925,20 @@ def _collect_third_country_transits(
     ctx: _ValidationContext,
     origin_jur: str | None,
     dest_jurs: list[str],
-) -> tuple[list[str], list[tuple[str, str]]]:
+) -> tuple[list[str], list[tuple[str, str, str]]]:
     endpoint_jurs = set(dest_jurs)
     if origin_jur:
         endpoint_jurs.add(origin_jur)
     transit_jurs: list[str] = []
-    risky_transits: list[tuple[str, str]] = []
+    risky_transits: list[tuple[str, str, str]] = []
 
-    def _record(jur_raw: Any, *, is_self_transfer: bool = False, is_cross_airport: bool = False) -> None:
+    def _record(
+        jur_raw: Any,
+        *,
+        opt_id: str,
+        is_self_transfer: bool = False,
+        is_cross_airport: bool = False,
+    ) -> None:
         if not jur_raw:
             return
         try:
@@ -905,13 +950,13 @@ def _collect_third_country_transits(
         if jur not in transit_jurs:
             transit_jurs.append(jur)
         if is_self_transfer:
-            pair = (jur, "self-transfer")
-            if pair not in risky_transits:
-                risky_transits.append(pair)
+            entry = (opt_id, jur, "self-transfer")
+            if entry not in risky_transits:
+                risky_transits.append(entry)
         if is_cross_airport:
-            pair = (jur, "cross-airport")
-            if pair not in risky_transits:
-                risky_transits.append(pair)
+            entry = (opt_id, jur, "cross-airport")
+            if entry not in risky_transits:
+                risky_transits.append(entry)
 
     for opt_view in ctx.applicable_option_views:
         opt_id = opt_view.id or "<unknown>"
@@ -943,7 +988,7 @@ def _collect_third_country_transits(
             is_xa = conn.get("cross_airport") is True or (both_flights and bool(arr_code and dep_code and arr_code != dep_code))
             for hub in (arr_hub, dep_hub):
                 if isinstance(hub, Mapping) and hub.get("jurisdiction"):
-                    _record(hub["jurisdiction"], is_self_transfer=is_st, is_cross_airport=is_xa)
+                    _record(hub["jurisdiction"], opt_id=opt_id, is_self_transfer=is_st, is_cross_airport=is_xa)
 
         # 2. Multi-segment single tickets
         for leg in legs:
@@ -954,7 +999,7 @@ def _collect_third_country_transits(
             is_st = fd.get("is_self_transfer") is True
             fd_xa = fd.get("cross_airport_transfer") is True
             for raw_tj in fd.get("transit_jurisdictions") or []:
-                _record(raw_tj, is_self_transfer=is_st, is_cross_airport=fd_xa)
+                _record(raw_tj, opt_id=opt_id, is_self_transfer=is_st, is_cross_airport=fd_xa)
             segments = fd.get("segments")
             if isinstance(segments, list) and len(segments) >= 2:
                 for s_idx in range(len(segments) - 1):
@@ -972,7 +1017,7 @@ def _collect_third_country_transits(
                     ]
                     for mj in mid_jurs:
                         if mj:
-                            _record(mj, is_self_transfer=is_st, is_cross_airport=seg_xa)
+                            _record(mj, opt_id=opt_id, is_self_transfer=is_st, is_cross_airport=seg_xa)
 
     return transit_jurs, risky_transits
 
@@ -1128,8 +1173,13 @@ def _validate_entry_coverage(
             ctx.add_error(
                 f"travel_prep.entry_advisories missing scope='transit' entry for third-country transit jurisdiction {tj}"
             )
-    if risky_transits and not _has_transit_visa_risk(ctx):
-        summary = ", ".join(f"{j} ({tag})" for j, tag in risky_transits)
+    uncovered_transits = [
+        (oid, j, tag)
+        for oid, j, tag in risky_transits
+        if not _has_transit_visa_risk(ctx, option_id=oid, jurisdiction=j)
+    ]
+    if uncovered_transits:
+        summary = ", ".join(dict.fromkeys(f"{j} ({tag})" for _oid, j, tag in uncovered_transits))
         ctx.add_error(
             f"third-country {summary} transfer requires a transit-visa / baggage-recheck risk "
             f"('{RISK_TRANSIT_VISA_REQUIRED}') in risks[]"
@@ -1248,16 +1298,31 @@ def _flatten_text(value: Any) -> str:
     return str(value)
 
 
-def _has_driver_license_assumed_risk(ctx: _ValidationContext) -> bool:
-    if ctx.has_risk(RISK_DRIVER_LICENSE_JURISDICTION_ASSUMED):
-        return True
-    for risk in ctx.risks:
-        text = f"{risk.code} {risk.raw.get('title', '')} {risk.raw.get('details', '')}".lower()
-        has_lic = any(k in text for k in ("驾照", "驾驶证", "driver_license", "license"))
-        has_assump = any(k in text for k in ("假设", "推定", "默认", "assumed", "inferred", "出发地"))
-        if has_lic and has_assump:
+def _has_driver_license_assumed_risk(
+    ctx: _ValidationContext,
+    *,
+    option_drive_jurs: list[tuple[str, list[str]]] = (),
+) -> bool:
+    targets: list[tuple[str | None, str | None]] = [
+        (opt_id, jur) for opt_id, jurs in option_drive_jurs for jur in jurs
+    ] or [(None, None)]
+
+    def _covered(opt_id: str | None, jur: str | None) -> bool:
+        if ctx.has_risk(RISK_DRIVER_LICENSE_JURISDICTION_ASSUMED, option_id=opt_id, jurisdiction=jur):
             return True
-    return False
+        for risk in ctx.bundle.matching_risks(
+            option_id=opt_id,
+            jurisdiction=jur,
+            require_scope_coverage=True,
+        ):
+            text = f"{risk.code} {risk.raw.get('title', '')} {risk.raw.get('details', '')}".lower()
+            has_lic = any(k in text for k in ("驾照", "驾驶证", "driver_license", "license"))
+            has_assump = any(k in text for k in ("假设", "推定", "默认", "assumed", "inferred", "出发地"))
+            if has_lic and has_assump:
+                return True
+        return False
+
+    return all(_covered(opt_id, jur) for opt_id, jur in targets)
 
 
 def _collect_overseas_driving_context(ctx: _ValidationContext) -> dict[str, Any]:
@@ -1266,6 +1331,7 @@ def _collect_overseas_driving_context(ctx: _ValidationContext) -> dict[str, Any]
     option_drive_jurs: list[tuple[str, list[str]]] = []
     unpassed_vignette_legs: list[tuple[str, str, list[str]]] = []
     cross_border_rentals: list[str] = []
+    cross_border_rental_opt_ids: list[str] = []
 
     fallback_overseas_jurs: list[str] = []
     for dest in ctx.trip.get("destinations") or []:
@@ -1315,8 +1381,12 @@ def _collect_overseas_driving_context(ctx: _ValidationContext) -> dict[str, Any]
                 if j not in opt_jurs:
                     opt_jurs.append(j)
 
-            # Unified strict-uniqueness vehicle resolution (no unknown-ID fallthrough)
-            veh = leg.vehicle.vehicle if leg.vehicle.status == "resolved" else None
+            # Unified strict-uniqueness vehicle resolution (no unknown-ID or ownership-mismatch fallthrough)
+            veh = (
+                leg.vehicle.vehicle
+                if (leg.vehicle.status == "resolved" and not leg.vehicle.ownership_mismatch)
+                else None
+            )
             if veh is not None and veh.energy_bucket == "ev":
                 ev_overseas_jurs.update(overseas_jurs)
 
@@ -1338,15 +1408,13 @@ def _collect_overseas_driving_context(ctx: _ValidationContext) -> dict[str, Any]
                 opt_motorway_legs.append((r_id or leg.id or "<leg>", overseas_jurs))
 
             if leg.mode == "rental_car":
-                vk = (
-                    veh.id
-                    if (veh is not None and veh.id)
-                    else (leg.vehicle_id or "__default_rental__")
-                )
+                vk = leg.rental_vehicle_key or "__default_rental__"
                 rental_jurs_by_veh.setdefault(vk, set()).update(leg_jurs)
                 bc_type = leg.geo.border_crossing_type
                 if bc_type != "none" or len(set(leg_jurs)) > 1:
                     cross_border_rentals.append(f"{opt_id}:{leg.id or r_id} ({bc_type})")
+                    if opt_id not in cross_border_rental_opt_ids:
+                        cross_border_rental_opt_ids.append(opt_id)
 
         for leg_ref, leg_jurs in opt_motorway_legs:
             uncovered = [j for j in leg_jurs if j not in covered_vignette_jurs]
@@ -1356,6 +1424,8 @@ def _collect_overseas_driving_context(ctx: _ValidationContext) -> dict[str, Any]
         for vk, v_jurs in rental_jurs_by_veh.items():
             if len(v_jurs) > 1:
                 cross_border_rentals.append(f"{opt_id}:{vk} ({'/'.join(sorted(v_jurs))})")
+                if opt_id not in cross_border_rental_opt_ids:
+                    cross_border_rental_opt_ids.append(opt_id)
 
         if opt_jurs:
             option_drive_jurs.append((opt_id, opt_jurs))
@@ -1366,6 +1436,7 @@ def _collect_overseas_driving_context(ctx: _ValidationContext) -> dict[str, Any]
         "option_drive_jurs": option_drive_jurs,
         "unpassed_vignette_legs": unpassed_vignette_legs,
         "cross_border_rentals": cross_border_rentals,
+        "cross_border_rental_opt_ids": cross_border_rental_opt_ids,
     }
 
 
@@ -1643,7 +1714,7 @@ def validate_overseas_driving(ctx: _ValidationContext) -> None:
                         "(mark affected driving/rental options as applicability='not_applicable')"
                     )
         elif license_assumed:
-            if not _has_driver_license_assumed_risk(ctx):
+            if not _has_driver_license_assumed_risk(ctx, option_drive_jurs=drive_ctx["option_drive_jurs"]):
                 ctx.add_error(
                     "trip.traveler_documents.driver_license_jurisdictions is omitted for Overseas driving "
                     f"and requires '{RISK_DRIVER_LICENSE_JURISDICTION_ASSUMED}' in risks[] declaring "
@@ -1677,42 +1748,78 @@ def validate_overseas_driving(ctx: _ValidationContext) -> None:
                     f"travel_prep.driving_advisories missing coverage for Overseas driving/transit jurisdiction {jur}"
                 )
 
-    # 4 High-risk hard mirrors
-    vignette_jurs_needed: list[str] = []
-    for _opt_id, _rid, leg_jurs in drive_ctx["unpassed_vignette_legs"]:
+    # 4 High-risk hard mirrors (scoped strictly per affected option & jurisdiction)
+    uncovered_vignette_jurs: list[str] = []
+    seen_vig_pairs: set[tuple[str, str]] = set()
+    for opt_id, _rid, leg_jurs in drive_ctx["unpassed_vignette_legs"]:
         for j in leg_jurs:
             adv_schemes = ((advisory_by_jur.get(j) or {}).get("toll_system") or {}).get("schemes") or []
-            if is_mandatory_vignette_jurisdiction(j) or "vignette" in adv_schemes:
-                if j not in vignette_jurs_needed:
-                    vignette_jurs_needed.append(j)
-    if vignette_jurs_needed and not ctx.has_risk(RISK_VIGNETTE_REQUIRED):
+            if not (is_mandatory_vignette_jurisdiction(j) or "vignette" in adv_schemes):
+                continue
+            pair = (opt_id, j)
+            if pair in seen_vig_pairs:
+                continue
+            seen_vig_pairs.add(pair)
+            if not ctx.has_risk(RISK_VIGNETTE_REQUIRED, option_id=opt_id, jurisdiction=j):
+                if j not in uncovered_vignette_jurs:
+                    uncovered_vignette_jurs.append(j)
+    if uncovered_vignette_jurs:
         ctx.add_error(
-            f"Overseas driving in mandatory vignette jurisdiction(s) {', '.join(vignette_jurs_needed)} without a bound "
+            f"Overseas driving in mandatory vignette jurisdiction(s) {', '.join(uncovered_vignette_jurs)} without a bound "
             f"toll_pass requires '{RISK_VIGNETTE_REQUIRED}' in risks[]"
         )
 
-    restricted_jurs = list((route_eval or {}).get("restricted_zone_jurisdictions") or [])
+    restricted_jurs_set = set((route_eval or {}).get("restricted_zone_jurisdictions") or [])
     for j in overseas_drive_jurs:
         adv = advisory_by_jur.get(j) or {}
         rz = adv.get("restricted_zones") if isinstance(adv.get("restricted_zones"), Mapping) else {}
         schemes = (adv.get("toll_system") or {}).get("schemes") or []
         if rz.get("has_zones") is True or any(s in ("congestion_charge", "mixed") for s in schemes):
-            if j not in restricted_jurs:
-                restricted_jurs.append(j)
-    if restricted_jurs and not ctx.has_risk(RISK_RESTRICTED_DRIVING_ZONE):
+            restricted_jurs_set.add(j)
+    uncovered_restricted_jurs: list[str] = []
+    for opt_id, opt_jurs in drive_ctx["option_drive_jurs"]:
+        for j in opt_jurs:
+            if j in restricted_jurs_set and not ctx.has_risk(
+                RISK_RESTRICTED_DRIVING_ZONE, option_id=opt_id, jurisdiction=j
+            ):
+                if j not in uncovered_restricted_jurs:
+                    uncovered_restricted_jurs.append(j)
+    if uncovered_restricted_jurs:
         ctx.add_error(
-            f"Overseas driving in restricted/congestion zone jurisdiction(s) {', '.join(restricted_jurs)} "
+            f"Overseas driving in restricted/congestion zone jurisdiction(s) {', '.join(uncovered_restricted_jurs)} "
             f"requires '{RISK_RESTRICTED_DRIVING_ZONE}' in risks[]"
         )
 
-    side_switches = list((route_eval or {}).get("traffic_side_switches") or [])
+    switched_dest_jurs = {
+        str(sw.get("to_jurisdiction") or "")
+        for sw in ((route_eval or {}).get("traffic_side_switches") or [])
+        if isinstance(sw, Mapping) and sw.get("to_jurisdiction")
+    }
     distinct_drive_sides = {traffic_side_for_jurisdiction(j) for j in overseas_drive_jurs}
-    if (side_switches or len(distinct_drive_sides) > 1) and not ctx.has_risk(RISK_TRAFFIC_SIDE_SWITCH):
+    side_switch_uncovered = False
+    for opt_id, opt_jurs in drive_ctx["option_drive_jurs"]:
+        for j in opt_jurs:
+            if j in switched_dest_jurs and not ctx.has_risk(
+                RISK_TRAFFIC_SIDE_SWITCH, option_id=opt_id, jurisdiction=j
+            ):
+                side_switch_uncovered = True
+        if len({traffic_side_for_jurisdiction(j) for j in opt_jurs}) > 1 and not ctx.has_risk(
+            RISK_TRAFFIC_SIDE_SWITCH, option_id=opt_id
+        ):
+            side_switch_uncovered = True
+    if not switched_dest_jurs and len(distinct_drive_sides) > 1 and not ctx.has_risk(RISK_TRAFFIC_SIDE_SWITCH):
+        side_switch_uncovered = True
+    if side_switch_uncovered:
         ctx.add_error(
             f"Overseas driving involves a traffic-side switch (RHT <-> LHT) and requires '{RISK_TRAFFIC_SIDE_SWITCH}' in risks[]"
         )
 
-    if drive_ctx["cross_border_rentals"] and not ctx.has_risk(RISK_CROSS_BORDER_RENTAL_AUTHORIZATION):
+    uncovered_cbr_opts = [
+        opt_id
+        for opt_id in drive_ctx["cross_border_rental_opt_ids"]
+        if not ctx.has_risk(RISK_CROSS_BORDER_RENTAL_AUTHORIZATION, option_id=opt_id)
+    ]
+    if uncovered_cbr_opts:
         ctx.add_error(
             f"Cross-border rental_car ({', '.join(drive_ctx['cross_border_rentals'])}) requires "
             f"'{RISK_CROSS_BORDER_RENTAL_AUTHORIZATION}' in risks[]"

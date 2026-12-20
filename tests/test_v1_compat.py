@@ -1167,6 +1167,60 @@ class TestV1CompatModule(unittest.TestCase):
         ]
         self.assertEqual(oversized_v1, [], f"v1_compat.py functions exceed 250-line cap: {oversized_v1}")
 
+    def test_v1_compat_has_zero_hidden_circular_imports_and_shares_single_source_helpers(self) -> None:
+        import ast
+        import provider_registry as pr
+        import trip_bundle_v2 as v2
+        import v1_compat
+
+        scripts_dir = FIXTURES_DIR.parent / "scripts"
+        v1_src = (scripts_dir / "v1_compat.py").read_text(encoding="utf-8")
+        v1_tree = ast.parse(v1_src, filename="v1_compat.py")
+
+        # 1. Zero circular imports (top-level OR function-local) from v1_compat into higher-level engines
+        all_v1_imports: set[str] = set()
+        for node in ast.walk(v1_tree):
+            if isinstance(node, ast.Import):
+                all_v1_imports.update(alias.name.split(".", 1)[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                all_v1_imports.add(node.module.split(".", 1)[0])
+        forbidden_higher_layers = {
+            "cost_compare",
+            "refuel_charge_planner",
+            "validate_trip_bundle",
+            "validate_overseas",
+            "render_pdf",
+        }
+        self.assertEqual(
+            all_v1_imports & forbidden_higher_layers,
+            set(),
+            f"v1_compat.py has circular/upward imports: {sorted(all_v1_imports & forbidden_higher_layers)}",
+        )
+
+        # 2. Centralized single-source helpers exist and duplicated _v1_* clones are removed
+        self.assertEqual(v2.energy_poi_kind_for_vehicle({"energy_type": "ev"}), "charging_station")
+        self.assertEqual(v2.energy_poi_kind_for_vehicle({"energy_type": "phev"}), "gas_station_or_charging_station")
+        self.assertEqual(v2.energy_poi_kind_for_vehicle({"energy_type": "gasoline"}), "gas_station")
+        self.assertFalse(hasattr(v1_compat, "_v1_poi_kind"))
+
+        for shared_fn in (
+            "resolve_source_provider_id",
+            "source_covers_date",
+            "text_mentions_provider",
+            "weather_attempt_matches_failed_provider",
+            "risk_mentions_provider_groups",
+        ):
+            self.assertTrue(hasattr(pr, shared_fn), f"provider_registry missing shared helper {shared_fn!r}")
+
+        for dup_fn in (
+            "_v1_resolved_provider_id",
+            "_v1_source_covers_date",
+            "_v1_text_mentions_provider",
+            "_v1_attempt_matches_provider",
+            "_v1_has_weather_fallback_risk",
+        ):
+            self.assertFalse(hasattr(v1_compat, dup_fn), f"duplicated helper {dup_fn!r} still in v1_compat.py")
+
 
 if __name__ == "__main__":
     unittest.main()

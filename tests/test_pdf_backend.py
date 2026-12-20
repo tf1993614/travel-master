@@ -342,7 +342,6 @@ class TestChromeBackendAndHelpersContract(unittest.TestCase):
             ChromePdfAdapter,
             PdfEngineUnavailableError,
             count_pdf_pages,
-            render_with_chrome,
         )
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -351,11 +350,9 @@ class TestChromeBackendAndHelpersContract(unittest.TestCase):
             html_path.write_text(self._SAMPLE_HTML, encoding="utf-8")
             out_pdf = tmpdir / "out.pdf"
 
-            self.assertFalse(render_with_chrome(html_path, out_pdf, chrome_finder=lambda: None))
-
             chrome = ChromePdfAdapter(chrome_finder=lambda: None)
             with self.assertRaises(PdfEngineUnavailableError):
-                chrome.render(self._SAMPLE_HTML, out_pdf)
+                chrome.render(self._SAMPLE_HTML, out_pdf, html_path=html_path)
 
             auto = AutoPdfAdapter(primary=chrome)
             returned = auto.render(self._SAMPLE_HTML, out_pdf)
@@ -487,11 +484,9 @@ class TestChromeBackendAndHelpersContract(unittest.TestCase):
             recorded_b = args_log.read_text(encoding="utf-8").splitlines()
             self.assertEqual(recorded_b[-1], explicit_html.resolve().as_uri())
 
-            # Case C: render_with_chrome helper returns True on valid output
-            from pdf_backend import render_with_chrome
-
+            # Case C: ChromePdfAdapter produces valid multi-page PDF via explicit html_path
             out_c = tmpdir / "c.pdf"
-            self.assertTrue(render_with_chrome(explicit_html, out_c, chrome_finder=counting_finder))
+            self.assertEqual(adapter.render(self._SAMPLE_HTML, out_c, html_path=explicit_html), out_c)
             self.assertEqual(finder_calls, 3)
             self.assertEqual(count_pdf_pages(out_c.read_bytes()), 2)
 

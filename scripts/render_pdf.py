@@ -57,6 +57,7 @@ from trip_bundle_v2 import (  # noqa: E402
     load_trip_bundle,
     normalize_risk_severity,
     parse_decimal,
+    parse_iso_offset_minutes,
     parse_money,
     round_money_amount,
     validate_currency,
@@ -199,10 +200,6 @@ class LayoutGates:
     is_five_section_layout: bool
     travel_regions: tuple[str, ...] = ()
     border_crossing_types: tuple[str, ...] = ()
-
-    @property
-    def overseas(self) -> bool:
-        return self.is_overseas
 
 
 @dataclass(frozen=True)
@@ -526,20 +523,6 @@ def fmt_price_hint(hint: Any, default_currency: str = "CNY") -> str:
     return text
 
 
-def _parse_iso_offset_minutes(iso_ts: str | None) -> int | None:
-    if not iso_ts:
-        return None
-    text = str(iso_ts).strip()
-    if text.endswith(("Z", "z")):
-        return 0
-    match = re.search(r"([+-])(\d{2}):(\d{2})$", text)
-    if not match:
-        return None
-    sign, hh, mm = match.groups()
-    total = int(hh) * 60 + int(mm)
-    return -total if sign == "-" else total
-
-
 def tz_utc_offset(tz_name: str | None, iso_date: str | None = None) -> tuple[str, int | None]:
     """Return ('UTC+8', offset_minutes) for an IANA timezone on iso_date."""
     if not tz_name:
@@ -564,7 +547,7 @@ def tz_utc_offset(tz_name: str | None, iso_date: str | None = None) -> tuple[str
 
 
 def iso_utc_offset_label(iso_ts: str | None, fallback_tz: str | None = None) -> str:
-    offset_min = _parse_iso_offset_minutes(iso_ts)
+    offset_min = parse_iso_offset_minutes(iso_ts)
     if offset_min is not None:
         sign = "+" if offset_min >= 0 else "-"
         hrs, mins = divmod(abs(offset_min), 60)
@@ -1916,31 +1899,23 @@ def _build_flight_card(tkt_rec: ResolvedTicket, leg: ResolvedLeg | None, ctx: _P
     dep_hhmm = dep_at[11:16] if len(dep_at) >= 16 else ""
     arr_hhmm = arr_at[11:16] if len(arr_at) >= 16 else ""
 
-    day_delta: int | None = None
-    arrive_offset = ""
-    if len(dep_at) >= 10 and len(arr_at) >= 10:
-        try:
-            day_delta = (date.fromisoformat(arr_at[:10]) - date.fromisoformat(dep_at[:10])).days
-            if day_delta > 0:
-                arrive_offset = f"+{day_delta}天"
-            elif day_delta < 0:
-                arrive_offset = f"{day_delta}天"
-        except ValueError:
-            day_delta = None
+    day_delta = tkt_rec.local_day_delta
+    if day_delta is not None and day_delta > 0:
+        arrive_offset = f"+{day_delta}天"
+    elif day_delta is not None and day_delta < 0:
+        arrive_offset = f"{day_delta}天"
+    else:
+        arrive_offset = ""
 
     dep_tz_lbl = iso_utc_offset_label(dep_at, orig_hub.get("timezone"))
     arr_tz_lbl = iso_utc_offset_label(arr_at, dest_hub.get("timezone"))
     show_tz = ctx.gates.multi_tz or (bool(dep_tz_lbl and arr_tz_lbl) and dep_tz_lbl != arr_tz_lbl)
 
-    dep_off_min = _parse_iso_offset_minutes(dep_at)
-    arr_off_min = _parse_iso_offset_minutes(arr_at)
     idl_note = ""
-    if dep_off_min is not None and arr_off_min is not None and day_delta is not None:
-        offset_delta_h = (arr_off_min - dep_off_min) / 60.0
-        if offset_delta_h >= 12.0:
-            idl_note = f"跨国际日期变更线 · 西行+{day_delta}天" if day_delta > 0 else "跨国际日期变更线 · 西行"
-        elif offset_delta_h <= -12.0:
-            idl_note = f"跨国际日期变更线 · 东行{day_delta}天" if day_delta < 0 else "跨国际日期变更线 · 东行同日"
+    if tkt_rec.idl_crossing_direction == "westbound" and day_delta is not None:
+        idl_note = f"跨国际日期变更线 · 西行+{day_delta}天" if day_delta > 0 else "跨国际日期变更线 · 西行"
+    elif tkt_rec.idl_crossing_direction == "eastbound" and day_delta is not None:
+        idl_note = f"跨国际日期变更线 · 东行{day_delta}天" if day_delta < 0 else "跨国际日期变更线 · 东行同日"
     if not idl_note and fd.get("date_line_crossing") is True:
         idl_note = "跨国际日期变更线"
 
@@ -2641,8 +2616,11 @@ def _build_hotel_row_plan(h: Mapping[str, Any], ctx: _PlanContext) -> tuple[dict
     elif h.get("taxes_included") is False:
         tax_parts.append("不含税/到店另付")
     if h.get("extra_taxes_per_night") is not None:
-        ea, ec = parse_money(h["extra_taxes_per_night"])
-        tax_parts.append(f"到店城市/附加税 {fmt_orig_money(ea, ec)}/晚")
+        try:
+            ea, ec = parse_money(h["extra_taxes_per_night"])
+            tax_parts.append(f"到店城市/附加税 {fmt_orig_money(ea, ec)}/晚")
+        except ValueError:
+            tax_parts.append(f"到店城市/附加税 {display(h['extra_taxes_per_night'], '')}/晚")
     city_tax_extra = display(h.get("city_tax_note") or h.get("tax_note"), "")
     if city_tax_extra and city_tax_extra not in " ".join(tax_parts):
         tax_parts.append(city_tax_extra)
@@ -3599,6 +3577,12 @@ def publish_pdf(
     5. Write optional HTML preview (`html_output`).
     6. Delegate PDF emission to `adapter.render(html_text, output, html_path=html_path)`.
     """
+    if not isinstance(bundle, Mapping):
+        if not skip_validation:
+            errors, warnings = validate_bundle(bundle)  # type: ignore[arg-type]
+            raise BundleValidationError(errors or ["trip bundle root must be a JSON object"], warnings)
+        raise BundleValidationError(["trip bundle root must be a JSON object"])
+
     raw_bundle = dict(bundle)
     if not skip_validation:
         errors, warnings = validate_bundle(raw_bundle)

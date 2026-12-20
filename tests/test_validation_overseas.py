@@ -3920,6 +3920,245 @@ class TestM2ReviewRegressionAndBypassPaths(unittest.TestCase):
             data_m["errors"],
         )
 
+    def test_scoped_risks_never_waive_unrelated_option_or_jurisdiction_guardrails(self) -> None:
+        import validate_trip_bundle
+
+        # 1. vignette_required scoped to AT / opt_not_applicable MUST NOT waive missing CH vignette
+        b_vig = make_clean_overseas_drive_bundle()
+        b_vig["transport_options"][0]["passes"] = []
+        for route in b_vig["routes"]:
+            if route.get("toll_status") == "pass_covered":
+                route["toll_status"] = "provided"
+                route.pop("pass_id", None)
+                route["toll"] = {"amount": "40", "currency": "CHF"}
+        b_vig["risks"].append(
+            {
+                "code": "vignette_required",
+                "severity": "high",
+                "jurisdiction": "AT",
+                "option_id": "opt_not_applicable",
+                "title": "Unrelated AT vignette",
+                "details": "Should not waive CH on applicable option",
+            }
+        )
+        res_vig = validate_trip_bundle.evaluate_bundle(b_vig)
+        self.assertFalse(res_vig.valid)
+        self.assertTrue(any("vignette_required" in e for e in res_vig.errors), res_vig.errors)
+
+        # Properly scoped to CH + applicable option -> passes
+        b_vig_ok = copy.deepcopy(b_vig)
+        b_vig_ok["risks"].append(
+            {
+                "code": "vignette_required",
+                "severity": "high",
+                "jurisdiction": "CH",
+                "option_id": b_vig_ok["transport_options"][0]["id"],
+                "title": "CH vignette required",
+                "details": "Buy Swiss e-vignette before crossing into CH.",
+            }
+        )
+        res_vig_ok = validate_trip_bundle.evaluate_bundle(b_vig_ok)
+        self.assertFalse(any("vignette_required" in e for e in res_vig_ok.errors), res_vig_ok.errors)
+
+        # 2. restricted_driving_zone scoped to unrelated option/jurisdiction MUST NOT waive FR/IT
+        b_rz = make_clean_overseas_drive_bundle()
+        b_rz["risks"] = [r for r in b_rz["risks"] if r.get("code") != "restricted_driving_zone"]
+        b_rz["risks"].append(
+            {
+                "code": "restricted_driving_zone",
+                "severity": "high",
+                "jurisdiction": "DE",
+                "option_id": "opt_not_applicable",
+                "title": "Unrelated DE zone",
+                "details": "Should not waive FR/IT ZTL",
+            }
+        )
+        res_rz = validate_trip_bundle.evaluate_bundle(b_rz)
+        self.assertFalse(res_rz.valid)
+        self.assertTrue(any("restricted_driving_zone" in e for e in res_rz.errors), res_rz.errors)
+
+        # 3. traffic_side_switch scoped to opt_not_applicable / GB MUST NOT waive CN -> JP switch
+        b_side = _make_jp_drive_bundle(["CN", "HK"])
+        b_side["risks"] = [r for r in b_side["risks"] if r.get("code") != "traffic_side_switch"]
+        b_side["risks"].append(
+            {
+                "code": "traffic_side_switch",
+                "severity": "high",
+                "jurisdiction": "GB",
+                "option_id": "opt_not_applicable",
+                "title": "Unrelated GB switch",
+                "details": "Should not waive JP switch",
+            }
+        )
+        res_side = validate_trip_bundle.evaluate_bundle(b_side)
+        self.assertFalse(res_side.valid)
+        self.assertTrue(any("traffic_side_switch" in e for e in res_side.errors), res_side.errors)
+
+        # 4. cross_border_rental_authorization scoped to opt_not_applicable MUST NOT waive applicable rental
+        b_cbr = make_clean_overseas_drive_bundle()
+        b_cbr["risks"] = [r for r in b_cbr["risks"] if r.get("code") != "cross_border_rental_authorization"]
+        b_cbr["risks"].append(
+            {
+                "code": "cross_border_rental_authorization",
+                "severity": "high",
+                "option_id": "opt_not_applicable",
+                "title": "Unrelated option cross-border",
+                "details": "Should not waive applicable option",
+            }
+        )
+        res_cbr = validate_trip_bundle.evaluate_bundle(b_cbr)
+        self.assertFalse(res_cbr.valid)
+        self.assertTrue(any("cross_border_rental_authorization" in e for e in res_cbr.errors), res_cbr.errors)
+
+        # 5. self_transfer_tight scoped to unrelated option/leg MUST NOT waive tight multi-segment ticket
+        b_st = make_clean_overseas_drive_bundle()
+        b_st["tickets"][0]["flight_details"] = {
+            "stops": 1,
+            "is_self_transfer": True,
+            "segments": [
+                {
+                    "depart_at": "2026-10-01T01:00:00+08:00",
+                    "arrive_at": "2026-10-01T07:00:00+04:00",
+                    "origin_code": "PVG",
+                    "destination_code": "DXB",
+                    "destination_jurisdiction": "AE",
+                },
+                {
+                    "depart_at": "2026-10-01T09:15:00+04:00",  # 135 min (< 180 min)
+                    "arrive_at": "2026-10-01T14:00:00+02:00",
+                    "origin_code": "DXB",
+                    "destination_code": "CDG",
+                    "origin_jurisdiction": "AE",
+                },
+            ],
+        }
+        b_st["risks"].append(
+            {
+                "code": "self_transfer_tight",
+                "severity": "high",
+                "option_id": "opt_not_applicable",
+                "leg_id": "leg-unrelated",
+                "title": "Unrelated self-transfer",
+                "details": "自助中转",
+            }
+        )
+        res_st = validate_trip_bundle.evaluate_bundle(b_st)
+        self.assertFalse(res_st.valid)
+        self.assertTrue(any("self-transfer" in e.lower() for e in res_st.errors), res_st.errors)
+
+        # 6. passport_jurisdiction_assumed / driver_license_jurisdiction_assumed scoped to opt_not_applicable MUST NOT waive
+        b_doc = make_clean_overseas_drive_bundle()
+        b_doc["trip"].pop("traveler_documents", None)
+        b_doc["risks"].extend(
+            [
+                {
+                    "code": "passport_jurisdiction_assumed",
+                    "severity": "medium",
+                    "option_id": "opt_not_applicable",
+                    "title": "Scoped passport assumption",
+                    "details": "护照 默认假设",
+                },
+                {
+                    "code": "driver_license_jurisdiction_assumed",
+                    "severity": "medium",
+                    "option_id": "opt_not_applicable",
+                    "title": "Scoped license assumption",
+                    "details": "驾照 默认假设",
+                },
+            ]
+        )
+        res_doc = validate_trip_bundle.evaluate_bundle(b_doc)
+        self.assertFalse(res_doc.valid)
+        self.assertTrue(any("passport_jurisdiction_assumed" in e for e in res_doc.errors), res_doc.errors)
+        self.assertTrue(any("driver_license_jurisdiction_assumed" in e for e in res_doc.errors), res_doc.errors)
+
+        # 7. toll_estimate_unverified & overseas_poi_unverified scoped to opt_not_applicable MUST NOT waive
+        b_deg = make_clean_overseas_drive_bundle()
+        b_deg["sources"].append(
+            {
+                "id": "src-ors-route-scoped",
+                "provider_id": "openrouteservice",
+                "provider": "OpenRouteService",
+                "label": "ORS Route",
+                "retrieved_at": "2026-10-01T08:00:00+02:00",
+                "attribution": "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors",
+                "details": "FR route via ORS",
+            }
+        )
+        r0 = b_deg["routes"][0]
+        r0["source_id"] = "src-ors-route-scoped"
+        r0["toll_status"] = "missing_estimate"
+        r0.pop("toll", None)
+        h0 = b_deg["hotels"][0]
+        h0.pop("poi_source_id", None)
+        b_deg["risks"].extend(
+            [
+                {
+                    "code": "toll_estimate_unverified",
+                    "severity": "medium",
+                    "route_id": r0["id"],
+                    "option_id": "opt_not_applicable",
+                    "title": "Unrelated option toll",
+                    "details": "Should not waive applicable route toll",
+                },
+                {
+                    "code": "overseas_poi_unverified",
+                    "severity": "medium",
+                    "hotel_id": h0["id"],
+                    "option_id": "opt_not_applicable",
+                    "title": "Unrelated option hotel",
+                    "details": "Should not waive applicable hotel POI",
+                },
+            ]
+        )
+        res_deg = validate_trip_bundle.evaluate_bundle(b_deg)
+        self.assertFalse(res_deg.valid)
+        self.assertTrue(any("toll_estimate_unverified" in e for e in res_deg.errors), res_deg.errors)
+        self.assertTrue(any("overseas_poi_unverified" in e for e in res_deg.errors), res_deg.errors)
+
+    def test_overseas_driving_ignores_ownership_mismatched_vehicle_symmetrically(self) -> None:
+        import validate_trip_bundle
+
+        b_mis = make_clean_overseas_drive_bundle()
+        b_mis["vehicles"][0]["ownership"] = "owned"
+        b_mis["vehicles"][0]["energy_type"] = "ev"
+        b_mis["vehicles"][0]["usable_range_km"] = 450
+        b_mis["vehicles"][0]["charge_consumption_kwh_per_100km"] = 18.0
+        for adv in b_mis["travel_prep"]["driving_advisories"]:
+            adv.pop("ev_charging_guidance", None)
+
+        res_mis = validate_trip_bundle.evaluate_bundle(b_mis)
+        self.assertFalse(res_mis.valid)
+        self.assertTrue(any("requires vehicle ownership='rental'" in e for e in res_mis.errors), res_mis.errors)
+        self.assertFalse(
+            any("ev_charging_guidance" in e for e in res_mis.errors),
+            f"Ownership-mismatched owned EV must not be adopted by overseas driving context: {res_mis.errors}",
+        )
+
+    def test_intra_overseas_trip_omitting_travel_regions_still_enforces_travel_prep(self) -> None:
+        import validate_trip_bundle
+
+        b_jp = _make_jp_drive_bundle(["JP"])
+        # Convert into a pure intra-JP trip (origin=JP, dest=JP, border_crossing=none) and omit trip.travel_regions + travel_prep
+        b_jp["trip"]["origin"] = {"name_zh": "东京", "local_name": "東京", "jurisdiction": "JP", "timezone": "Asia/Tokyo"}
+        b_jp["trip"]["destinations"] = [{"name_zh": "大阪", "local_name": "大阪", "jurisdiction": "JP", "timezone": "Asia/Tokyo"}]
+        b_jp["trip"]["border_crossing"] = {"type": "none"}
+        b_jp["trip"].pop("travel_regions", None)
+        b_jp.pop("travel_prep", None)
+        for opt in b_jp["transport_options"]:
+            opt.pop("border_crossing", None)
+            for leg in opt.get("legs") or []:
+                leg["origin"] = dict(b_jp["trip"]["origin"])
+                leg["destination"] = dict(b_jp["trip"]["destinations"][0])
+                leg["border_crossing"] = {"type": "none"}
+
+        res = validate_trip_bundle.evaluate_bundle(b_jp)
+        self.assertFalse(res.valid)
+        self.assertTrue(
+            any("travel_prep is required" in e for e in res.errors),
+            f"Intra-JP bundle omitting trip.travel_regions must still enforce travel_prep: {res.errors}",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

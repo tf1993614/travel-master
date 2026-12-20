@@ -36,7 +36,6 @@ __all__ = [
     "find_chrome",
     "html_to_text_pages",
     "pdf_hex",
-    "render_with_chrome",
     "resolve_pdf_engine",
     "sanitize_simple_pdf_text",
     "write_simple_pdf",
@@ -451,26 +450,6 @@ def _run_chrome_print_to_pdf(
     if page_count < 1:
         raise ChromeRenderError("Chrome/Chromium produced an empty 0-page PDF")
     return Path(output)
-
-
-def render_with_chrome(
-    html_path: Path,
-    output: Path,
-    *,
-    chrome_finder: Callable[[], str | None] = find_chrome,
-    timeout: float = DEFAULT_CHROME_TIMEOUT_SECONDS,
-) -> bool:
-    """Render an HTML file to PDF with headless Chrome/Chromium.
-
-    Returns `False` if Chrome/Chromium is not installed, `True` on valid PDF output,
-    or raises `ChromeRenderError` when an installed browser fails, times out, or writes
-    invalid/0-page output.
-    """
-    browser = chrome_finder()
-    if not browser:
-        return False
-    _run_chrome_print_to_pdf(browser, html_path, output, timeout=timeout)
-    return True
 
 
 class ChromePdfAdapter:
