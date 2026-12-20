@@ -48,7 +48,7 @@ class TestPlanDocumentPureSeam(unittest.TestCase):
         self.assertIsInstance(doc_v2, render_pdf.PlannedDocument)
         self.assertIsInstance(doc_v2.gates, render_pdf.LayoutGates)
         self.assertFalse(doc_v2.gates.is_overseas)
-        self.assertFalse(doc_v2.gates.overseas)
+        self.assertFalse(doc_v2.gates.is_overseas)
         self.assertFalse(doc_v2.gates.has_fx)
         self.assertFalse(doc_v2.gates.multi_tz)
         self.assertFalse(doc_v2.gates.need_ledger)
@@ -506,7 +506,30 @@ class TestPublishPdfCrossSeamAndNoDeadShims(unittest.TestCase):
             self.assertTrue(raw_pdf.startswith(b"%PDF"))
             self.assertEqual(count_pdf_pages(raw_pdf), expected_doc.total_pages)
 
+            # Case E: Non-dict root raises BundleValidationError BEFORE any disk write (Spec #3b)
+            bad_root_pdf = tmpdir / "non_dict.pdf"
+            bad_root_html = tmpdir / "non_dict.html"
+            fake_unused = FakePdfAdapter()
+            with self.assertRaises(render_pdf.BundleValidationError) as non_dict_ctx:
+                render_pdf.publish_pdf(
+                    ["not-a-dict"],  # type: ignore[arg-type]
+                    bad_root_pdf,
+                    html_output=bad_root_html,
+                    engine=fake_unused,
+                )
+            self.assertIn("trip bundle root must be a JSON object", non_dict_ctx.exception.errors)
+            self.assertFalse(bad_root_pdf.exists())
+            self.assertFalse(bad_root_html.exists())
+            self.assertEqual(fake_unused.calls, [])
+
+            # Case F: Malformed hotel extra_taxes_per_night never crashes plan_document
+            bad_tax_bundle = copy.deepcopy(bundle)
+            bad_tax_bundle["hotels"][0]["extra_taxes_per_night"] = "unparseable-tax"
+            doc_bad_tax = render_pdf.plan_document(bad_tax_bundle)
+            self.assertGreaterEqual(doc_bad_tax.total_pages, 5)
+
     def test_render_pdf_exposes_no_dead_backend_catalog_idl_or_private_risk_shims(self) -> None:
+        import pdf_backend
         import render_pdf
 
         removed_symbols = (
@@ -525,11 +548,14 @@ class TestPublishPdfCrossSeamAndNoDeadShims(unittest.TestCase):
             "FATIGUE_LABELS",
             "PROFILE_LABELS",
             "_detect_flight_idl_crossing",
+            "_parse_iso_offset_minutes",
             "_infer_risk_severity",
             "_derive_fx_component_orig",
         )
         for name in removed_symbols:
             self.assertFalse(hasattr(render_pdf, name), f"dead shim {name!r} must be removed from render_pdf.py")
+        self.assertFalse(hasattr(render_pdf.LayoutGates, "overseas"))
+        self.assertFalse(hasattr(pdf_backend, "render_with_chrome"))
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ import copy
 import json
 import sys
 from collections.abc import Mapping, Sequence
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -32,42 +32,26 @@ from trip_bundle_v2 import (  # noqa: E402
     ResolvedLeg,
     ResolvedVehicle,
     TripBundle,
+    energy_poi_kind_for_vehicle,
     is_v2_bundle,
     load_trip_bundle,
     normalize_energy_bucket,
+    parse_iso_date,
     resolve_vehicle_specs,
 )
 from v1_compat import plan_v1_energy  # noqa: E402
 
 ENERGY_PLAN_SCHEMA_VERSION_V2 = "energy_plan.v2"
-
-
-def poi_kind(vehicle: Mapping[str, Any]) -> str:
-    energy_type = str(vehicle.get("energy_type") or "").lower()
-    if energy_type in ("ev", "bev", "electric"):
-        return "charging_station"
-    if energy_type in ("phev", "hybrid"):
-        return "gas_station_or_charging_station"
-    return "gas_station"
-
-
-def _parse_iso_date(value: Any) -> date | None:
-    if not value:
-        return None
-    try:
-        return date.fromisoformat(str(value).strip())
-    except ValueError:
-        return None
+poi_kind = energy_poi_kind_for_vehicle
 
 
 def _resolve_vehicle_for_energy(vehicle: ResolvedVehicle) -> dict[str, Any]:
+    if vehicle.specs_error:
+        raise ValueError(vehicle.specs_error)
     if vehicle.specs is not None:
         resolved = copy.deepcopy(dict(vehicle.specs))
     else:
-        cleaned = copy.deepcopy(dict(vehicle.raw))
-        if vehicle.ownership == "owned" and "reserve_ratio" in cleaned and cleaned["reserve_ratio"] is None:
-            cleaned.pop("reserve_ratio")
-        resolved = resolve_vehicle_specs(cleaned)
+        resolved = resolve_vehicle_specs(copy.deepcopy(dict(vehicle.raw)))
 
     if resolved["ownership"] == "owned" and resolved.get("effective_safe_range_km") is None:
         vid = resolved.get("id", "<unknown>")
@@ -81,6 +65,12 @@ def _resolve_leg_vehicle(leg: ResolvedLeg, opt: OptionView) -> ResolvedVehicle:
     vres = leg.vehicle
     leg_label = leg.id or "<unknown>"
     if vres.status == "resolved" and vres.vehicle is not None:
+        if vres.ownership_mismatch:
+            raise ValueError(
+                f"Driving leg {leg_label!r} in option {opt.id!r} (mode={leg.mode!r}) "
+                f"requires vehicle ownership={vres.required_ownership!r}, "
+                f"got ownership={vres.vehicle.ownership!r} on vehicle {vres.vehicle.id!r}"
+            )
         return vres.vehicle
     if vres.status == "unknown_id":
         raise ValueError(
@@ -104,9 +94,6 @@ def _select_v2_options(
 ) -> tuple[str, str | None, list[OptionView]]:
     views = tb.option_views()
 
-    def _opt_applicable(view: OptionView) -> bool:
-        return (view.applicability or "applicable").strip().lower() == "applicable"
-
     raw_cc = tb.raw.get("cost_comparison")
     recommended_id = raw_cc.get("recommended_option_id") if isinstance(raw_cc, Mapping) else None
 
@@ -115,11 +102,11 @@ def _select_v2_options(
     elif recommended_id:
         primary_option_id = str(recommended_id)
     else:
-        first_applicable = next((view for view in views if _opt_applicable(view) and view.id), None)
+        first_applicable = next((view for view in views if view.is_applicable and view.id), None)
         primary_option_id = first_applicable.id if first_applicable is not None else None
 
     if all_options:
-        selected = [view for view in views if _opt_applicable(view) and view.has_driving_legs]
+        selected = [view for view in views if view.is_applicable and view.has_driving_legs]
         return "all_options", primary_option_id, selected
 
     if primary_option_id is None:
@@ -128,7 +115,7 @@ def _select_v2_options(
     primary_view = tb.option_view(primary_option_id)
     if primary_view is None:
         raise ValueError(f"Primary option {primary_option_id!r} not found in transport_options")
-    if not _opt_applicable(primary_view):
+    if not primary_view.is_applicable:
         raise ValueError(f"Primary option {primary_option_id!r} is not applicable")
 
     selected = [primary_view] if primary_view.has_driving_legs else []
@@ -158,8 +145,8 @@ def _has_overnight_charging_between(
     if prev_leg.raw.get("overnight_charging_confirmed") is True:
         return True
 
-    prev_d = _parse_iso_date(prev_date_str)
-    curr_d = _parse_iso_date(curr_date_str)
+    prev_d = parse_iso_date(prev_date_str)
+    curr_d = parse_iso_date(curr_date_str)
 
     intervening_dates: set[str] = set()
     if prev_d is not None and curr_d is not None:
@@ -218,7 +205,7 @@ def _has_overnight_charging_between(
 
     # 2. Check applicable hotels directly by [check_in, check_out) coverage (works even under --all-options)
     if intervening_dates:
-        parsed_nights = [d for d in (_parse_iso_date(s) for s in intervening_dates) if d is not None]
+        parsed_nights = [d for d in (parse_iso_date(s) for s in intervening_dates) if d is not None]
         for hotel in applicable_hotels:
             if not hotel.overnight_charging_confirmed or hotel.check_in is None or hotel.check_out is None:
                 continue

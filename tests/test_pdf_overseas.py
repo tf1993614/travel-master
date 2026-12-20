@@ -3232,7 +3232,7 @@ class TestPdfOverseasMultiScriptAndSymbols(unittest.TestCase):
     def test_chrome_renders_multiscript_cjk_and_symbols_with_1_to_1_parity(self) -> None:
         import shutil
         import subprocess
-        from pdf_backend import render_with_chrome
+        from pdf_backend import ChromePdfAdapter
 
         ensure_chrome_or_skip(self)
         with tempfile.TemporaryDirectory() as tmp:
@@ -3242,7 +3242,10 @@ class TestPdfOverseasMultiScriptAndSymbols(unittest.TestCase):
             html_text, simple_pdf, simple_pages = _render_simple(full_path, tmpdir, "multi_chrome", skip_validation=True)
             html_path = tmpdir / "multi_chrome.html"
             chrome_pdf = tmpdir / "multi_chrome_chrome.pdf"
-            self.assertTrue(render_with_chrome(html_path, chrome_pdf))
+            self.assertEqual(
+                ChromePdfAdapter().render(html_text, chrome_pdf, html_path=html_path),
+                chrome_pdf,
+            )
 
             chrome_bytes = chrome_pdf.read_bytes()
             self.assertTrue(chrome_bytes.startswith(b"%PDF"))

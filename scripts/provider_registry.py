@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections.abc import Mapping, Sequence
 from typing import Any
 from urllib.parse import urlparse
 
@@ -826,6 +827,72 @@ def is_provider_allowed(
 ) -> tuple[bool, str | None]:
     result = check_provider(raw, region=region, capability=capability, jurisdiction=jurisdiction)
     return bool(result["allowed"]), result.get("reason")
+
+
+def resolve_source_provider_id(source: Mapping[str, Any] | None) -> str | None:
+    """Resolve an allowed canonical provider_id from a Source Entry mapping, or None."""
+    if not isinstance(source, Mapping):
+        return None
+    raw = str(source.get("provider_id") or source.get("provider") or "").strip()
+    if not raw:
+        return None
+    res = resolve_provider(raw)
+    return str(res["provider_id"]) if res["status"] == "allowed" else None
+
+
+def source_covers_date(source: Mapping[str, Any] | None, forecast_date: str | None) -> bool:
+    """Return True iff a weather Source Entry explicitly covers forecast_date."""
+    if not isinstance(source, Mapping) or not forecast_date:
+        return False
+    target = str(forecast_date)
+    covered = source.get("covered_dates")
+    if isinstance(covered, (list, tuple)) and target in {str(item) for item in covered}:
+        return True
+    for key in ("forecast_date", "date"):
+        if source.get(key) and str(source.get(key)) == target:
+            return True
+    return False
+
+
+def text_mentions_provider(text_lower: str, target_pid: str) -> bool:
+    """Return True iff lowercase text mentions any >=2-char alias of target_pid."""
+    aliases = provider_aliases(target_pid)
+    return any(alias in text_lower for alias in aliases if len(alias) >= 2)
+
+
+def weather_attempt_matches_failed_provider(
+    attempt: Mapping[str, Any],
+    target_pid: str,
+    day_date_str: str,
+) -> bool:
+    """Return True iff a weather_attempts entry records a failed attempt for target_pid on day_date_str."""
+    raw = str(
+        attempt.get("provider_id")
+        or attempt.get("provider")
+        or attempt.get("tool")
+        or attempt.get("source")
+        or ""
+    ).strip()
+    if not raw:
+        return False
+    attempt_date = attempt.get("date") or attempt.get("forecast_date")
+    if attempt_date and str(attempt_date) != day_date_str:
+        return False
+    status = str(attempt.get("status") or "").strip().lower()
+    if status in {"", "success", "exact", "ok", "complete"}:
+        return False
+    if resolve_provider(raw).get("provider_id") == target_pid:
+        return True
+    return text_mentions_provider(raw.lower(), target_pid)
+
+
+def risk_mentions_provider_groups(
+    risk: Mapping[str, Any],
+    required_provider_groups: Sequence[tuple[str, ...]],
+) -> bool:
+    """Return True iff a Risk Entry's title/details mentions at least one provider from each required group."""
+    text = f"{risk.get('title', '')} {risk.get('details', '')}".lower()
+    return all(any(text_mentions_provider(text, pid) for pid in group) for group in required_provider_groups)
 
 
 def list_providers(

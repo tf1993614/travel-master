@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import math
 import re
 import sys
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -39,6 +40,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 SCHEMA_VERSION_V1 = "trip_bundle.v1"
 SCHEMA_VERSION_V2 = "trip_bundle.v2"
+COST_COMPARISON_SCHEMA_VERSION = "cost_comparison.v2"
+TIE_BREAK_MARGIN = Decimal("2.0")
 
 TRAVEL_REGION_MAINLAND = "mainland_china"
 TRAVEL_REGION_OVERSEAS = "overseas"
@@ -611,7 +614,7 @@ def derive_trip_topology(
     if return_place is not None:
         ordered_places.append(return_place)
 
-    destination_summary = " / ".join(dest["name_zh"] for dest in destinations)
+    destination_summary = " / ".join(str(dest.get("name_zh") or "") for dest in destinations)
     return {
         "trip_type": trip_type,
         "is_round_trip": trip_type == "round_trip",
@@ -712,9 +715,6 @@ def decimal_to_plain_str(dec: Decimal) -> str:
     return ("-" if sign else "") + body
 
 
-_decimal_to_plain_str = decimal_to_plain_str
-
-
 def make_money(amount: Any, currency: str) -> dict[str, str]:
     dec = parse_decimal(amount, "amount")
     code = validate_currency(currency)
@@ -795,6 +795,15 @@ def convert_money(
     return converted, snapshot
 
 
+def fx_snapshot_key(snap: Mapping[str, Any]) -> tuple[str, str, str]:
+    """Canonical deduplication key for an FX Snapshot record."""
+    return (
+        str(snap.get("base") or "").upper(),
+        str(snap.get("quote") or "").upper(),
+        str(snap.get("source_id") or ""),
+    )
+
+
 def sum_and_round_component(
     money_items: Iterable[dict[str, Any]],
     settlement_currency: str,
@@ -808,12 +817,7 @@ def sum_and_round_component(
         amt, snap = convert_money(item, quote, fx_rates, quantize=False)
         total += amt
         if snap is not None:
-            key = (
-                str(snap.get("base") or "").upper(),
-                str(snap.get("quote") or "").upper(),
-                str(snap.get("source_id") or ""),
-            )
-            used_by_key.setdefault(key, snap)
+            used_by_key.setdefault(fx_snapshot_key(snap), snap)
     return round_money_amount(total, quote), list(used_by_key.values())
 
 
@@ -829,6 +833,22 @@ def normalize_energy_bucket(energy_type: str | None) -> str:
     if text in ("hybrid", "phev"):
         return "hybrid"
     return "gasoline"
+
+
+def energy_poi_kind_for_vehicle(vehicle: Mapping[str, Any] | ResolvedVehicle | None) -> str:
+    """Return canonical energy POI kind ('charging_station', 'gas_station_or_charging_station', or 'gas_station')."""
+    if isinstance(vehicle, ResolvedVehicle):
+        raw_energy: Any = vehicle.energy_type
+    elif isinstance(vehicle, Mapping):
+        raw_energy = vehicle.get("energy_type")
+    else:
+        raw_energy = None
+    bucket = normalize_energy_bucket(str(raw_energy) if raw_energy is not None else None)
+    if bucket == "ev":
+        return "charging_station"
+    if bucket == "hybrid":
+        return "gas_station_or_charging_station"
+    return "gas_station"
 
 
 def infer_rental_vehicle_class(travelers: int, *, bulky_luggage: bool = False) -> str:
@@ -866,7 +886,8 @@ def resolve_vehicle_specs(vehicle: dict[str, Any]) -> dict[str, Any]:
             missing.append("usable_range_km")
             safe_range = None
         else:
-            reserve = float(resolved.get("reserve_ratio", 0.20))
+            raw_reserve = resolved.get("reserve_ratio")
+            reserve = 0.20 if raw_reserve in (None, "") else float(raw_reserve)
             if not 0 <= reserve < 0.8:
                 raise ValueError("vehicle.reserve_ratio must be between 0 and 0.8")
             resolved["usable_range_km"] = float(usable)
@@ -1151,9 +1172,13 @@ def _opt_str(value: Any) -> str | None:
 def _safe_int(value: Any) -> int | None:
     if value in (None, "") or isinstance(value, bool):
         return None
+    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+        return None
+    if isinstance(value, Decimal) and not value.is_finite():
+        return None
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -1176,7 +1201,8 @@ def _safe_decimal(value: Any) -> Decimal | None:
         return None
 
 
-def _safe_iso_date(value: Any) -> date | None:
+def parse_iso_date(value: Any) -> date | None:
+    """Safely parse a YYYY-MM-DD string into a date object, returning None on invalid/missing values."""
     text = _opt_str(value)
     if not text:
         return None
@@ -1184,6 +1210,30 @@ def _safe_iso_date(value: Any) -> date | None:
         return date.fromisoformat(text)
     except ValueError:
         return None
+
+
+_safe_iso_date = parse_iso_date
+
+
+def parse_iso_offset_minutes(iso_ts: Any) -> int | None:
+    """Parse an ISO-8601 timestamp's UTC offset in minutes, or None when naive/invalid."""
+    text = _opt_str(iso_ts)
+    if not text:
+        return None
+    normalized = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
+    try:
+        dt = datetime.fromisoformat(normalized)
+    except ValueError:
+        match = re.search(r"([+-])(\d{2}):(\d{2})$", text)
+        if not match:
+            return None
+        sign, hh, mm = match.groups()
+        total = int(hh) * 60 + int(mm)
+        return -total if sign == "-" else total
+    off = dt.utcoffset()
+    if off is None:
+        return None
+    return int(off.total_seconds() // 60)
 
 
 def _safe_iso_utc(value: Any) -> tuple[datetime | None, str | None]:
@@ -1414,6 +1464,13 @@ class ResolvedTicket:
     depart_at_error: str | None
     arrive_at_error: str | None
     is_overnight: bool
+    depart_local_date: date | None
+    arrive_local_date: date | None
+    local_day_delta: int | None
+    depart_offset_min: int | None
+    arrive_offset_min: int | None
+    utc_offset_delta_hours: float | None
+    idl_crossing_direction: str | None
     raw: Mapping[str, Any]
 
 
@@ -1607,6 +1664,7 @@ class ResolvedLeg:
     is_driving: bool
     is_trunk: bool
     is_hub_transfer: bool
+    rental_vehicle_key: str | None
     raw: Mapping[str, Any]
 
 
@@ -1746,6 +1804,7 @@ class OptionView:
         date: str | None = None,
         jurisdiction: str | None = None,
         min_severity: str | None = None,
+        require_scope_coverage: bool = False,
     ) -> tuple[ResolvedRisk, ...]:
         return self.bundle.matching_risks(
             codes,
@@ -1759,6 +1818,7 @@ class OptionView:
             date=date,
             jurisdiction=jurisdiction,
             min_severity=min_severity,
+            require_scope_coverage=require_scope_coverage,
         )
 
     def has_risk(
@@ -1774,6 +1834,7 @@ class OptionView:
         date: str | None = None,
         jurisdiction: str | None = None,
         min_severity: str | None = None,
+        require_scope_coverage: bool = True,
     ) -> bool:
         return bool(
             self.matching_risks(
@@ -1787,6 +1848,7 @@ class OptionView:
                 date=date,
                 jurisdiction=jurisdiction,
                 min_severity=min_severity,
+                require_scope_coverage=require_scope_coverage,
             )
         )
 
@@ -1820,14 +1882,18 @@ class OptionView:
                     leg_to_day.setdefault(lid, (dp.day_index, dp.date_str))
                 driving = dp.raw.get("driving")
                 if isinstance(driving, Mapping):
-                    for lid in driving.get("leg_ids") or ():
-                        if lid:
-                            leg_to_day.setdefault(str(lid), (dp.day_index, dp.date_str))
+                    raw_d_legs = driving.get("leg_ids")
+                    if isinstance(raw_d_legs, (list, tuple)):
+                        for lid in raw_d_legs:
+                            if lid:
+                                leg_to_day.setdefault(str(lid), (dp.day_index, dp.date_str))
                     if driving.get("route_id"):
                         route_to_day.setdefault(str(driving["route_id"]), (dp.day_index, dp.date_str))
-                    for rid in driving.get("route_ids") or ():
-                        if rid:
-                            route_to_day.setdefault(str(rid), (dp.day_index, dp.date_str))
+                    raw_d_routes = driving.get("route_ids")
+                    if isinstance(raw_d_routes, (list, tuple)):
+                        for rid in raw_d_routes:
+                            if rid:
+                                route_to_day.setdefault(str(rid), (dp.day_index, dp.date_str))
 
             if day_idx is None or day_date is None:
                 inferred = (
@@ -1917,9 +1983,26 @@ def _build_vehicle(entry: Mapping[str, Any], idx: int, vid: str) -> ResolvedVehi
 def _build_ticket(entry: Mapping[str, Any], idx: int, tid: str) -> ResolvedTicket:
     dep_utc, dep_err = _safe_iso_utc(entry.get("depart_at"))
     arr_utc, arr_err = _safe_iso_utc(entry.get("arrive_at"))
-    dep_str = str(entry.get("depart_at") or "")
-    arr_str = str(entry.get("arrive_at") or "")
+    dep_str = str(entry.get("depart_at") or "").strip()
+    arr_str = str(entry.get("arrive_at") or "").strip()
     is_overnight = len(dep_str) >= 10 and len(arr_str) >= 10 and arr_str[:10] > dep_str[:10]
+    dep_local_date = parse_iso_date(dep_str[:10]) if len(dep_str) >= 10 else None
+    arr_local_date = parse_iso_date(arr_str[:10]) if len(arr_str) >= 10 else None
+    local_day_delta = (
+        (arr_local_date - dep_local_date).days
+        if (dep_local_date is not None and arr_local_date is not None)
+        else None
+    )
+    dep_off_min = parse_iso_offset_minutes(dep_str)
+    arr_off_min = parse_iso_offset_minutes(arr_str)
+    utc_offset_delta_hours: float | None = None
+    idl_direction: str | None = None
+    if dep_off_min is not None and arr_off_min is not None:
+        utc_offset_delta_hours = (arr_off_min - dep_off_min) / 60.0
+        if utc_offset_delta_hours >= 12.0:
+            idl_direction = "westbound"
+        elif utc_offset_delta_hours <= -12.0:
+            idl_direction = "eastbound"
     dur = _safe_duration_int(entry.get("duration_min"))
     return ResolvedTicket(
         id=tid,
@@ -1931,6 +2014,13 @@ def _build_ticket(entry: Mapping[str, Any], idx: int, tid: str) -> ResolvedTicke
         depart_at_error=dep_err,
         arrive_at_error=arr_err,
         is_overnight=is_overnight,
+        depart_local_date=dep_local_date,
+        arrive_local_date=arr_local_date,
+        local_day_delta=local_day_delta,
+        depart_offset_min=dep_off_min,
+        arrive_offset_min=arr_off_min,
+        utc_offset_delta_hours=utc_offset_delta_hours,
+        idl_crossing_direction=idl_direction,
         raw=entry,
     )
 
@@ -2185,6 +2275,15 @@ def _derive_trip_regions_safe(trip: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(r for r in TRAVEL_REGIONS if r in regions_set)
 
 
+def _sanitize_place_for_border(place: Mapping[str, Any]) -> dict[str, Any]:
+    raw_name = place.get("name_zh")
+    return {
+        "jurisdiction": place.get("jurisdiction"),
+        "name_zh": raw_name if isinstance(raw_name, str) else str(raw_name or ""),
+        "code": place.get("code"),
+    }
+
+
 def _derive_trip_border_crossing_type_safe(trip: Mapping[str, Any]) -> str:
     raw_bc = trip.get("border_crossing")
     if isinstance(raw_bc, Mapping):
@@ -2202,12 +2301,14 @@ def _derive_trip_border_crossing_type_safe(trip: Mapping[str, Any]) -> str:
                 if ret is None:
                     return_to_arg = None
                 elif isinstance(ret, Mapping) and _safe_jurisdiction(ret.get("jurisdiction")):
-                    return_to_arg = ret
+                    return_to_arg = _sanitize_place_for_border(ret)
             try:
-                return derive_trip_border_crossing(dict(origin), [dict(d) for d in valid_dests], return_to=return_to_arg)[
-                    "type"
-                ]
-            except ValueError:
+                return derive_trip_border_crossing(
+                    _sanitize_place_for_border(origin),
+                    [_sanitize_place_for_border(d) for d in valid_dests],
+                    return_to=return_to_arg,
+                )["type"]
+            except (ValueError, KeyError, TypeError):
                 pass
     return "none"
 
@@ -2477,6 +2578,14 @@ def _build_leg_geo(
     )
 
 
+def _rental_vehicle_key(mode: str, vres: VehicleResolution, req_vid: str | None) -> str | None:
+    if mode != "rental_car":
+        return None
+    if vres.status == "resolved" and not vres.ownership_mismatch and vres.vehicle is not None and vres.vehicle.id:
+        return vres.vehicle.id
+    return req_vid or "__default_rental__"
+
+
 def _resolve_basic_leg(
     entry: Mapping[str, Any],
     idx: int,
@@ -2486,6 +2595,7 @@ def _resolve_basic_leg(
     routes: IndexedPool[ResolvedRoute],
     tickets: IndexedPool[ResolvedTicket],
     vehicle_res: VehicleResolution,
+    rental_vehicle_key: str | None,
     connection: LegConnection | None,
     buffer: LegBuffer,
     geo: LegGeo,
@@ -2532,6 +2642,7 @@ def _resolve_basic_leg(
         is_driving=mode in DRIVING_MODES,
         is_trunk=role in TRUNK_ROLES,
         is_hub_transfer=role in HUB_TRANSFER_ROLES,
+        rental_vehicle_key=rental_vehicle_key,
         raw=entry,
     )
 
@@ -2563,19 +2674,17 @@ def _build_option(
 
     # Pre-resolve vehicle per leg and group rental_car handover bounds by resolved vehicle key
     veh_resolutions: list[VehicleResolution] = []
+    rental_vkeys: list[str | None] = []
     rental_by_vkey: dict[str, list[tuple[int, str]]] = {}
     for pos, (l_idx, lid, leg_raw) in enumerate(raw_leg_tuples):
         mode = str(leg_raw.get("mode") or "").strip()
         req_vid = _opt_str(leg_raw.get("vehicle_id"))
         vres = _resolve_leg_vehicle_strict(mode, req_vid, vehicles)
         veh_resolutions.append(vres)
-        if mode == "rental_car":
+        vkey = _rental_vehicle_key(mode, vres, req_vid)
+        rental_vkeys.append(vkey)
+        if vkey is not None:
             eff_lid = lid or f"leg-{l_idx + 1}"
-            vkey = (
-                vres.vehicle.id
-                if (vres.vehicle is not None and vres.vehicle.id)
-                else (req_vid or "__default_rental__")
-            )
             rental_by_vkey.setdefault(vkey, []).append((pos, eff_lid))
 
     rental_bounds: dict[str, tuple[str, str]] = {}
@@ -2618,6 +2727,7 @@ def _build_option(
             routes=routes,
             tickets=tickets,
             vehicle_res=veh_resolutions[pos],
+            rental_vehicle_key=rental_vkeys[pos],
             connection=connections.get(l_idx),
             buffer=buf,
             geo=geo,
@@ -2644,12 +2754,13 @@ def _build_option(
     app_hotels = tuple(h for h in hotels.items if h.applies_to(oid))
     app_fees = tuple(f for f in trip_fees.items if f.applies_to(oid))
     overnight_count = sum(1 for lg in legs_pool.items if lg.is_overnight)
+    norm_applicability = str(entry.get("applicability") or "").strip().lower() or "applicable"
     return ResolvedOption(
         id=oid,
         index=idx,
         name=str(entry.get("name") or ""),
         template=str(entry.get("template") or ""),
-        applicability=str(entry.get("applicability") or ""),
+        applicability=norm_applicability,
         not_applicable_reason=_opt_str(entry.get("not_applicable_reason")),
         legs=legs_pool,
         passes=passes_pool,
@@ -2780,8 +2891,14 @@ class TripBundle:
         date: str | None = None,
         jurisdiction: str | None = None,
         min_severity: str | None = None,
+        require_scope_coverage: bool = False,
     ) -> tuple[ResolvedRisk, ...]:
-        """Return Risk Entries matching explicit canonical code(s), wildcard scopes, and min_severity."""
+        """Return Risk Entries matching explicit canonical code(s), scopes, and min_severity.
+
+        When `require_scope_coverage=True` (default for waiver checks via `has_risk`), an unscoped
+        field on a Risk Entry (`None`) acts as a wildcard covering any target, whereas an explicitly
+        scoped field on a Risk Entry NEVER widens to cover an unscoped (`None`) or mismatched query.
+        """
         wanted_codes: set[str] | None = None
         if codes is not None:
             if isinstance(codes, str):
@@ -2799,8 +2916,24 @@ class TripBundle:
                 raise ValueError(f"invalid min_severity: {min_severity!r}")
             min_rank = RISK_SEVERITY_RANK[sev_key]
 
-        wanted_jur = _safe_jurisdiction(jurisdiction) if jurisdiction is not None else None
+        wanted_jur: str | None = None
+        if jurisdiction is not None:
+            wanted_jur = _safe_jurisdiction(jurisdiction)
+            if wanted_jur is None:
+                raise ValueError(f"invalid jurisdiction filter: {jurisdiction!r}")
         wanted_day = int(day_index) if day_index is not None else None
+
+        scope_targets: tuple[tuple[Any, str], ...] = (
+            (option_id or None, "option_id"),
+            (vehicle_id or None, "vehicle_id"),
+            (leg_id or None, "leg_id"),
+            (route_id or None, "route_id"),
+            (ticket_id or None, "ticket_id"),
+            (hotel_id or None, "hotel_id"),
+            (wanted_day, "day_index"),
+            (date or None, "date"),
+            (wanted_jur, "jurisdiction"),
+        )
 
         matched: list[ResolvedRisk] = []
         for risk in self.risks.items:
@@ -2808,25 +2941,19 @@ class TripBundle:
                 continue
             if min_rank is not None and risk.severity_rank < min_rank:
                 continue
-            if option_id and risk.option_id and risk.option_id != option_id:
-                continue
-            if vehicle_id and risk.vehicle_id and risk.vehicle_id != vehicle_id:
-                continue
-            if leg_id and risk.leg_id and risk.leg_id != leg_id:
-                continue
-            if route_id and risk.route_id and risk.route_id != route_id:
-                continue
-            if ticket_id and risk.ticket_id and risk.ticket_id != ticket_id:
-                continue
-            if hotel_id and risk.hotel_id and risk.hotel_id != hotel_id:
-                continue
-            if wanted_day is not None and risk.day_index is not None and risk.day_index != wanted_day:
-                continue
-            if date and risk.date and risk.date != date:
-                continue
-            if wanted_jur and risk.jurisdiction and risk.jurisdiction != wanted_jur:
-                continue
-            matched.append(risk)
+            scope_ok = True
+            for query_val, attr in scope_targets:
+                risk_val = getattr(risk, attr)
+                if require_scope_coverage:
+                    if risk_val is not None and risk_val != query_val:
+                        scope_ok = False
+                        break
+                else:
+                    if query_val is not None and risk_val is not None and risk_val != query_val:
+                        scope_ok = False
+                        break
+            if scope_ok:
+                matched.append(risk)
         return tuple(matched)
 
     def has_risk(
@@ -2843,8 +2970,9 @@ class TripBundle:
         date: str | None = None,
         jurisdiction: str | None = None,
         min_severity: str | None = None,
+        require_scope_coverage: bool = True,
     ) -> bool:
-        """Return True iff at least one Risk Entry matches the explicit code, wildcard scope, and severity."""
+        """Return True iff a Risk Entry covers the target scope with the required code and severity."""
         return bool(
             self.matching_risks(
                 codes,
@@ -2858,6 +2986,7 @@ class TripBundle:
                 date=date,
                 jurisdiction=jurisdiction,
                 min_severity=min_severity,
+                require_scope_coverage=require_scope_coverage,
             )
         )
 
@@ -2919,12 +3048,7 @@ class TripBundle:
                     continue
                 subtotal += converted
                 if snap is not None:
-                    key = (
-                        str(snap.get("base") or "").upper(),
-                        str(snap.get("quote") or "").upper(),
-                        str(snap.get("source_id") or ""),
-                    )
-                    used_fx.setdefault(key, snap)
+                    used_fx.setdefault(fx_snapshot_key(snap), snap)
             return round_money_amount(subtotal, quote)
 
         components: dict[str, str] = {}
@@ -3063,6 +3187,9 @@ class TripBundle:
             for opt_raw in raw_opts:
                 if not isinstance(opt_raw, Mapping):
                     continue
+                opt_app = str(opt_raw.get("applicability") or "").strip().lower() or "applicable"
+                if opt_app != "applicable":
+                    continue
                 opt_legs = opt_raw.get("legs")
                 if not isinstance(opt_legs, list):
                     continue
@@ -3189,6 +3316,491 @@ class TripBundle:
 def load_trip_bundle(raw: Any) -> TripBundle:
     """Crash-proof entry point returning an immutable single-pass indexed TripBundle."""
     return TripBundle.from_raw(raw)
+
+
+# ---------------------------------------------------------------------------
+# Shared Preference Profile, Option Metrics & Multidimensional Scoring (ADR-0002)
+# ---------------------------------------------------------------------------
+
+
+def _round1(value: float | Decimal) -> float:
+    dec = value if isinstance(value, Decimal) else Decimal(str(value))
+    return float(dec.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def _fmt_duration_zh(minutes: int) -> str:
+    total = max(0, int(minutes))
+    hours, mins = divmod(total, 60)
+    if hours and mins:
+        return f"{hours}小时{mins}分钟"
+    if hours:
+        return f"{hours}小时"
+    return f"{mins}分钟"
+
+
+def _dedupe_preserve_order(items: Sequence[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def resolve_priority_profile(tb: TripBundle) -> tuple[str, dict[str, int]]:
+    """Resolve the active Preference Profile and its weights from TripBundle preferences."""
+    prefs = tb.preferences_raw
+    raw_priority = prefs.get("priority")
+    if raw_priority in (None, ""):
+        budget_tier = str(prefs.get("budget_tier") or "").strip().lower()
+        priority_profile = "budget_first" if budget_tier == "economy" else "balanced"
+    else:
+        priority_profile = str(raw_priority).strip()
+        if priority_profile not in PREFERENCE_PROFILES:
+            raise ValueError(
+                f"preferences.priority must be one of {PREFERENCE_PROFILES}, got {priority_profile!r}"
+            )
+    return priority_profile, dict(PREFERENCE_WEIGHTS[priority_profile])
+
+
+def _driving_fatigue_tier(max_daily_driving_min: int, total_driving_min: int, total_driving_km: Decimal) -> str:
+    if total_driving_min <= 0 and total_driving_km <= 0:
+        return "none"
+    if max_daily_driving_min > 480:
+        return "extreme"
+    if max_daily_driving_min > 360:
+        return "high"
+    if max_daily_driving_min > 240 or total_driving_min > 360:
+        return "moderate"
+    return "low"
+
+
+def evaluate_option_metrics(opt: OptionView) -> tuple[dict[str, Any], list[str], bool]:
+    """Compute objective non-cost metrics solely from option legs & fact pools (never reads daily_plans)."""
+    opt_id = opt.id or "<unknown>"
+    legs = opt.legs.items
+    missing: list[str] = []
+    has_valid_duration = True
+
+    door_to_door_min = 0
+    in_destination_driving_min = 0
+    total_driving_min = 0
+    total_driving_km = Decimal("0")
+    daily_driving_buckets: dict[tuple[str, Any], int] = {}
+    transfer_count = 0
+    self_transfer_count = 0
+    rental_vkeys_with_explicit_buffer: set[str] = set()
+
+    for idx, leg in enumerate(legs):
+        leg_id = leg.id or f"leg-{leg.index + 1}"
+        dur = leg.duration_min
+        if dur is None:
+            if leg.is_trunk or leg.is_hub_transfer or leg.is_driving:
+                missing.append(f"{opt_id} leg {leg_id} duration_min")
+                if leg.is_trunk or leg.is_hub_transfer:
+                    has_valid_duration = False
+        else:
+            if leg.is_trunk or leg.is_hub_transfer:
+                door_to_door_min += dur
+            if leg.is_driving:
+                total_driving_min += dur
+                if leg.role == "in_destination":
+                    in_destination_driving_min += dur
+                if leg.local_day_index is not None:
+                    b_key: tuple[str, Any] = ("day", leg.local_day_index)
+                elif leg.local_date is not None:
+                    b_key = ("date", leg.local_date)
+                else:
+                    b_key = ("leg", idx)
+                daily_driving_buckets[b_key] = daily_driving_buckets.get(b_key, 0) + dur
+
+        if leg.is_driving and leg.route is not None and leg.route.distance_km is not None:
+            if leg.route.distance_km > 0:
+                total_driving_km += leg.route.distance_km
+
+        if leg.mode == "rental_car":
+            if leg.buffer.explicit_buffer_min is not None:
+                door_to_door_min += max(0, leg.buffer.explicit_buffer_min)
+                if leg.rental_vehicle_key is not None:
+                    rental_vkeys_with_explicit_buffer.add(leg.rental_vehicle_key)
+        elif leg.is_trunk or leg.is_hub_transfer:
+            if leg.buffer.explicit_buffer_min is not None:
+                door_to_door_min += max(0, leg.buffer.explicit_buffer_min)
+            else:
+                door_to_door_min += leg.buffer.default_costing_buffer_min
+
+        if leg.connection is not None and leg.connection.effective_wait_min is not None:
+            door_to_door_min += leg.connection.effective_wait_min
+
+        if leg.ticket is not None and isinstance(leg.ticket.raw.get("flight_details"), Mapping):
+            fd = leg.ticket.raw["flight_details"]
+            stops = int(fd.get("stops") or 0)
+            segments = fd.get("segments")
+            if stops == 0 and isinstance(segments, list) and len(segments) > 1:
+                stops = len(segments) - 1
+            if stops > 0:
+                transfer_count += stops
+            if fd.get("is_self_transfer") is True:
+                if stops > 0:
+                    self_transfer_count += stops
+                else:
+                    transfer_count += 1
+                    self_transfer_count += 1
+
+        if idx > 0:
+            if leg.connection is not None and leg.connection.is_explicit:
+                transfer_count += 1
+                if leg.connection.is_self_transfer:
+                    self_transfer_count += 1
+            else:
+                prev_leg = legs[idx - 1]
+                if prev_leg.role in {"outbound", "return"} and leg.role == prev_leg.role:
+                    transfer_count += 1
+
+    rental_buf = int(default_leg_buffer_spec("rental_car", "none")["total_min"])
+    for _vkey in sorted(set(opt.rental_handover_bounds) - rental_vkeys_with_explicit_buffer):
+        door_to_door_min += rental_buf
+
+    max_daily_driving_min = max(daily_driving_buckets.values(), default=0)
+    fatigue = _driving_fatigue_tier(max_daily_driving_min, total_driving_min, total_driving_km)
+
+    metrics = {
+        "door_to_door_min": door_to_door_min,
+        "in_destination_driving_min": in_destination_driving_min,
+        "transfer_count": transfer_count,
+        "self_transfer_count": self_transfer_count,
+        "total_driving_min": total_driving_min,
+        "total_driving_km": float(round(total_driving_km, 1)),
+        "max_daily_driving_min": max_daily_driving_min,
+        "driving_fatigue": fatigue,
+    }
+    return metrics, missing, has_valid_duration
+
+
+def _driving_comfort_score(max_daily_driving_min: int, total_driving_min: int) -> float:
+    peak = float(max_daily_driving_min)
+    total = float(total_driving_min)
+    if total <= 0.0:
+        return 100.0
+    if peak <= 120.0:
+        base = 100.0 - (peak / 120.0) * 10.0
+    elif peak <= 240.0:
+        base = 90.0 - ((peak - 120.0) / 120.0) * 15.0
+    elif peak <= 360.0:
+        base = 75.0 - ((peak - 240.0) / 120.0) * 30.0
+    elif peak <= 480.0:
+        base = 45.0 - ((peak - 360.0) / 120.0) * 30.0
+    else:
+        base = max(0.0, 15.0 - ((peak - 480.0) / 120.0) * 15.0)
+    cum_penalty = min(10.0, max(0.0, (total - 360.0) / 60.0))
+    return max(0.0, base - cum_penalty)
+
+
+def _build_all_incomplete_outcome(
+    incomplete_applicable: list[dict[str, Any]],
+    meta_by_id: dict[str, dict[str, Any]],
+) -> tuple[str, None, list[dict[str, Any]], dict[str, Any]]:
+    blocked_contenders: list[dict[str, Any]] = []
+    reasons: list[str] = []
+    for inc in incomplete_applicable:
+        inc["is_blocked_contender"] = True
+        meta = meta_by_id[inc["option_id"]]
+        no_lower_bound = meta["missing_trunk_leg"] or meta["has_missing_fx"]
+        blocked_contenders.append(
+            {
+                "option_id": inc["option_id"],
+                "name": inc["name"],
+                "known_lower_bound": None if no_lower_bound else inc["total"],
+                "door_to_door_min": inc["metrics"]["door_to_door_min"] if meta["has_valid_duration"] else None,
+                "triggers": ["all_incomplete"],
+                "missing_required": inc["missing_required"],
+                "reason": f"缺失必选项：{'、'.join(inc['missing_required'])}，无法参与正式推荐。",
+            }
+        )
+        reasons.append(f"「{inc['name']}」缺失：{'、'.join(inc['missing_required'])}。")
+
+    headline = (
+        "当前无完整可推荐方案（所有适用方案均存在缺失必选费用或关键参数），请补齐缺项后再做正式推荐。"
+        if incomplete_applicable
+        else "当前无适用交通方案。"
+    )
+    summary = {
+        "headline_zh": headline,
+        "reasons_zh": reasons,
+        "vs_lowest_cost": None,
+        "vs_fastest": None,
+    }
+    return "blocked_incomplete", None, blocked_contenders, summary
+
+
+def _evaluate_blocked_contenders(
+    incomplete_applicable: list[dict[str, Any]],
+    meta_by_id: dict[str, dict[str, Any]],
+    winner: dict[str, Any],
+    settlement_currency: str,
+) -> list[dict[str, Any]]:
+    winner_cost = Decimal(winner["total"])
+    winner_dur = int(winner["metrics"]["door_to_door_min"])
+    blocked_contenders: list[dict[str, Any]] = []
+
+    for inc in incomplete_applicable:
+        meta = meta_by_id[inc["option_id"]]
+        no_lower_bound = meta["missing_trunk_leg"] or meta["has_missing_fx"]
+        inc_cost = Decimal(inc["total"])
+        inc_dur = int(inc["metrics"]["door_to_door_min"])
+
+        triggers: list[str] = []
+        reason_parts: list[str] = []
+        if no_lower_bound or not meta["has_valid_duration"]:
+            triggers.append("missing_lower_bound")
+            reason_parts.append("缺少关键干线、时长或汇率快照，无法建立有效下界")
+        if not no_lower_bound and inc_cost <= winner_cost:
+            triggers.append("lower_bound_cost")
+            reason_parts.append(
+                f"已知下界成本（{inc['total']} {settlement_currency}）不高于主推方案（{winner['total']} {settlement_currency}）"
+            )
+        if meta["has_valid_duration"] and inc_dur < winner_dur:
+            triggers.append("faster_duration")
+            reason_parts.append(
+                f"已知门到门耗时（{_fmt_duration_zh(inc_dur)}）短于主推方案（{_fmt_duration_zh(winner_dur)}）"
+            )
+
+        if triggers:
+            inc["is_blocked_contender"] = True
+            reason_zh = "；".join(reason_parts) + f"；缺失：{'、'.join(inc['missing_required'])}。"
+            blocked_contenders.append(
+                {
+                    "option_id": inc["option_id"],
+                    "name": inc["name"],
+                    "known_lower_bound": None if no_lower_bound else inc["total"],
+                    "door_to_door_min": inc_dur if meta["has_valid_duration"] else None,
+                    "triggers": triggers,
+                    "missing_required": inc["missing_required"],
+                    "reason": reason_zh,
+                }
+            )
+    return blocked_contenders
+
+
+def _assign_option_badges(
+    scored: list[dict[str, Any]],
+    *,
+    winner_id: str,
+    rec_status: str,
+    min_cost: Decimal,
+    min_dur: int,
+) -> None:
+    for opt in scored:
+        badges: list[str] = []
+        if opt["option_id"] == winner_id:
+            if rec_status == "conditional":
+                badges.append("条件推荐")
+            elif rec_status == "estimated_recommended":
+                badges.append("估算推荐")
+            else:
+                badges.append("综合推荐")
+        if Decimal(opt["total"]) == min_cost:
+            badges.append("最低总价")
+        if int(opt["metrics"]["door_to_door_min"]) == min_dur:
+            badges.append("最快门到门")
+        if opt["metrics"]["driving_fatigue"] == "none":
+            badges.append("免驾车")
+        if opt["metrics"]["transfer_count"] == 0 and opt["metrics"]["self_transfer_count"] == 0:
+            badges.append("零中转")
+        if opt["status"] == "estimated":
+            badges.append("区间估算")
+        opt["scores"]["badges"] = _dedupe_preserve_order(badges)
+
+
+def _build_recommendation_summary(
+    scored: list[dict[str, Any]],
+    winner: dict[str, Any],
+    tie_band: list[dict[str, Any]],
+    blocked_contenders: list[dict[str, Any]],
+    *,
+    rec_status: str,
+    priority_profile: str,
+    settlement_currency: str,
+) -> dict[str, Any]:
+    winner_id = winner["option_id"]
+    winner_cost = Decimal(winner["total"])
+    winner_dur = int(winner["metrics"]["door_to_door_min"])
+    profile_zh = PROFILE_LABELS_ZH.get(priority_profile, priority_profile)
+    status_prefix = {
+        "conditional": "条件推荐",
+        "estimated_recommended": "区间估算推荐",
+        "recommended": "综合推荐",
+    }[rec_status]
+
+    total_disp = f"{winner['total']} {settlement_currency}"
+    if winner.get("total_range"):
+        tr = winner["total_range"]
+        total_disp += f"（区间 {tr['min']}–{tr['max']} {settlement_currency}）"
+
+    headline = (
+        f"{status_prefix}「{winner['name']}」（{profile_zh}，综合分 {winner['scores']['total']:.1f}，"
+        f"估算总额 {total_disp}）"
+    )
+    if blocked_contenders:
+        bc_names = "、".join(bc["name"] for bc in blocked_contenders)
+        headline += f"；存在 {len(blocked_contenders)} 个未补全潜在竞争方案（{bc_names}）。"
+    else:
+        headline += "。"
+
+    w_sc = winner["scores"]
+    w_m = winner["metrics"]
+    reasons_zh = [
+        (
+            f"在「{profile_zh}」权重下综合得分 {w_sc['total']:.1f}（成本 {w_sc['cost']:.1f} / "
+            f"耗时 {w_sc['duration']:.1f} / 中转 {w_sc['transfers']:.1f} / 驾驶轻松度 {w_sc['driving_comfort']:.1f}）。"
+        ),
+        (
+            f"门到门耗时约 {_fmt_duration_zh(winner_dur)}，中转 {w_m['transfer_count']} 次"
+            f"（自助中转 {w_m['self_transfer_count']} 次），驾驶疲劳等级为{FATIGUE_LABELS_ZH.get(w_m['driving_fatigue'], w_m['driving_fatigue'])}。"
+        ),
+    ]
+    if len(tie_band) > 1:
+        reasons_zh.append(
+            f"前 {len(tie_band)} 名分差在 2.0 分以内，按「完整优先 > 更低总成本 > 更短门到门耗时 > 字典序」确定胜出。"
+        )
+    for bc in blocked_contenders:
+        reasons_zh.append(f"条件提醒：潜在竞争方案「{bc['name']}」{bc['reason']}")
+
+    cheapest = min(scored, key=lambda o: (Decimal(o["total"]), o["option_id"]))
+    if cheapest["option_id"] == winner_id or Decimal(cheapest["total"]) == winner_cost:
+        vs_lowest_cost = f"为当前全部可比方案中总价最低方案（{winner['total']} {settlement_currency}）。"
+    else:
+        diff_cost = format_money_amount(winner_cost - Decimal(cheapest["total"]), settlement_currency)
+        vs_lowest_cost = (
+            f"比最低总价方案「{cheapest['name']}」（{cheapest['total']} {settlement_currency}）高 {diff_cost} {settlement_currency}。"
+        )
+
+    fastest = min(scored, key=lambda o: (int(o["metrics"]["door_to_door_min"]), o["option_id"]))
+    fastest_dur = int(fastest["metrics"]["door_to_door_min"])
+    if fastest["option_id"] == winner_id or fastest_dur == winner_dur:
+        vs_fastest = f"为当前全部可比方案中门到门耗时最短方案（{_fmt_duration_zh(winner_dur)}）。"
+    else:
+        vs_fastest = (
+            f"比最快门到门方案「{fastest['name']}」（{_fmt_duration_zh(fastest_dur)}）多耗时 {_fmt_duration_zh(winner_dur - fastest_dur)}。"
+        )
+
+    return {
+        "headline_zh": headline,
+        "reasons_zh": reasons_zh,
+        "vs_lowest_cost": vs_lowest_cost,
+        "vs_fastest": vs_fastest,
+    }
+
+
+def score_and_recommend(
+    options: list[dict[str, Any]],
+    meta_by_id: dict[str, dict[str, Any]],
+    *,
+    settlement_currency: str,
+    priority_profile: str,
+    weights: dict[str, int],
+) -> tuple[str, str | None, list[dict[str, Any]], dict[str, Any]]:
+    """Score complete/estimated options, evaluate Blocked Contenders, and build Chinese recommendation summary."""
+    scored = [opt for opt in options if opt["status"] in ("complete", "estimated")]
+    incomplete_applicable = [opt for opt in options if opt["status"] == "incomplete"]
+
+    if not scored:
+        return _build_all_incomplete_outcome(incomplete_applicable, meta_by_id)
+
+    min_cost = min(Decimal(opt["total"]) for opt in scored)
+    min_dur = min(int(opt["metrics"]["door_to_door_min"]) for opt in scored)
+
+    w_cost = Decimal(weights["cost"])
+    w_dur = Decimal(weights["duration"])
+    w_tr = Decimal(weights["transfers"])
+    w_drv = Decimal(weights["driving_comfort"])
+
+    for opt in scored:
+        opt_cost = Decimal(opt["total"])
+        opt_dur = int(opt["metrics"]["door_to_door_min"])
+        if opt_cost <= 0:
+            cost_raw = Decimal("100")
+        elif min_cost <= 0:
+            cost_raw = Decimal("0")
+        else:
+            cost_raw = Decimal("100") * min_cost / opt_cost
+
+        if opt_dur <= 0:
+            dur_raw = Decimal("100")
+        elif min_dur <= 0:
+            dur_raw = Decimal("0")
+        else:
+            dur_raw = Decimal("100") * Decimal(min_dur) / Decimal(opt_dur)
+
+        tr_count = int(opt["metrics"]["transfer_count"])
+        self_tr_count = int(opt["metrics"]["self_transfer_count"])
+        tr_raw = Decimal(max(0, 100 - 20 * tr_count - 25 * self_tr_count))
+        drv_raw = Decimal(
+            str(
+                _driving_comfort_score(
+                    int(opt["metrics"]["max_daily_driving_min"]),
+                    int(opt["metrics"]["total_driving_min"]),
+                )
+            )
+        )
+        total_raw = (w_cost * cost_raw + w_dur * dur_raw + w_tr * tr_raw + w_drv * drv_raw) / Decimal("100")
+        opt["scores"] = {
+            "total": _round1(total_raw),
+            "cost": _round1(cost_raw),
+            "duration": _round1(dur_raw),
+            "transfers": _round1(tr_raw),
+            "driving_comfort": _round1(drv_raw),
+            "badges": [],
+        }
+
+    top_score = max(Decimal(str(opt["scores"]["total"])) for opt in scored)
+    tie_band = [
+        opt for opt in scored if (top_score - Decimal(str(opt["scores"]["total"]))) <= TIE_BREAK_MARGIN
+    ]
+
+    def _tie_break_key(opt: dict[str, Any]) -> tuple[int, Decimal, int, str]:
+        status_rank = 0 if opt["status"] == "complete" else 1
+        return (
+            status_rank,
+            Decimal(opt["total"]),
+            int(opt["metrics"]["door_to_door_min"]),
+            str(opt["option_id"]),
+        )
+
+    winner = min(tie_band, key=_tie_break_key)
+    winner_id = winner["option_id"]
+    blocked_contenders = _evaluate_blocked_contenders(
+        incomplete_applicable,
+        meta_by_id,
+        winner,
+        settlement_currency,
+    )
+
+    if blocked_contenders:
+        rec_status = "conditional"
+    elif winner["status"] == "estimated":
+        rec_status = "estimated_recommended"
+    else:
+        rec_status = "recommended"
+
+    _assign_option_badges(
+        scored,
+        winner_id=winner_id,
+        rec_status=rec_status,
+        min_cost=min_cost,
+        min_dur=min_dur,
+    )
+    summary = _build_recommendation_summary(
+        scored,
+        winner,
+        tie_band,
+        blocked_contenders,
+        rec_status=rec_status,
+        priority_profile=priority_profile,
+        settlement_currency=settlement_currency,
+    )
+    return rec_status, winner_id, blocked_contenders, summary
 
 
 # ---------------------------------------------------------------------------

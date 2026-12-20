@@ -276,6 +276,217 @@ class TestIndexedPoolsAndImmutability(unittest.TestCase):
         self.assertTrue(any(a.pool == "transport_options[opt-1].legs" for a in bundle.anomalies))
         self.assertTrue(any(a.pool == "transport_options[opt-1].passes" for a in bundle.anomalies))
 
+    def test_adversarial_missing_dest_name_zh_non_list_driving_ids_and_non_finite_ints_never_crash(self) -> None:
+        import validate_trip_bundle
+
+        # 1. Partial bundle omitting destinations[].name_zh or using non-string name_zh must never crash
+        for bad_dest in ({"jurisdiction": "JP"}, {"jurisdiction": "JP", "name_zh": 123}, {"jurisdiction": "JP", "name_zh": None}):
+            partial = {
+                "schema_version": v2.SCHEMA_VERSION_V2,
+                "trip": {
+                    "origin": {"jurisdiction": "CN"},
+                    "destinations": [bad_dest],
+                },
+            }
+            tb = v2.load_trip_bundle(partial)
+            self.assertEqual(tb.border_crossing_type, "international")
+            self.assertEqual(tb.travel_regions, ("mainland_china", "overseas"))
+
+            errors, _warnings = validate_trip_bundle.validate_bundle(partial)
+            self.assertTrue(errors, "partial bundle must report validation errors rather than crashing")
+
+        # 2. OptionView.resolve_schedule_date must guard non-list/tuple driving.leg_ids & driving.route_ids
+        bad_sched_raw = {
+            "schema_version": v2.SCHEMA_VERSION_V2,
+            "trip": {
+                "currency": "CNY",
+                "start_date": "2026-08-01",
+                "end_date": "2026-08-02",
+            },
+            "daily_plan_option_id": "opt-1",
+            "routes": [{"id": "r-1", "mode": "driving", "distance_km": 100}],
+            "transport_options": [
+                {
+                    "id": "opt-1",
+                    "name": "Opt 1",
+                    "template": "self_drive",
+                    "applicability": "applicable",
+                    "legs": [
+                        {"id": "l", "mode": "driving", "role": "outbound", "route_id": "r"},
+                        {"id": "leg-1", "mode": "driving", "role": "return", "route_id": "r-1"},
+                    ],
+                }
+            ],
+            "daily_plans": [
+                {
+                    "day_index": 1,
+                    "date": "2026-08-01",
+                    "driving": {"leg_ids": 12345, "route_ids": 67890},
+                },
+                {
+                    "day_index": 2,
+                    "date": "2026-08-02",
+                    "driving": {"leg_ids": "leg-1", "route_ids": "r-1"},
+                },
+            ],
+        }
+        tb_sched = v2.load_trip_bundle(bad_sched_raw)
+        opt_view = tb_sched.option_view("opt-1")
+        assert opt_view is not None
+        # Neither crashing on int nor iterating characters ('l' from 'leg-1', 'r' from 'r-1')
+        self.assertEqual(opt_view.resolve_schedule_date("l"), (None, None))
+        self.assertEqual(opt_view.resolve_schedule_date("leg-1"), (None, None))
+
+        # 3. Non-finite floats (inf / -inf / nan) in integer fields must never raise OverflowError / ValueError
+        non_finite_raw = {
+            "schema_version": v2.SCHEMA_VERSION_V2,
+            "trip": {
+                "currency": "CNY",
+                "days": float("inf"),
+                "travelers": float("nan"),
+                "rooms": float("-inf"),
+            },
+            "transport_options": [
+                {
+                    "id": "opt-nf",
+                    "name": "NF",
+                    "template": "self_drive",
+                    "applicability": "applicable",
+                    "legs": [
+                        {
+                            "id": "leg-nf",
+                            "mode": "driving",
+                            "role": "outbound",
+                            "day_index": float("inf"),
+                            "buffer_min": float("nan"),
+                        }
+                    ],
+                }
+            ],
+            "daily_plans": [{"day_index": float("-inf"), "date": "2026-08-01"}],
+            "risks": [{"code": "x", "day_index": float("inf")}],
+        }
+        tb_nf = v2.load_trip_bundle(non_finite_raw)
+        self.assertEqual(tb_nf.travelers, 1)
+        self.assertEqual(tb_nf.rooms, 1)
+        self.assertIsNone(tb_nf.options.get("opt-nf").legs.get("leg-nf").local_day_index)
+        self.assertIsNone(tb_nf.options.get("opt-nf").legs.get("leg-nf").buffer.explicit_buffer_min)
+        self.assertIsNone(tb_nf.daily_plans.items[0].day_index)
+        self.assertIsNone(tb_nf.risks.items[0].day_index)
+
+    def test_idl_ticket_fields_applicable_route_filtering_applicability_default_and_shared_helpers(self) -> None:
+        from datetime import date
+
+        raw = {
+            "schema_version": v2.SCHEMA_VERSION_V2,
+            "trip": {
+                "currency": "CNY",
+                "origin": {"name_zh": "上海", "jurisdiction": "CN", "timezone": "Asia/Shanghai"},
+                "destinations": [{"name_zh": "旧金山", "jurisdiction": "US", "timezone": "America/Los_Angeles"}],
+            },
+            "vehicles": [
+                {"id": "veh-rent", "ownership": "rental", "energy_type": "gasoline", "vehicle_class": "compact"}
+            ],
+            "routes": [
+                {"id": "r-shared", "mode": "driving", "distance_km": 100},
+            ],
+            "tickets": [
+                {
+                    "id": "t-east-idl",
+                    "transport_type": "flight",
+                    "depart_at": "2026-08-01T14:00:00+08:00",
+                    "arrive_at": "2026-08-01T11:00:00-07:00",
+                },
+                {
+                    "id": "t-west-idl",
+                    "transport_type": "flight",
+                    "depart_at": "2026-08-05T13:00:00-07:00",
+                    "arrive_at": "2026-08-07T17:00:00+08:00",
+                },
+                {
+                    "id": "t-normal",
+                    "transport_type": "flight",
+                    "depart_at": "2026-08-01T08:00:00+08:00",
+                    "arrive_at": "2026-08-01T12:00:00+09:00",
+                },
+            ],
+            "transport_options": [
+                {
+                    "id": "opt-omitted-app",
+                    "name": "Omitted Applicability",
+                    "template": "flight_rental",
+                    # omits applicability -> defaults to "applicable"
+                    "legs": [
+                        {
+                            "id": "leg-rent",
+                            "role": "in_destination",
+                            "mode": "rental_car",
+                            "route_id": "r-shared",
+                            "origin": {"name_zh": "旧金山", "jurisdiction": "US", "timezone": "America/Los_Angeles"},
+                            "destination": {"name_zh": "蒙特雷", "jurisdiction": "US", "timezone": "America/Los_Angeles"},
+                        },
+                        {
+                            "id": "leg-flight",
+                            "role": "outbound",
+                            "mode": "flight",
+                            "ticket_id": "t-east-idl",
+                        },
+                    ],
+                },
+                {
+                    "id": "opt-excluded",
+                    "name": "Excluded Option",
+                    "template": "self_drive",
+                    "applicability": "not_applicable",
+                    "not_applicable_reason": "Excluded",
+                    "legs": [
+                        {
+                            "id": "leg-excluded",
+                            "role": "outbound",
+                            "mode": "driving",
+                            "route_id": "r-shared",
+                            "origin": {"name_zh": "东京", "jurisdiction": "JP", "timezone": "Asia/Tokyo"},
+                            "destination": {"name_zh": "大阪", "jurisdiction": "JP", "timezone": "Asia/Tokyo"},
+                        }
+                    ],
+                },
+            ],
+        }
+        tb = v2.load_trip_bundle(raw)
+
+        # 1. IDL metadata computed once on ResolvedTicket
+        t_east = tb.tickets.get("t-east-idl")
+        t_west = tb.tickets.get("t-west-idl")
+        t_norm = tb.tickets.get("t-normal")
+        assert t_east is not None and t_west is not None and t_norm is not None
+        self.assertEqual(t_east.utc_offset_delta_hours, -15.0)
+        self.assertEqual(t_east.idl_crossing_direction, "eastbound")
+        self.assertEqual(t_east.local_day_delta, 0)
+        self.assertEqual(t_west.utc_offset_delta_hours, 15.0)
+        self.assertEqual(t_west.idl_crossing_direction, "westbound")
+        self.assertEqual(t_west.local_day_delta, 2)
+        self.assertEqual(t_norm.utc_offset_delta_hours, 1.0)
+        self.assertIsNone(t_norm.idl_crossing_direction)
+
+        # 2. legs_by_route_id excludes not_applicable options so route.jurisdictions isn't polluted by JP
+        r_shared = tb.routes.get("r-shared")
+        assert r_shared is not None
+        self.assertEqual(r_shared.jurisdictions, ("US",))
+        self.assertEqual(r_shared.travel_regions, ("overseas",))
+
+        # 3. Omitted applicability defaults to "applicable"; rental_vehicle_key exposed on ResolvedLeg
+        opt_app = tb.option_view("opt-omitted-app")
+        assert opt_app is not None
+        self.assertEqual(opt_app.applicability, "applicable")
+        self.assertTrue(opt_app.is_applicable)
+        self.assertEqual(opt_app.legs.get("leg-rent").rental_vehicle_key, "veh-rent")
+        self.assertIsNone(opt_app.legs.get("leg-flight").rental_vehicle_key)
+
+        # 4. Public parse_iso_date & removal of dead _decimal_to_plain_str alias
+        self.assertEqual(v2.parse_iso_date("2026-08-01"), date(2026, 8, 1))
+        self.assertIsNone(v2.parse_iso_date("not-a-date"))
+        self.assertFalse(hasattr(v2, "_decimal_to_plain_str"))
+
 
 class TestStrictUniquenessVehicleResolution(unittest.TestCase):
     def _bundle_with_vehicles(self, vehicles: list[dict], legs: list[dict]) -> v2.TripBundle:
@@ -948,7 +1159,12 @@ class TestScopedRiskQueries(unittest.TestCase):
         self.assertEqual(len(matches), 1)
         self.assertEqual(matches[0].severity, "high")
         self.assertEqual(matches[0].raw_severity, "critical")
-        self.assertTrue(bundle.has_risk(v2.RISK_SELF_TRANSFER_TIGHT, option_id="opt-1", min_severity="critical"))
+        self.assertTrue(
+            bundle.has_risk(v2.RISK_SELF_TRANSFER_TIGHT, option_id="opt-1", leg_id="leg-a", min_severity="critical")
+        )
+        # Narrowly leg-scoped risk MUST NOT waive broader option-wide or unscoped checks
+        self.assertFalse(bundle.has_risk(v2.RISK_SELF_TRANSFER_TIGHT, option_id="opt-1", min_severity="critical"))
+        self.assertFalse(bundle.has_risk(v2.RISK_SELF_TRANSFER_TIGHT))
         self.assertFalse(bundle.has_risk(v2.RISK_SELF_TRANSFER_TIGHT, option_id="opt-2", min_severity="high"))
         self.assertFalse(bundle.has_risk(v2.RISK_SELF_TRANSFER_TIGHT, option_id="opt-1", leg_id="leg-b"))
 
@@ -965,7 +1181,8 @@ class TestScopedRiskQueries(unittest.TestCase):
         self.assertFalse(opt1.has_risk(v2.RISK_EV_CHARGING_POI_UNAVAILABLE, min_severity="critical"))
         self.assertFalse(opt2.has_risk(v2.RISK_EV_CHARGING_POI_UNAVAILABLE))
 
-        # Unscoped wildcard matches any option / route / leg
+        # Unscoped wildcard matches any option / route / leg AND unscoped bundle-level checks
+        self.assertTrue(bundle.has_risk(v2.RISK_TOLL_ESTIMATE_UNVERIFIED, min_severity="medium"))
         self.assertTrue(opt2.has_risk(v2.RISK_TOLL_ESTIMATE_UNVERIFIED, route_id="r-any", min_severity="medium"))
         self.assertFalse(opt2.has_risk(v2.RISK_TOLL_ESTIMATE_UNVERIFIED, min_severity="high"))
 
@@ -979,9 +1196,11 @@ class TestScopedRiskQueries(unittest.TestCase):
                 min_severity="high",
             )
         )
+        self.assertFalse(bundle.has_risk(v2.RISK_EXTREME_DRIVING_FATIGUE))
         self.assertFalse(bundle.has_risk(v2.RISK_EXTREME_DRIVING_FATIGUE, day_index=4))
         self.assertFalse(bundle.has_risk(v2.RISK_EXTREME_DRIVING_FATIGUE, jurisdiction="FR"))
         self.assertTrue(bundle.has_risk(v2.RISK_OVERSEAS_POI_UNVERIFIED, hotel_id="h-1", ticket_id="t-1"))
+        self.assertFalse(bundle.has_risk(v2.RISK_OVERSEAS_POI_UNVERIFIED, hotel_id="h-1"))
         self.assertFalse(bundle.has_risk(v2.RISK_OVERSEAS_POI_UNVERIFIED, hotel_id="h-2"))
 
         # Non-magic: prose keywords in unrelated_note do NOT trigger RISK_CODES_SELF_TRANSFER
@@ -991,9 +1210,14 @@ class TestScopedRiskQueries(unittest.TestCase):
         self.assertEqual(bundle.matching_risks([]), ())
         self.assertEqual(len(bundle.matching_risks(None, min_severity="high")), 4)
 
-        # Invalid min_severity raises ValueError
+        # Invalid min_severity or invalid jurisdiction filter raises ValueError
         with self.assertRaises(ValueError):
             bundle.has_risk(v2.RISK_SELF_TRANSFER_TIGHT, min_severity="invalid_level")
+        for bad_jur in ("INVALID", "", "123", "A"):
+            with self.assertRaises(ValueError):
+                bundle.matching_risks(v2.RISK_VIGNETTE_REQUIRED, jurisdiction=bad_jur)
+            with self.assertRaises(ValueError):
+                bundle.has_risk(v2.RISK_VIGNETTE_REQUIRED, jurisdiction=bad_jur)
 
 
 class TestFxSettlementOnTripBundle(unittest.TestCase):

@@ -21,9 +21,12 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from provider_registry import (  # noqa: E402
     check_provider,
-    provider_aliases,
     provider_attribution_matches,
     resolve_provider,
+    resolve_source_provider_id,
+    risk_mentions_provider_groups,
+    source_covers_date,
+    weather_attempt_matches_failed_provider,
 )
 from refuel_charge_planner import plan_v2 as plan_energy_v2  # noqa: E402
 from trip_bundle_v2 import (  # noqa: E402
@@ -53,8 +56,6 @@ from trip_bundle_v2 import (  # noqa: E402
     ResolvedSource,
     TripBundle,
     derive_travel_regions,
-    effective_route_travel_regions,
-    extract_route_jurisdictions,
     is_v1_bundle,
     is_v2_bundle,
     load_trip_bundle,
@@ -147,10 +148,6 @@ class _ValidationContext:
     hotel_dates_by_id: dict[str, tuple[date, date]] = field(default_factory=dict)
     legs_by_route: dict[str, tuple[ResolvedLeg, ...]] = field(default_factory=dict)
     legs_by_ticket: dict[str, tuple[ResolvedLeg, ...]] = field(default_factory=dict)
-    _hotel_region_by_raw_id: dict[int, str | None] = field(default_factory=dict, repr=False)
-
-    def __post_init__(self) -> None:
-        self._hotel_region_by_raw_id = {id(h.raw): h.travel_region for h in self.bundle.hotels.items}
 
     @property
     def trip(self) -> Mapping[str, Any]:
@@ -210,11 +207,7 @@ class _ValidationContext:
         return str(raw.get("provider_id") or raw.get("provider") or "").strip()
 
     def resolved_provider_id(self, source_id: str | None) -> str | None:
-        raw_prov = self.source_provider_raw(source_id)
-        if not raw_prov:
-            return None
-        res = resolve_provider(raw_prov)
-        return str(res["provider_id"]) if res["status"] == "allowed" else None
+        return resolve_source_provider_id(self.source_raw(source_id))
 
     def source_allowed_for_regions(
         self,
@@ -246,18 +239,7 @@ class _ValidationContext:
         return False, last_reason or f"provider {raw_prov!r} not allowed for {eff_regions} / {capabilities}"
 
     def source_covers_date(self, source_id: str | None, forecast_date: str | None) -> bool:
-        if not source_id or not forecast_date:
-            return False
-        source = self.source_raw(source_id)
-        if not source:
-            return False
-        covered = source.get("covered_dates")
-        if isinstance(covered, list) and str(forecast_date) in {str(item) for item in covered}:
-            return True
-        for key in ("forecast_date", "date"):
-            if source.get(key) and str(source.get(key)) == str(forecast_date):
-                return True
-        return False
+        return source_covers_date(self.source_raw(source_id), forecast_date)
 
     def has_risk(
         self,
@@ -273,6 +255,7 @@ class _ValidationContext:
         date: str | None = None,
         jurisdiction: str | None = None,
         min_severity: str | None = None,
+        require_scope_coverage: bool = True,
     ) -> bool:
         return self.bundle.has_risk(
             codes,
@@ -286,18 +269,11 @@ class _ValidationContext:
             date=date,
             jurisdiction=jurisdiction,
             min_severity=min_severity,
+            require_scope_coverage=require_scope_coverage,
         )
 
-    def hotel_travel_region(self, hotel: ResolvedHotel | Mapping[str, Any]) -> str | None:
-        region: str | None
-        if isinstance(hotel, ResolvedHotel):
-            region = hotel.travel_region
-        elif id(hotel) in self._hotel_region_by_raw_id:
-            region = self._hotel_region_by_raw_id[id(hotel)]
-        else:
-            hid = str(hotel.get("id") or "")
-            resolved = self.bundle.hotels.get(hid) if hid else None
-            region = resolved.travel_region if resolved is not None else None
+    def hotel_travel_region(self, hotel: ResolvedHotel) -> str | None:
+        region = hotel.travel_region
         if region is None and len(self.trip_regions_clean) == 1:
             return self.trip_regions_clean[0]
         return region
@@ -306,19 +282,13 @@ class _ValidationContext:
         resolved = self.bundle.routes.get(route) if isinstance(route, str) else route
         if resolved is None:
             return []
-        linked_raw = [lg.raw for lg in self.legs_by_route.get(resolved.id, ())]
-        return extract_route_jurisdictions(resolved.raw, linked_legs=linked_raw or None)
+        return list(resolved.jurisdictions)
 
     def route_travel_regions(self, route: ResolvedRoute | str) -> list[str]:
         resolved = self.bundle.routes.get(route) if isinstance(route, str) else route
         if resolved is None:
             return list(self.trip_regions_clean)
-        linked_raw = [lg.raw for lg in self.legs_by_route.get(resolved.id, ())]
-        return effective_route_travel_regions(
-            resolved.raw,
-            self.trip_regions_clean,
-            linked_legs=linked_raw or None,
-        )
+        return list(resolved.travel_regions)
 
 
 def parse_date(value: str) -> date:
@@ -382,8 +352,14 @@ def _has_high_severity_self_transfer_risk(
     *,
     option_id: str | None = None,
     leg_id: str | None = None,
+    ticket_id: str | None = None,
 ) -> bool:
-    for risk in ctx.bundle.matching_risks(option_id=option_id, leg_id=leg_id):
+    for risk in ctx.bundle.matching_risks(
+        option_id=option_id,
+        leg_id=leg_id,
+        ticket_id=ticket_id,
+        require_scope_coverage=True,
+    ):
         if risk.raw_severity not in {"high", "critical"}:
             continue
         haystack = f"{risk.code} {risk.raw.get('title', '')} {risk.raw.get('details', '')}".lower()
@@ -453,7 +429,11 @@ def _has_extreme_driving_risk(
 ) -> bool:
     if ctx.has_risk(RISK_EXTREME_DRIVING_FATIGUE, day_index=day_index, option_id=option_id):
         return True
-    for risk in ctx.bundle.matching_risks(day_index=day_index, option_id=option_id):
+    for risk in ctx.bundle.matching_risks(
+        day_index=day_index,
+        option_id=option_id,
+        require_scope_coverage=True,
+    ):
         haystack = f"{risk.code} {risk.raw.get('title', '')} {risk.raw.get('details', '')}".lower()
         if risk.raw_severity in {"high", "critical"} and any(
             kw in haystack for kw in ("extreme_driving", "8小时", "480", "极高疲劳", "长途驾驶", "疲劳驾驶")
@@ -514,37 +494,17 @@ def _source_has_valid_attribution(src: Mapping[str, Any], provider_id: str) -> b
     return bool(details) and provider_attribution_matches(provider_id, details)
 
 
-def _text_mentions_provider(text_lower: str, target_pid: str) -> bool:
-    aliases = provider_aliases(target_pid)
-    return any(alias in text_lower for alias in aliases if len(alias) >= 2)
-
-
-def _attempt_matches_provider(attempt: Mapping[str, Any], target_pid: str, day_date_str: str) -> bool:
-    raw = str(
-        attempt.get("provider_id") or attempt.get("provider") or attempt.get("tool") or attempt.get("source") or ""
-    ).strip()
-    if not raw:
-        return False
-    attempt_date = attempt.get("date") or attempt.get("forecast_date")
-    if attempt_date and str(attempt_date) != day_date_str:
-        return False
-    status = str(attempt.get("status") or "").strip().lower()
-    if status in {"", "success", "exact", "ok", "complete"}:
-        return False
-    resolved_pid = resolve_provider(raw).get("provider_id")
-    if resolved_pid == target_pid:
-        return True
-    return _text_mentions_provider(raw.lower(), target_pid)
-
-
 def _has_v2_weather_fallback_risk(
     ctx: _ValidationContext,
     day_date_str: str,
     required_provider_groups: list[tuple[str, ...]],
 ) -> bool:
-    for risk in ctx.bundle.matching_risks(RISK_WEATHER_WEB_FALLBACK, date=day_date_str or None):
-        text = f"{risk.raw.get('title', '')} {risk.raw.get('details', '')}".lower()
-        if all(any(_text_mentions_provider(text, pid) for pid in group) for group in required_provider_groups):
+    for risk in ctx.bundle.matching_risks(
+        RISK_WEATHER_WEB_FALLBACK,
+        date=day_date_str or None,
+        require_scope_coverage=True,
+    ):
+        if risk_mentions_provider_groups(risk.raw, required_provider_groups):
             return True
     return False
 
@@ -816,9 +776,7 @@ def _phase_trip_and_sources(ctx: _ValidationContext) -> None:
                 except ValueError:
                     pass
 
-    ctx.trip_regions_clean = (
-        [str(r) for r in raw_regions if r in TRAVEL_REGIONS] if isinstance(raw_regions, list) else []
-    ) or [TRAVEL_REGION_MAINLAND]
+    ctx.trip_regions_clean = list(ctx.bundle.travel_regions) or [TRAVEL_REGION_MAINLAND]
 
     raw_bc = trip.get("border_crossing")
     if isinstance(raw_bc, Mapping):
@@ -847,6 +805,33 @@ def _phase_trip_and_sources(ctx: _ValidationContext) -> None:
 
     if ctx.bundle.missing_source_refs:
         ctx.add_error("source references missing from sources: " + ", ".join(ctx.bundle.missing_source_refs))
+
+    _validate_pool_anomalies(ctx)
+
+
+_HANDLED_POOL_ANOMALIES: dict[str, frozenset[str]] = {
+    "sources": frozenset({"non_list_pool", "non_object_entry", "missing_id"}),
+    "risks": frozenset({"non_list_pool"}),
+    "transport_options": frozenset({"non_list_pool", "missing_id", "duplicate_id"}),
+    "routes": frozenset({"non_list_pool", "missing_id"}),
+    "hotels": frozenset({"missing_id"}),
+    "daily_plans": frozenset({"non_list_pool"}),
+    "fx_rates": frozenset({"non_list_pool", "non_object_entry"}),
+    "energy_pois": frozenset({"non_list_pool", "non_object_entry"}),
+}
+
+
+def _validate_pool_anomalies(ctx: _ValidationContext) -> None:
+    """Surface structural PoolAnomaly diagnostics not already emitted by specialized phase checks."""
+    for anomaly in ctx.bundle.anomalies:
+        if anomaly.pool == "root":
+            continue
+        handled = _HANDLED_POOL_ANOMALIES.get(anomaly.pool)
+        if handled is not None and anomaly.kind in handled:
+            continue
+        if anomaly.pool.endswith(".legs") and anomaly.kind in {"non_list_pool", "missing_id", "duplicate_id"}:
+            continue
+        ctx.add_error(anomaly.detail)
 
 
 def _validate_applicable_option(ctx: _ValidationContext, opt_view: OptionView) -> None:
@@ -957,9 +942,10 @@ def _phase_options_and_costing(ctx: _ValidationContext) -> None:
         else:
             seen_templates.add(opt_view.template)
 
-        if opt_view.applicability not in ("applicable", "not_applicable"):
+        raw_app = str(opt_view.raw.get("applicability") or "")
+        if raw_app not in ("applicable", "not_applicable"):
             ctx.add_error(
-                f"{prefix}.applicability must be 'applicable' or 'not_applicable'; got {opt_view.applicability!r}"
+                f"{prefix}.applicability must be 'applicable' or 'not_applicable'; got {raw_app!r}"
             )
         elif opt_view.is_applicable:
             ctx.applicable_option_views.append(opt_view)
@@ -1032,14 +1018,16 @@ def _phase_options_and_costing(ctx: _ValidationContext) -> None:
 
 def _phase_connections_and_buffers(ctx: _ValidationContext) -> None:
     """Phase 3: Ticket UTC timestamps, multi-segment & inter-leg self-transfer rules, explicit buffer_min."""
-    for t_id, tkt in ctx.bundle.tickets.by_id.items():
+    for tkt in ctx.bundle.tickets.items:
+        t_id = tkt.id or f"index-{tkt.index}"
         if tkt.depart_at_error:
             ctx.add_error(f"tickets[{t_id}].depart_at: {tkt.depart_at_error}")
         if tkt.arrive_at_error:
             ctx.add_error(f"tickets[{t_id}].arrive_at: {tkt.arrive_at_error}")
         if tkt.depart_at_utc is not None and tkt.arrive_at_utc is not None and tkt.arrive_at_utc <= tkt.depart_at_utc:
             ctx.add_error(f"tickets[{t_id}].arrive_at must be after depart_at in UTC")
-        ctx.ticket_times_utc[t_id] = (tkt.depart_at_utc, tkt.arrive_at_utc)
+        if tkt.id and tkt.id not in ctx.ticket_times_utc:
+            ctx.ticket_times_utc[tkt.id] = (tkt.depart_at_utc, tkt.arrive_at_utc)
 
         fd = tkt.raw.get("flight_details")
         if isinstance(fd, Mapping) and fd.get("is_self_transfer") is True:
@@ -1060,11 +1048,26 @@ def _phase_connections_and_buffers(ctx: _ValidationContext) -> None:
                                 f"tickets[{t_id}] self-transfer segment connection {gap} min breaches "
                                 f"{SELF_TRANSFER_HARD_FLOOR_MIN} min hard floor"
                             )
-                        elif gap < SELF_TRANSFER_HIGH_RISK_THRESHOLD_MIN and not _has_high_severity_self_transfer_risk(ctx):
-                            ctx.add_error(
-                                f"tickets[{t_id}] self-transfer segment connection {gap} min "
-                                f"(< {SELF_TRANSFER_HIGH_RISK_THRESHOLD_MIN} min) requires a high-severity self-transfer risk in risks[]"
+                        elif gap < SELF_TRANSFER_HIGH_RISK_THRESHOLD_MIN:
+                            linked_legs = ctx.legs_by_ticket.get(tkt.id, ()) if tkt.id else ()
+                            covered = (
+                                all(
+                                    _has_high_severity_self_transfer_risk(
+                                        ctx,
+                                        option_id=lg.option_id or None,
+                                        leg_id=lg.id or None,
+                                        ticket_id=tkt.id,
+                                    )
+                                    for lg in linked_legs
+                                )
+                                if linked_legs
+                                else _has_high_severity_self_transfer_risk(ctx, ticket_id=tkt.id or None)
                             )
+                            if not covered:
+                                ctx.add_error(
+                                    f"tickets[{t_id}] self-transfer segment connection {gap} min "
+                                    f"(< {SELF_TRANSFER_HIGH_RISK_THRESHOLD_MIN} min) requires a high-severity self-transfer risk in risks[]"
+                                )
 
     for opt_view in ctx.applicable_option_views:
         opt_id = opt_view.id or "<unknown>"
@@ -1088,7 +1091,7 @@ def _phase_connections_and_buffers(ctx: _ValidationContext) -> None:
                             f"breaches {SELF_TRANSFER_HARD_FLOOR_MIN} min hard floor"
                         )
                     elif conn.actual_wait_min < SELF_TRANSFER_HIGH_RISK_THRESHOLD_MIN and not _has_high_severity_self_transfer_risk(
-                        ctx, option_id=opt_id, leg_id=leg_id
+                        ctx, option_id=opt_id, leg_id=leg_id, ticket_id=leg.ticket_id
                     ):
                         ctx.add_error(
                             f"transport_options[{opt_id}].legs[{leg_id}] self-transfer connection {conn.actual_wait_min} min "
@@ -1993,7 +1996,7 @@ def _validate_applicable_vehicle_specs(ctx: _ValidationContext) -> None:
         opt_id = opt_view.id or "<unknown>"
         for leg in opt_view.driving_legs:
             veh = leg.vehicle.vehicle
-            if leg.vehicle.status != "resolved" or veh is None:
+            if leg.vehicle.status != "resolved" or leg.vehicle.ownership_mismatch or veh is None:
                 continue
             vid = veh.id or "<unknown>"
             pair = (opt_id, vid)
@@ -2118,7 +2121,7 @@ def _validate_primary_energy_stops(ctx: _ValidationContext) -> None:
         return
 
     try:
-        computed_energy = plan_energy_v2(ctx.raw, all_options=False)
+        computed_energy = plan_energy_v2(ctx.bundle, all_options=False)
     except ValueError as exc:
         ctx.add_error(f"primary option {ctx.daily_plan_option_id!r} energy planning failed: {exc}")
         return
@@ -2260,10 +2263,10 @@ def _validate_weather_fallback(
 
     if day_region == TRAVEL_REGION_MAINLAND:
         if day_ahead is None or day_ahead <= 4:
-            has_amap_fail = any(_attempt_matches_provider(a, "amap", day_date_str) for a in weather_attempts)
+            has_amap_fail = any(weather_attempt_matches_failed_provider(a, "amap", day_date_str) for a in weather_attempts)
             has_sec_fail = any(
-                _attempt_matches_provider(a, "open_meteo", day_date_str)
-                or _attempt_matches_provider(a, "wttr", day_date_str)
+                weather_attempt_matches_failed_provider(a, "open_meteo", day_date_str)
+                or weather_attempt_matches_failed_provider(a, "wttr", day_date_str)
                 for a in weather_attempts
             )
             if not (has_amap_fail and has_sec_fail):
@@ -2277,7 +2280,7 @@ def _validate_weather_fallback(
                     "but risks[] lacks weather_web_fallback citing Amap and Open-Meteo/wttr failure details"
                 )
         else:
-            has_om_fail = any(_attempt_matches_provider(a, "open_meteo", day_date_str) for a in weather_attempts)
+            has_om_fail = any(weather_attempt_matches_failed_provider(a, "open_meteo", day_date_str) for a in weather_attempts)
             if not has_om_fail:
                 ctx.add_error(
                     f"{prefix}.weather uses web fallback in Mainland {day_ahead}d horizon, "
@@ -2289,10 +2292,10 @@ def _validate_weather_fallback(
                     "but risks[] lacks weather_web_fallback citing open_meteo failure details"
                 )
     else:
-        has_om_fail = any(_attempt_matches_provider(a, "open_meteo", day_date_str) for a in weather_attempts)
+        has_om_fail = any(weather_attempt_matches_failed_provider(a, "open_meteo", day_date_str) for a in weather_attempts)
         needs_wttr = day_ahead is not None and day_ahead <= 3
         has_wttr_fail = (not needs_wttr) or any(
-            _attempt_matches_provider(a, "wttr", day_date_str) for a in weather_attempts
+            weather_attempt_matches_failed_provider(a, "wttr", day_date_str) for a in weather_attempts
         )
         if not (has_om_fail and has_wttr_fail):
             ctx.add_error(

@@ -3947,6 +3947,205 @@ class TestEnergyPlanV2(unittest.TestCase):
         self.assertEqual(plan_res["options"][0]["vehicles"][0]["vehicle_id"], "v-rent-only")
         self.assertTrue(plan_res["options"][0]["vehicles"][0]["legs"][0]["return_refuel_reminder"])
 
+    def test_vehicle_ownership_mismatch_rejected_symmetrically_by_cost_and_energy(self) -> None:
+        import cost_compare
+        import refuel_charge_planner as rcp
+
+        # Case A: rental_car leg referencing owned vehicle (explicit)
+        rental_with_owned = _make_energy_v2_bundle(
+            daily_plan_option_id="opt-mismatch-rent",
+            start_date="2026-10-01",
+            end_date="2026-10-01",
+            days=1,
+            vehicles=[
+                {
+                    "id": "veh-own-only",
+                    "ownership": "owned",
+                    "energy_type": "gasoline",
+                    "usable_range_km": 600,
+                    "reserve_ratio": 0.2,
+                    "fuel_consumption_l_per_100km": 7.0,
+                    "fuel_price_per_l": {"amount": "8.00", "currency": "CNY"},
+                    "rental_terms": {"daily_rate": {"amount": "300.00", "currency": "CNY"}, "rental_days": 1},
+                }
+            ],
+            routes=[
+                {
+                    "id": "r-1",
+                    "mode": "rental_car",
+                    "origin": _energy_place("上海"),
+                    "destination": _energy_place("杭州"),
+                    "travel_regions": ["mainland_china"],
+                    "distance_km": 200,
+                    "duration_min": 150,
+                    "toll_status": "confirmed_zero",
+                    "toll": {"amount": "0", "currency": "CNY"},
+                }
+            ],
+            transport_options=[
+                {
+                    "id": "opt-mismatch-rent",
+                    "name": "Mismatch Rental",
+                    "template": "custom",
+                    "applicability": "applicable",
+                    "legs": [
+                        {
+                            "id": "leg-1",
+                            "role": "outbound",
+                            "mode": "rental_car",
+                            "origin": _energy_place("上海"),
+                            "destination": _energy_place("杭州"),
+                            "travel_regions": ["mainland_china"],
+                            "route_id": "r-1",
+                            "vehicle_id": "veh-own-only",
+                        },
+                        {
+                            "id": "leg-2",
+                            "role": "return",
+                            "mode": "rental_car",
+                            "origin": _energy_place("杭州"),
+                            "destination": _energy_place("上海"),
+                            "travel_regions": ["mainland_china"],
+                            "route_id": "r-1",
+                            "vehicle_id": "veh-own-only",
+                        },
+                    ],
+                }
+            ],
+        )
+        cc_rent = cost_compare.compare(rental_with_owned)
+        opt_rent = cc_rent["options"][0]
+        self.assertEqual(opt_rent["status"], "incomplete")
+        self.assertTrue(any("ownership mismatch" in m for m in opt_rent["missing_required"]), opt_rent["missing_required"])
+        self.assertNotIn("driving_energy", opt_rent["components"])
+        self.assertNotIn("rental", opt_rent["components"])
+
+        with self.assertRaises(ValueError) as err_rent:
+            rcp.plan_v2(rental_with_owned)
+        self.assertIn("ownership", str(err_rent.exception).lower())
+
+        # Case B: driving leg referencing rental vehicle (explicit & sole-vehicle implicit)
+        drive_with_rental = copy.deepcopy(rental_with_owned)
+        drive_with_rental["vehicles"] = [
+            {
+                "id": "veh-rent-only",
+                "ownership": "rental",
+                "vehicle_class": "compact",
+                "energy_type": "gasoline",
+                "fuel_price_per_l": {"amount": "8.00", "currency": "CNY"},
+            }
+        ]
+        drive_with_rental["routes"][0]["mode"] = "driving"
+        drive_with_rental["transport_options"][0]["template"] = "self_drive"
+        for leg in drive_with_rental["transport_options"][0]["legs"]:
+            leg["mode"] = "driving"
+            leg.pop("vehicle_id", None)  # sole-vehicle implicit mismatch!
+
+        cc_drv = cost_compare.compare(drive_with_rental)
+        opt_drv = cc_drv["options"][0]
+        self.assertEqual(opt_drv["status"], "incomplete")
+        self.assertTrue(any("ownership mismatch" in m for m in opt_drv["missing_required"]), opt_drv["missing_required"])
+        self.assertNotIn("driving_energy", opt_drv["components"])
+
+        with self.assertRaises(ValueError) as err_drv:
+            rcp.plan_v2(drive_with_rental)
+        self.assertIn("ownership", str(err_drv.exception).lower())
+
+    def test_owned_reserve_ratio_none_and_specs_error_symmetry_across_all_scripts(self) -> None:
+        import cost_compare
+        import refuel_charge_planner as rcp
+        import trip_bundle_v2 as v2
+        import validate_trip_bundle
+
+        # 1. reserve_ratio: None and "" default cleanly to 0.20 in resolve_vehicle_specs, TripBundle, cost, energy, validator
+        for raw_reserve in (None, ""):
+            veh_dict = {
+                "id": "veh-own-null-res",
+                "ownership": "owned",
+                "energy_type": "gasoline",
+                "usable_range_km": 500,
+                "reserve_ratio": raw_reserve,
+                "fuel_consumption_l_per_100km": 7.0,
+                "fuel_price_per_l": {"amount": "8.00", "currency": "CNY"},
+            }
+            resolved = v2.resolve_vehicle_specs(veh_dict)
+            self.assertEqual(resolved["reserve_ratio"], 0.20)
+            self.assertEqual(resolved["effective_safe_range_km"], 400.0)
+
+            bundle = _make_energy_v2_bundle(
+                daily_plan_option_id="opt-own",
+                start_date="2026-10-01",
+                end_date="2026-10-01",
+                days=1,
+                vehicles=[veh_dict],
+                routes=[
+                    {
+                        "id": "r-1",
+                        "mode": "driving",
+                        "origin": _energy_place("上海"),
+                        "destination": _energy_place("杭州"),
+                        "travel_regions": ["mainland_china"],
+                        "distance_km": 200,
+                        "duration_min": 150,
+                        "toll_status": "confirmed_zero",
+                        "toll": {"amount": "0", "currency": "CNY"},
+                    }
+                ],
+                transport_options=[
+                    {
+                        "id": "opt-own",
+                        "name": "自驾",
+                        "template": "self_drive",
+                        "applicability": "applicable",
+                        "legs": [
+                            {
+                                "id": "leg-1",
+                                "role": "outbound",
+                                "mode": "driving",
+                                "origin": _energy_place("上海"),
+                                "destination": _energy_place("杭州"),
+                                "travel_regions": ["mainland_china"],
+                                "route_id": "r-1",
+                                "vehicle_id": "veh-own-null-res",
+                            },
+                            {
+                                "id": "leg-2",
+                                "role": "return",
+                                "mode": "driving",
+                                "origin": _energy_place("杭州"),
+                                "destination": _energy_place("上海"),
+                                "travel_regions": ["mainland_china"],
+                                "route_id": "r-1",
+                                "vehicle_id": "veh-own-null-res",
+                            },
+                        ],
+                    }
+                ],
+            )
+            tb = v2.load_trip_bundle(bundle)
+            self.assertIsNone(tb.vehicles.get("veh-own-null-res").specs_error)
+
+            cc = cost_compare.compare(bundle)
+            self.assertEqual(cc["options"][0]["status"], "complete")
+            self.assertEqual(cc["options"][0]["components"]["driving_energy"], "224.00")
+
+            ep = rcp.plan_v2(bundle)
+            self.assertEqual(ep["options"][0]["vehicles"][0]["reserve_ratio"], 0.2)
+            self.assertEqual(ep["options"][0]["vehicles"][0]["practical_range_km"], 400.0)
+
+            val = validate_trip_bundle.evaluate_bundle(bundle)
+            self.assertFalse(
+                any("TypeError" in e or "reserve_ratio" in e for e in val.errors),
+                val.errors,
+            )
+
+        # 2. Invalid vehicle specs (e.g. reserve_ratio=0.95 -> specs_error) mark cost_compare incomplete instead of crashing
+        bad_spec_bundle = copy.deepcopy(bundle)
+        bad_spec_bundle["vehicles"][0]["reserve_ratio"] = 0.95
+        cc_bad = cost_compare.compare(bad_spec_bundle)
+        self.assertEqual(cc_bad["options"][0]["status"], "incomplete")
+        self.assertIn("opt-own driving energy cost", cc_bad["options"][0]["missing_required"])
+
 
 if __name__ == "__main__":
     unittest.main()
