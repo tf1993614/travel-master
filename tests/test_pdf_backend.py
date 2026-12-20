@@ -497,10 +497,12 @@ class TestChromeBackendAndHelpersContract(unittest.TestCase):
 
     def test_helpers_imports_lightweight_pdf_backend_without_loading_render_pdf(self) -> None:
         import pdf_backend
+        import selftest
         from tests import helpers
 
         self.assertIs(helpers.count_pdf_pages, pdf_backend.count_pdf_pages)
         self.assertIs(helpers.find_chrome, pdf_backend.find_chrome)
+        self.assertIs(selftest.find_chrome, pdf_backend.find_chrome)
 
         probe = run_cli(
             [

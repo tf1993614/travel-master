@@ -9,6 +9,7 @@ from dataclasses import FrozenInstanceError
 from decimal import Decimal
 
 import trip_bundle_v2 as v2
+import v1_compat
 from tests.helpers import FIXTURES_DIR
 
 MILESTONE = "all"
@@ -159,7 +160,7 @@ class TestIndexedPoolsAndImmutability(unittest.TestCase):
 
     def test_load_trip_bundle_handles_adapted_v1_fixture(self) -> None:
         raw_v1 = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
-        adapted = v2.adapt_bundle_v1_to_v2(raw_v1)
+        adapted = v1_compat.adapt_bundle_v1_to_v2(raw_v1)
         bundle = v2.TripBundle.from_raw(adapted)
 
         self.assertTrue(bundle.root_valid)
@@ -1133,7 +1134,7 @@ class TestAllFixturesAndScalarPrimitivePreservation(unittest.TestCase):
 
         # Adapted v1 fixture also loads cleanly with zero anomalies
         v1_raw = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
-        v1_bundle = v2.load_trip_bundle(v2.adapt_bundle_v1_to_v2(v1_raw))
+        v1_bundle = v2.load_trip_bundle(v1_compat.adapt_bundle_v1_to_v2(v1_raw))
         self.assertEqual(v1_bundle.anomalies, ())
         self.assertEqual(v1_bundle.missing_source_refs, ())
 

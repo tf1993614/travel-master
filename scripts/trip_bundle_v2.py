@@ -454,21 +454,6 @@ def is_v1_bundle(bundle: dict[str, Any]) -> bool:
     return isinstance(bundle, dict) and bundle.get("schema_version") in (None, "", SCHEMA_VERSION_V1)
 
 
-def _load_v1_compat() -> Any:
-    script_dir = str(Path(__file__).resolve().parent)
-    if script_dir not in sys.path:
-        sys.path.insert(0, script_dir)
-    import v1_compat
-
-    return v1_compat
-
-
-# Transitional expand-phase alias (removed in #42)
-def find_legacy_fields_in_v2(bundle: dict[str, Any]) -> list[str]:
-    """Return paths of prohibited v1 legacy fields present in a v2 Trip Bundle."""
-    return _load_v1_compat().find_legacy_fields_in_v2(bundle)
-
-
 # ---------------------------------------------------------------------------
 # Place, Topology, Travel Region & Border Crossing
 # ---------------------------------------------------------------------------
@@ -3207,24 +3192,8 @@ def load_trip_bundle(raw: Any) -> TripBundle:
 
 
 # ---------------------------------------------------------------------------
-# Transitional expand-phase v1 compatibility aliases & thin upgrade CLI
+# Thin upgrade CLI (delegates to scripts/v1_compat.py)
 # ---------------------------------------------------------------------------
-
-
-# Transitional expand-phase alias (removed in #42)
-def adapt_bundle_v1_to_v2(
-    bundle: dict[str, Any],
-    *,
-    persistent_upgrade: bool = False,
-) -> dict[str, Any]:
-    """Non-destructively adapt an unversioned/v1 Trip Bundle into canonical trip_bundle.v2 in memory."""
-    return _load_v1_compat().adapt_bundle_v1_to_v2(bundle, persistent_upgrade=persistent_upgrade)
-
-
-# Transitional expand-phase alias (removed in #42)
-def upgrade_bundle_v1_to_v2(bundle: dict[str, Any]) -> dict[str, Any]:
-    """Explicitly convert a v1 Trip Bundle into a schema-valid persisted trip_bundle.v2."""
-    return _load_v1_compat().upgrade_bundle_v1_to_v2(bundle)
 
 
 def _load_json(path: str) -> dict[str, Any]:
@@ -3250,7 +3219,11 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "upgrade":
-            v1_compat = _load_v1_compat()
+            script_dir = str(Path(__file__).resolve().parent)
+            if script_dir not in sys.path:
+                sys.path.insert(0, script_dir)
+            import v1_compat
+
             raw = _load_json(args.input)
             upgraded = v1_compat.upgrade_bundle_v1_to_v2(raw)
             legacy_violations = v1_compat.find_legacy_fields_in_v2(upgraded)

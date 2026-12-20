@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from tests.helpers import PY, run_cli
+from tests.helpers import PY, ROOT, run_cli
 
 MILESTONE = "m1"
 
@@ -116,8 +117,14 @@ class TestRepoHygieneGuardrails(unittest.TestCase):
                 encoding="utf-8",
             )
             sid_errs = hygiene.check_source_id_ref_sync(tmp_root)
-            self.assertTrue(any("ghost_source_id" in e for e in sid_errs), sid_errs)
-            self.assertTrue(any("untracked_source_id" in e for e in sid_errs), sid_errs)
+            self.assertTrue(
+                any("ghost_source_id" in e and "trip_bundle_v2.V2_SOURCE_REF_KEYS" in e for e in sid_errs),
+                sid_errs,
+            )
+            self.assertTrue(
+                any("untracked_source_id" in e and "trip_bundle_v2.V2_SOURCE_REF_KEYS" in e for e in sid_errs),
+                sid_errs,
+            )
 
             # 4. Documented CLI flag mismatch (H5/C3 regression class)
             (tmp_scripts / "demo_cli.py").write_text(
@@ -154,6 +161,109 @@ class TestRepoHygieneGuardrails(unittest.TestCase):
         )
         self.assertIn("selftest passed", ok.stdout)
         self.assertIn("skipped=1", ok.stderr)
+
+    def test_trip_bundle_v2_removes_transitional_v1_compat_aliases(self) -> None:
+        import trip_bundle_v2 as v2
+        import v1_compat
+
+        for removed_name in (
+            "adapt_bundle_v1_to_v2",
+            "upgrade_bundle_v1_to_v2",
+            "find_legacy_fields_in_v2",
+            "_load_v1_compat",
+        ):
+            self.assertFalse(
+                hasattr(v2, removed_name),
+                f"trip_bundle_v2 must no longer expose transitional alias {removed_name!r}",
+            )
+
+        for canonical_name in (
+            "adapt_bundle_v1_to_v2",
+            "upgrade_bundle_v1_to_v2",
+            "find_legacy_fields_in_v2",
+        ):
+            self.assertTrue(
+                callable(getattr(v1_compat, canonical_name, None)),
+                f"v1_compat must expose canonical helper {canonical_name!r}",
+            )
+
+        # Acyclic module DAG: trip_bundle_v2 must not import v1_compat at module top-level
+        v2_tree = ast.parse((ROOT / "scripts" / "trip_bundle_v2.py").read_text(encoding="utf-8"))
+        top_imports: set[str] = set()
+        for node in v2_tree.body:
+            if isinstance(node, ast.Import):
+                top_imports.update(alias.name.split(".", 1)[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                top_imports.add(node.module.split(".", 1)[0])
+        self.assertNotIn("v1_compat", top_imports)
+
+    def test_source_id_ref_sync_sources_from_trip_bundle_v2_and_validator_removes_reexport(self) -> None:
+        import trip_bundle_v2 as v2
+        import validate_trip_bundle as vtb
+
+        self.assertTrue(hasattr(v2, "V2_SOURCE_REF_KEYS"))
+        self.assertFalse(
+            hasattr(vtb, "V2_SOURCE_REF_KEYS"),
+            "validate_trip_bundle must no longer re-export transitional V2_SOURCE_REF_KEYS",
+        )
+        self.assertNotIn("V2_SOURCE_REF_KEYS", getattr(vtb, "__all__", ()))
+
+        # Verify check_repo_hygiene imports V2_SOURCE_REF_KEYS from trip_bundle_v2, not validate_trip_bundle
+        hygiene_tree = ast.parse((ROOT / "scripts" / "check_repo_hygiene.py").read_text(encoding="utf-8"))
+        v2_imports = [
+            node.module
+            for node in ast.walk(hygiene_tree)
+            if isinstance(node, ast.ImportFrom)
+            and any(alias.name == "V2_SOURCE_REF_KEYS" for alias in node.names)
+        ]
+        self.assertEqual(v2_imports, ["trip_bundle_v2"])
+
+    def test_wave1_hygiene_ratchets_are_permanently_tightened(self) -> None:
+        import check_repo_hygiene as hygiene
+
+        self.assertEqual(
+            hygiene.LARGE_FUNCTION_BASELINE,
+            {},
+            "Wave 1 contraction requires universal <=250-line limit with empty LARGE_FUNCTION_BASELINE",
+        )
+        self.assertEqual(
+            hygiene.LEGACY_V1_BOUNDARY_FILES,
+            {"v1_compat.py", "normalize_mcp_results.py", "check_repo_hygiene.py"},
+            "LEGACY_V1_BOUNDARY_FILES must be narrowed to the exact 3 quarantined modules",
+        )
+        self.assertEqual(hygiene.check_function_length_ratchet(ROOT / "scripts"), [])
+        self.assertEqual(hygiene.check_legacy_v1_field_leaks(ROOT / "scripts"), [])
+
+    def test_wave1_navigation_docs_reflect_deepened_module_structure(self) -> None:
+        agents_text = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        for tok in (
+            "scripts/trip_bundle_v2.py",
+            "TripBundle",
+            "OptionView",
+            "scripts/v1_compat.py",
+            "scripts/pdf_backend.py",
+            "count_pdf_pages",
+            "find_chrome",
+            "scripts/provider_registry.py",
+            "NON_PRICING_TOLL_PROVIDERS",
+            "is_official_portal_url",
+            "scripts/driving_rules_registry.py",
+            "scripts/validate_overseas.py",
+        ):
+            self.assertIn(tok, agents_text, f"AGENTS.md missing Wave 1 navigation pointer {tok!r}")
+        self.assertNotIn("shared warning/provider/risk helpers", agents_text)
+
+        for readme_name in ("README.md", "README.en.md"):
+            readme_text = (ROOT / readme_name).read_text(encoding="utf-8")
+            for mod_name in ("v1_compat.py", "pdf_backend.py"):
+                self.assertIn(mod_name, readme_text, f"{readme_name} scripts tree missing {mod_name}")
+
+        schema_doc = (ROOT / "references" / "input-schema.md").read_text(encoding="utf-8")
+        self.assertNotIn("scripts/trip_bundle_v2.py:adapt_bundle_v1_to_v2", schema_doc)
+        self.assertIn("scripts/v1_compat.py:adapt_bundle_v1_to_v2", schema_doc)
+
+        pdf_spec = (ROOT / "references" / "pdf-output-spec.md").read_text(encoding="utf-8")
+        self.assertIn("scripts/pdf_backend.py", pdf_spec)
 
 
 if __name__ == "__main__":

@@ -59,7 +59,7 @@ Every physical page is emitted as a fixed A4 frame `<section class="page page-sh
 
 - **CSS font stack** (`templates/travel_plan.css`):
   `"Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK HK", "Noto Sans CJK JP", "Noto Sans CJK KR", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif` — covers Simplified Chinese, Traditional Chinese (HK/MO/TW), Japanese Kana/Kanji, Korean Hangul, and European Latin accents (`é`, `ü`, `à`, `CHF`, `EUR`).
-- **Render engines (`--pdf-engine`)**:
+- **Render engines (`--pdf-engine`, implemented via `scripts/pdf_backend.py`)**:
   - `chrome`: headless Chrome/Chromium `--print-to-pdf` for exact HTML/CSS layout.
   - `auto` (default): uses Chrome when available and **fails hard** if Chrome errors (never silently degrades); falls back to `simple` only when Chrome is not installed.
   - `simple`: stdlib PDF-1.4 writer (`/STSong-Light` `/UniGB-UCS2-H`, Adobe-GB1-2 CIDFont) driven 1:1 by `<section class="page">` boundaries via `TemplateTextParser` (block breaks on `div`/`aside`/`header`/`footer`/`article`/`section`/`br` + spacing around inline badges).
@@ -69,4 +69,4 @@ Every physical page is emitted as a fixed A4 frame `<section class="page page-sh
   - `≥` → `>=`, `≤` → `<=`, `≈` → `~`, `≠` → `!=`
   - `⚠` → `[!]`, `⚡` → `[充]`, `©` → `(c)`, `€` → `EUR `, `£` → `GBP `, `₩` → `KRW `, `–` → `-`, `↔` → `<->`
   - Non-BMP characters (`ord(ch) > 0xFFFF`) stripped/replaced safely to protect UCS-2 encoding.
-- **1:1 Page Parity Gate**: `count_pdf_pages()` (pure Python PDF `/Type /Page` parser) asserts that Chrome PDF page count equals `simple` PDF page count equals `len(<section class="...page...">)` (enforced via `scripts/selftest.py --require-chrome`).
+- **1:1 Page Parity Gate**: `count_pdf_pages()` (`scripts/pdf_backend.py`, pure Python PDF `/Type /Page` parser) asserts that Chrome PDF page count equals `simple` PDF page count equals `len(<section class="...page...">)` (enforced via `scripts/selftest.py --require-chrome`).
