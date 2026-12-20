@@ -22,13 +22,7 @@ ALLOWLISTED_THIRD_PARTY_IMPORTS: dict[str, set[str]] = {
 
 LEGACY_V1_BOUNDARY_FILES: set[str] = {
     "v1_compat.py",
-    "trip_bundle_v2.py",
-    "cost_compare.py",
     "normalize_mcp_results.py",
-    "normalize_trip_request.py",
-    "validate_trip_bundle.py",
-    "refuel_charge_planner.py",
-    "tripcom_scraper.py",
     "check_repo_hygiene.py",
 }
 
@@ -52,15 +46,9 @@ V1_FIXTURE_SHA256: dict[str, str] = {
 
 MAX_NEW_FUNCTION_LINES = 250
 
-# Shrinking ratchet for pre-existing large functions in scripts/.
-# Never raise these numbers; decompose functions and lower/remove entries over time.
-LARGE_FUNCTION_BASELINE: dict[str, int] = {
-    "cost_compare.py:_evaluate_option": 512,
-    "refuel_charge_planner.py:plan_v2": 278,
-    "trip_bundle_v2.py:adapt_bundle_v1_to_v2": 505,
-    "validate_trip_bundle.py:_validate_v1_bundle": 284,
-    "validate_trip_bundle.py:_validate_v2_bundle": 1903,
-}
+# Zeroed ratchet: every function across scripts/*.py must stay within MAX_NEW_FUNCTION_LINES (250).
+# Never add exemptions back here; decompose functions instead.
+LARGE_FUNCTION_BASELINE: dict[str, int] = {}
 
 COLLECTOR_SCRIPT_NAMES: tuple[str, ...] = (
     "fx_rates.py",
@@ -353,9 +341,9 @@ def check_source_id_ref_sync(root: Path) -> list[str]:
     if str(scripts_dir) not in sys.path:
         sys.path.insert(0, str(scripts_dir))
     try:
-        from validate_trip_bundle import V2_SOURCE_REF_KEYS
+        from trip_bundle_v2 import V2_SOURCE_REF_KEYS
     except Exception as exc:  # pragma: no cover - defensive import guard
-        return [f"failed to import V2_SOURCE_REF_KEYS from validate_trip_bundle.py: {exc}"]
+        return [f"failed to import V2_SOURCE_REF_KEYS from trip_bundle_v2.py: {exc}"]
 
     tracked = set(V2_SOURCE_REF_KEYS)
     ignored_v1 = {"amap_source_id"}
@@ -371,7 +359,7 @@ def check_source_id_ref_sync(root: Path) -> list[str]:
                 if SOURCE_ID_KEY_RE.match(key) and key not in ignored_v1 and key not in tracked:
                     errors.append(
                         f"{script_name}:{node.lineno}: emitted/referenced '{key}' is not tracked in "
-                        "validate_trip_bundle.V2_SOURCE_REF_KEYS"
+                        "trip_bundle_v2.V2_SOURCE_REF_KEYS"
                     )
 
     fixtures_v2 = root / "fixtures" / "v2"
@@ -386,7 +374,7 @@ def check_source_id_ref_sync(root: Path) -> list[str]:
             for key in sorted(found - tracked - ignored_v1):
                 errors.append(
                     f"{jpath.relative_to(root)}: '{key}' is not tracked in "
-                    "validate_trip_bundle.V2_SOURCE_REF_KEYS"
+                    "trip_bundle_v2.V2_SOURCE_REF_KEYS"
                 )
     return errors
 

@@ -150,7 +150,7 @@ Required whenever `"overseas"` in `travel_regions` or any applicable option has 
 
 ## v1 Compatibility & Strict Non-Mixing Boundary
 
-- **Zero-modification v1 compatibility**: unversioned v1 bundles (`fixtures/sample_mcp_bundle.json`, `fixtures/sample_request.json`) are adapted purely in memory via `scripts/trip_bundle_v2.py:adapt_bundle_v1_to_v2()`; `--merge` on v1 files preserves original v1 business fields on disk without rewriting them.
+- **Zero-modification v1 compatibility**: unversioned v1 bundles (`fixtures/sample_mcp_bundle.json`, `fixtures/sample_request.json`) are adapted purely in memory via `scripts/v1_compat.py:adapt_bundle_v1_to_v2()`; `--merge` on v1 files preserves original v1 business fields on disk without rewriting them.
 - **Explicit persistent migration**: convert a v1 bundle to `trip_bundle.v2` on disk only via:
   ```bash
   python3 scripts/trip_bundle_v2.py upgrade old_v1_bundle.json --pretty -o new_v2_bundle.json

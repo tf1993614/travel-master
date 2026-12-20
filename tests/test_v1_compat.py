@@ -542,7 +542,7 @@ class TestV1PipelineCompatibility(unittest.TestCase):
 
 class TestV1UpgradeAndLegacyFieldGuard(unittest.TestCase):
     def test_find_legacy_fields_catches_all_prohibited_v1_fields_and_allows_valid_v2_option_ids(self) -> None:
-        import trip_bundle_v2 as v2
+        import v1_compat
 
         mixed = {
             "schema_version": "trip_bundle.v2",
@@ -552,7 +552,7 @@ class TestV1UpgradeAndLegacyFieldGuard(unittest.TestCase):
             "hotels": [{"id": "h1", "option_ids": ["hsr"], "amap_source_id": "src-1", "nightly_rate_cny": 300}],
             "trip_fees": [{"kind": "visa", "option_ids": ["hsr"]}],
         }
-        violations = v2.find_legacy_fields_in_v2(mixed)
+        violations = v1_compat.find_legacy_fields_in_v2(mixed)
         joined = "\n".join(violations)
         self.assertIn("vehicle", joined)
         self.assertIn("routes[0].option_ids", joined)
@@ -567,16 +567,16 @@ class TestV1UpgradeAndLegacyFieldGuard(unittest.TestCase):
         self.assertNotIn("trip_fees[0].option_ids", joined)
 
     def test_upgrade_cli_stdin_and_idempotency(self) -> None:
-        import trip_bundle_v2 as v2
+        import v1_compat
 
         raw_text = (FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8")
         res = run_cli([PY, "scripts/trip_bundle_v2.py", "upgrade", "-"], input_text=raw_text)
         upgraded = json.loads(res.stdout)
         self.assertEqual(upgraded["schema_version"], "trip_bundle.v2")
-        self.assertEqual(v2.find_legacy_fields_in_v2(upgraded), [])
+        self.assertEqual(v1_compat.find_legacy_fields_in_v2(upgraded), [])
 
         # Re-adapting an already-v2 bundle is idempotent
-        again = v2.adapt_bundle_v1_to_v2(upgraded)
+        again = v1_compat.adapt_bundle_v1_to_v2(upgraded)
         self.assertEqual(again, upgraded)
 
         # Upgrading a v1 bundle that already has merged cost_comparison also strips total_cny cleanly
@@ -604,7 +604,7 @@ class TestV1UpgradeAndLegacyFieldGuard(unittest.TestCase):
                 ]
             )
             upgraded_data = json.loads(upgraded_merged.read_text(encoding="utf-8"))
-            self.assertEqual(v2.find_legacy_fields_in_v2(upgraded_data), [])
+            self.assertEqual(v1_compat.find_legacy_fields_in_v2(upgraded_data), [])
             self.assertEqual(upgraded_data["cost_comparison"]["settlement_currency"], "CNY")
 
             # Upgraded merged v1 bundle MUST pass v2 validate_trip_bundle with 0 errors

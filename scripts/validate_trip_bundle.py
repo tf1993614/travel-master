@@ -45,7 +45,6 @@ from trip_bundle_v2 import (  # noqa: E402
     TRAVEL_REGIONS,
     TRAVEL_REGION_MAINLAND,
     TRUNK_ROLES,
-    V2_SOURCE_REF_KEYS,
     OptionView,
     ResolvedHotel,
     ResolvedLeg,
@@ -85,7 +84,6 @@ from validate_overseas import (  # noqa: E402
 )
 
 __all__ = [
-    "V2_SOURCE_REF_KEYS",
     "ValidationResult",
     "evaluate_bundle",
     "main",

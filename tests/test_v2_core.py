@@ -478,16 +478,16 @@ class TestTripBundleV2Core(unittest.TestCase):
         self.assertEqual(v2.SELF_TRANSFER_HIGH_RISK_THRESHOLD_MIN, 180)
 
     def test_v1_in_memory_adapter_non_destructive_and_upgrade_cli(self) -> None:
-        import trip_bundle_v2 as v2
+        import v1_compat
 
         raw_v1 = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
         snapshot = copy.deepcopy(raw_v1)
 
-        adapted = v2.adapt_bundle_v1_to_v2(raw_v1)
+        adapted = v1_compat.adapt_bundle_v1_to_v2(raw_v1)
         # Input must remain untouched
         self.assertEqual(raw_v1, snapshot)
         self.assertEqual(adapted["schema_version"], "trip_bundle.v2")
-        self.assertEqual(v2.find_legacy_fields_in_v2(adapted), [])
+        self.assertEqual(v1_compat.find_legacy_fields_in_v2(adapted), [])
 
         # Persistent upgrade CLI produces clean v2 JSON with zero legacy fields
         with tempfile.TemporaryDirectory() as tmp:
@@ -505,7 +505,7 @@ class TestTripBundleV2Core(unittest.TestCase):
             )
             upgraded = json.loads(out_path.read_text(encoding="utf-8"))
             self.assertEqual(upgraded["schema_version"], "trip_bundle.v2")
-            self.assertEqual(v2.find_legacy_fields_in_v2(upgraded), [])
+            self.assertEqual(v1_compat.find_legacy_fields_in_v2(upgraded), [])
             self.assertNotIn("vehicle", upgraded)
             self.assertEqual(upgraded["trip"]["origin"]["jurisdiction"], "CN")
             self.assertEqual(upgraded["trip"]["origin"]["timezone"], "Asia/Shanghai")
@@ -522,7 +522,7 @@ class TestTripBundleV2Core(unittest.TestCase):
 
 class TestNormalizeTripRequestV2(unittest.TestCase):
     def test_structured_v2_request_produces_clean_skeleton_and_inspect_meta(self) -> None:
-        import trip_bundle_v2 as v2
+        import v1_compat
 
         with tempfile.TemporaryDirectory() as tmp:
             out_path = Path(tmp) / "normalized_v2.json"
@@ -542,7 +542,7 @@ class TestNormalizeTripRequestV2(unittest.TestCase):
 
             # Clean v2 skeleton on disk: no transient meta fields, no legacy v1 fields
             self.assertEqual(skeleton["schema_version"], "trip_bundle.v2")
-            self.assertEqual(v2.find_legacy_fields_in_v2(skeleton), [])
+            self.assertEqual(v1_compat.find_legacy_fields_in_v2(skeleton), [])
             for forbidden_transient in ("_meta", "meta", "derived", "recommended_profile", "mcp_profile"):
                 self.assertNotIn(forbidden_transient, skeleton)
 
