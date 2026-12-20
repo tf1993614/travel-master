@@ -12,9 +12,107 @@ import argparse
 import json
 import re
 from typing import Any
+from urllib.parse import urlparse
 
 
 VALID_REGIONS = ("mainland_china", "overseas")
+NON_PRICING_TOLL_PROVIDERS = frozenset({"tomtom_maps", "geoapify", "openrouteservice", "mapbox"})
+
+_DISALLOWED_PORTAL_HOSTS = (
+    "github.com",
+    "githubusercontent.com",
+    "gitlab.com",
+    "kaggle.com",
+    "wikipedia.org",
+    "reddit.com",
+    "zhihu.com",
+    "xiaohongshu.com",
+    "mafengwo.cn",
+    "qyer.com",
+    "tripadvisor.com",
+    "lonelyplanet.com",
+    "medium.com",
+    "passportindex.org",
+    "visaindex.com",
+    "example.com",
+    "example.org",
+)
+_OFFICIAL_HOST_PATTERNS = (
+    re.compile(r"(?:^|\.)gov(?:\.[a-z]{2})?$"),
+    re.compile(r"(?:^|\.)go\.[a-z]{2}$"),
+    re.compile(r"(?:^|\.)gouv\.[a-z]{2}$"),
+    re.compile(r"(?:^|\.)govt\.[a-z]{2}$"),
+    re.compile(r"(?:^|\.)gob\.[a-z]{2}$"),
+    re.compile(r"(?:^|\.)gv\.at$"),
+    re.compile(r"(?:^|\.)gc\.ca$"),
+    re.compile(r"(?:^|\.)admin\.ch$"),
+    re.compile(r"(?:^|\.)europa\.eu$"),
+    re.compile(r"(?:^|\.)bund\.de$"),
+    re.compile(r"(?:^|\.)belgium\.be$"),
+    re.compile(r"(?:^|\.)esteri\.it$"),
+    re.compile(r"(?:^|\.)int$"),
+)
+_OFFICIAL_EXACT_OR_SUFFIX_DOMAINS = (
+    "canada.ca",
+    "auswaertiges-amt.de",
+    "service-public.fr",
+    "overheid.nl",
+    "government.nl",
+    "irishimmigration.ie",
+    "dfa.ie",
+    "udi.no",
+    "regjeringen.no",
+    "migrationsverket.se",
+    "government.se",
+    "nyidanmark.dk",
+    "migri.fi",
+    "island.is",
+    "utl.is",
+    "u.ae",
+    "rta.ae",
+    "asfinag.at",
+    "dgt.es",
+    "jaf.or.jp",
+    "safedriving.or.kr",
+    "iatatravelcentre.com",
+    "iata.org",
+    "airchina.com.cn",
+    "airchina.com",
+    "ceair.com",
+    "csair.com",
+    "cathaypacific.com",
+    "ana.co.jp",
+    "jal.co.jp",
+    "singaporeair.com",
+    "united.com",
+    "delta.com",
+    "aa.com",
+    "airfrance.com",
+    "airfrance.fr",
+    "lufthansa.com",
+    "swiss.com",
+    "britishairways.com",
+    "emirates.com",
+    "qatarairways.com",
+    "koreanair.com",
+    "asianaairlines.com",
+    "evaair.com",
+    "china-airlines.com",
+    "qantas.com",
+    "airnewzealand.co.nz",
+    "aircanada.com",
+    "klm.com",
+    "ita-airways.com",
+    "iberia.com",
+    "thaiairways.com",
+    "malaysiaairlines.com",
+    "hainanairlines.com",
+    "xiamenair.com",
+    "shenzhenair.com",
+    "ch.com",
+    "juneyaoair.com",
+    "flyscoot.com",
+)
 
 PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
     "amap": {
@@ -602,6 +700,33 @@ def is_blacklisted(raw: str) -> bool:
 
 def required_attribution(raw: str) -> str | None:
     return resolve_provider(raw).get("attribution_required")
+
+
+def is_valid_http_url(raw_url: Any) -> bool:
+    """Return True when raw_url is a syntactically valid http(s) URL with a dotted host."""
+    text = str(raw_url or "").strip()
+    if not text:
+        return False
+    parsed = urlparse(text)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc) and "." in parsed.netloc
+
+
+def is_official_portal_url(raw_url: Any) -> bool:
+    """Return True when URL points to a recognized official government, embassy, immigration, or carrier portal."""
+    text = str(raw_url or "").strip()
+    if not is_valid_http_url(text):
+        return False
+    if resolve_provider(text)["status"] == "blacklisted":
+        return False
+    parsed = urlparse(text)
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not host:
+        return False
+    if any(host == bad or host.endswith("." + bad) for bad in _DISALLOWED_PORTAL_HOSTS):
+        return False
+    if any(pat.search(host) for pat in _OFFICIAL_HOST_PATTERNS):
+        return True
+    return any(host == dom or host.endswith("." + dom) for dom in _OFFICIAL_EXACT_OR_SUFFIX_DOMAINS)
 
 
 def provider_aliases(provider_id: str) -> tuple[str, ...]:

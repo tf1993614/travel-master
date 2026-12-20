@@ -74,8 +74,6 @@ from v1_compat import (  # noqa: E402
     validate_v1_bundle,
 )
 from validate_overseas import (  # noqa: E402
-    has_verified_date_line_ticket,
-    make_warning,
     validate_date_chain,
     validate_energy_pois_pool,
     validate_fx_rates,
@@ -184,7 +182,12 @@ class _ValidationContext:
         severity: str = "medium",
     ) -> None:
         self.warnings.append(
-            make_warning(code, details, day_index=day_index, severity=severity)
+            {
+                "code": code,
+                "day_index": day_index,
+                "severity": severity,
+                "details": details,
+            }
         )
 
     def source_raw(self, source_id: str | None) -> Mapping[str, Any] | None:
@@ -602,28 +605,6 @@ def _risk_reflects_not_applicable(ctx: _ValidationContext, opt_view: OptionView)
             ):
                 return True
     return False
-
-
-def _has_verified_date_line_ticket(
-    primary_legs: list[dict[str, Any]],
-    tickets_by_id: dict[str, dict[str, Any]],
-    d_curr: date,
-    d_next: date,
-    expected_delta: int,
-    *,
-    curr_tz: str | None = None,
-    next_tz: str | None = None,
-) -> bool:
-    """Temporary pass-through retained for Issue #40 removal."""
-    return has_verified_date_line_ticket(
-        primary_legs,
-        tickets_by_id,
-        d_curr,
-        d_next,
-        expected_delta,
-        curr_tz=curr_tz,
-        next_tz=next_tz,
-    )
 
 
 def _resolve_item_leg_id(item: Mapping[str, Any], primary_leg_id_by_ticket: dict[str, str]) -> str:
@@ -1308,15 +1289,7 @@ def _phase_daily_timelines(ctx: _ValidationContext) -> None:
         )
         ctx.parsed_day_timelines.append(day_parsed_items)
 
-    validate_date_chain(
-        [dp.raw for dp in ctx.bundle.daily_plans.items],  # type: ignore[arg-type]
-        ctx.parsed_day_dates,
-        ctx.start_date,
-        ctx.end_date,
-        [lg.raw for lg in ctx.primary_legs],  # type: ignore[arg-type]
-        {tid: t.raw for tid, t in ctx.bundle.tickets.by_id.items()},  # type: ignore[arg-type]
-        ctx.errors,
-    )
+    validate_date_chain(ctx)
 
     if ctx.primary_option_view is not None:
         required_primary_legs = [
@@ -2261,88 +2234,13 @@ def _phase_provider_governance(ctx: _ValidationContext) -> None:
                     severity="medium",
                 )
 
-    source_by_id: dict[str, Any] = {sid: s.raw for sid, s in ctx.bundle.sources.by_id.items()}
-    routes_by_id: dict[str, Any] = {rid: r.raw for rid, r in ctx.bundle.routes.by_id.items()}
-    tickets_by_id: dict[str, Any] = {tid: t.raw for tid, t in ctx.bundle.tickets.by_id.items()}
-    vehicles_by_id: dict[str, Any] = {vid: v.raw for vid, v in ctx.bundle.vehicles.by_id.items()}
-    hotels_by_id: dict[str, Any] = {hid: h.raw for hid, h in ctx.bundle.hotels.by_id.items()}
-    hotels_list: list[Any] = [h.raw for h in ctx.bundle.hotels.items]
-    daily_plans: list[Any] = [dp.raw for dp in ctx.bundle.daily_plans.items]
-    risks: list[Any] = [r.raw for r in ctx.risks]
-    applicable_options: list[Any] = [ov.raw for ov in ctx.applicable_option_views]
-    primary_legs: list[Any] = [lg.raw for lg in ctx.primary_legs]
-    primary_legs_by_id: dict[str, Any] = {lg.id: lg.raw for lg in ctx.primary_legs if lg.id}
-    legs_by_route_raw: dict[str, list[Any]] = {
-        rid: [lg.raw for lg in lgs] for rid, lgs in ctx.legs_by_route.items()
-    }
-    legs_by_ticket_raw: dict[str, list[Any]] = {
-        tid: [lg.raw for lg in lgs] for tid, lgs in ctx.legs_by_ticket.items()
-    }
-
-    if ctx.bundle.routes.is_list:
-        validate_routes_governance(
-            ctx.raw,
-            source_by_id,
-            ctx.trip_regions_clean,
-            risks,
-            ctx.errors,
-            ctx.warnings,
-            legs_by_route=legs_by_route_raw,
-        )
-    elif ctx.bundle.routes.present:
-        ctx.add_error("routes must be a list")
-
-    validate_tickets_governance(
-        tickets_by_id,
-        source_by_id,
-        ctx.trip_regions_clean,
-        primary_legs,
-        risks,
-        ctx.errors,
-        ctx.warnings,
-        legs_by_ticket=legs_by_ticket_raw,
-    )
-    validate_fx_rates(ctx.raw, source_by_id, ctx.errors)
-    validate_energy_pois_pool(ctx.raw, routes_by_id, source_by_id, ctx.trip_regions_clean, ctx.errors)
-    validate_travel_prep(
-        ctx.raw,
-        ctx.trip,  # type: ignore[arg-type]
-        ctx.trip_regions_clean,
-        applicable_options,
-        tickets_by_id,
-        ctx.option_connected_legs,
-        risks,
-        source_by_id,
-        ctx.errors,
-        ctx.warnings,
-    )
-    validate_overseas_driving(
-        ctx.raw,
-        ctx.trip,  # type: ignore[arg-type]
-        ctx.trip_regions_clean,
-        applicable_options,
-        routes_by_id,
-        vehicles_by_id,
-        hotels_by_id,
-        daily_plans,
-        primary_legs_by_id,
-        ctx.daily_plan_option_id,
-        risks,
-        source_by_id,
-        ctx.errors,
-        ctx.warnings,
-    )
-    validate_hotels_poi_governance(
-        hotels_list,
-        daily_plans,
-        ctx.trip,  # type: ignore[arg-type]
-        ctx.trip_regions_clean,
-        source_by_id,
-        risks,
-        lambda hotel, *_args: ctx.hotel_travel_region(hotel),
-        ctx.errors,
-        ctx.warnings,
-    )
+    validate_routes_governance(ctx)
+    validate_tickets_governance(ctx)
+    validate_fx_rates(ctx)
+    validate_energy_pois_pool(ctx)
+    validate_travel_prep(ctx)
+    validate_overseas_driving(ctx)
+    validate_hotels_poi_governance(ctx)
 
 
 def _validate_weather_fallback(

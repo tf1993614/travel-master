@@ -3878,6 +3878,48 @@ class TestM2ReviewRegressionAndBypassPaths(unittest.TestCase):
         self.assertNotEqual(rc4, 0, data4)
         self.assertTrue(any("official" in e.lower() and "url" in e.lower() for e in data4["errors"]), data4["errors"])
 
+    def test_overseas_driving_strict_vehicle_resolution_no_unknown_id_fallthrough(self) -> None:
+        # 1. Explicit unknown vehicle_id MUST NOT silently fall through to a lone EV in vehicles[]
+        #    and spuriously demand ev_charging_guidance.
+        b_unknown = make_clean_overseas_drive_bundle()
+        b_unknown["vehicles"][0]["energy_type"] = "ev"
+        for adv in b_unknown["travel_prep"]["driving_advisories"]:
+            adv.pop("ev_charging_guidance", None)
+        for leg in b_unknown["transport_options"][0]["legs"]:
+            if leg.get("mode") == "rental_car":
+                leg["vehicle_id"] = "veh-nonexistent-rental"
+        rc_u, data_u, _o, _e = run_validator(b_unknown)
+        self.assertNotEqual(rc_u, 0, data_u)
+        self.assertTrue(
+            any("unknown vehicle_id" in e and "veh-nonexistent-rental" in e for e in data_u["errors"]),
+            data_u["errors"],
+        )
+        self.assertFalse(
+            any("ev_charging_guidance" in e for e in data_u["errors"]),
+            f"Unknown vehicle_id must not fall through to unrelated EV: {data_u['errors']}",
+        )
+
+        # 2. Mixing explicit and omitted vehicle_id on the same unique rental vehicle across jurisdictions
+        #    still unifies on resolved vehicle ID and enforces cross_border_rental_authorization.
+        b_mixed = make_clean_overseas_drive_bundle()
+        b_mixed["risks"] = [
+            r for r in b_mixed["risks"] if r.get("code") != "cross_border_rental_authorization"
+        ]
+        # Keep only the FR intra-country leg (explicit vehicle_id) and IT intra-country leg (omitted vehicle_id)
+        legs = b_mixed["transport_options"][0]["legs"]
+        b_mixed["transport_options"][0]["legs"] = [
+            legs[0],  # outbound flight
+            legs[1],  # rental in FR (explicit vehicle_id="veh-eu-rental-suv", border_crossing="none")
+            {k: v for k, v in legs[4].items() if k != "vehicle_id"},  # rental in IT (omits vehicle_id)
+            legs[5],  # return flight
+        ]
+        rc_m, data_m, _o, _e = run_validator(b_mixed)
+        self.assertNotEqual(rc_m, 0, data_m)
+        self.assertTrue(
+            any("cross_border_rental_authorization" in e for e in data_m["errors"]),
+            data_m["errors"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
