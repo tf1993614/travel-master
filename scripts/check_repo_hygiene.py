@@ -7,11 +7,15 @@ import argparse
 import ast
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+sys.dont_write_bytecode = True
+os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = ROOT / "scripts"
@@ -49,6 +53,19 @@ MAX_NEW_FUNCTION_LINES = 250
 # Zeroed ratchet: every function across scripts/*.py must stay within MAX_NEW_FUNCTION_LINES (250).
 # Never add exemptions back here; decompose functions instead.
 LARGE_FUNCTION_BASELINE: dict[str, int] = {}
+
+# Runtime script import DAG locks (both top-level and function-local imports).
+ALLOWED_CLI_DELEGATION_EDGES: set[tuple[str, str, str]] = {
+    ("trip_bundle_v2", "v1_compat", "main"),
+}
+SCRIPT_LAYER_ALLOWED_IMPORTS: dict[str, set[str]] = {
+    "trip_bundle_v2": set(),
+    "pdf_backend": set(),
+    "provider_registry": set(),
+    "driving_rules_registry": {"trip_bundle_v2"},
+    "v1_compat": {"trip_bundle_v2", "provider_registry"},
+}
+HTML_TABLE_REGEX_RE = re.compile(r"<t(?:body|r)\b", re.IGNORECASE)
 
 COLLECTOR_SCRIPT_NAMES: tuple[str, ...] = (
     "fx_rates.py",
@@ -453,6 +470,182 @@ def check_v2_fixture_formatting(root: Path) -> list[str]:
     return errors
 
 
+def _is_type_checking_guard(test: ast.expr) -> bool:
+    if isinstance(test, ast.Name):
+        return test.id == "TYPE_CHECKING"
+    if isinstance(test, ast.Attribute):
+        return test.attr == "TYPE_CHECKING"
+    return False
+
+
+def _collect_runtime_local_imports(
+    tree: ast.AST,
+    src_mod: str,
+    local_modules: set[str],
+) -> list[tuple[str, str | None, int]]:
+    """Collect runtime sibling script imports (top-level & function-local), skipping TYPE_CHECKING blocks."""
+    edges: list[tuple[str, str | None, int]] = []
+
+    def _walk(node: ast.AST, func_name: str | None) -> None:
+        if isinstance(node, ast.If) and _is_type_checking_guard(node.test):
+            for stmt in node.orelse:
+                _walk(stmt, func_name)
+            return
+        next_func = node.name if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) else func_name
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                target = alias.name.split(".", 1)[0]
+                if target in local_modules and target != src_mod:
+                    edges.append((target, next_func, node.lineno))
+        elif isinstance(node, ast.ImportFrom):
+            if not (node.level and node.level > 0) and node.module:
+                target = node.module.split(".", 1)[0]
+                if target in local_modules and target != src_mod:
+                    edges.append((target, next_func, node.lineno))
+        for child in ast.iter_child_nodes(node):
+            _walk(child, next_func)
+
+    _walk(tree, None)
+    return edges
+
+
+def check_script_import_dag(scripts_dir: Path) -> list[str]:
+    """Enforce acyclic runtime script imports (including function-local) and core layer boundaries."""
+    errors: list[str] = []
+    local_modules = {p.stem for p in scripts_dir.glob("*.py")}
+    graph: dict[str, set[str]] = {m: set() for m in local_modules}
+
+    for path in sorted(scripts_dir.glob("*.py")):
+        src = path.stem
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        allowed_targets = SCRIPT_LAYER_ALLOWED_IMPORTS.get(src)
+        for target, func_name, lineno in _collect_runtime_local_imports(tree, src, local_modules):
+            if func_name and (src, target, func_name) in ALLOWED_CLI_DELEGATION_EDGES:
+                continue
+            if allowed_targets is not None and target not in allowed_targets:
+                ctx = f" in {func_name}()" if func_name else ""
+                errors.append(
+                    f"{path.name}:{lineno}: disallowed upward/cross-layer import '{target}'{ctx} "
+                    f"(allowed sibling imports for {src}.py: {sorted(allowed_targets)})"
+                )
+            graph[src].add(target)
+
+    # Deterministic DFS cycle detection across all non-allowlisted runtime edges
+    state: dict[str, int] = {}  # 0/absent=unvisited, 1=visiting, 2=visited
+    stack: list[str] = []
+    reported_cycles: set[tuple[str, ...]] = set()
+
+    def _dfs(node: str) -> None:
+        state[node] = 1
+        stack.append(node)
+        for nxt in sorted(graph.get(node, ())):
+            st = state.get(nxt, 0)
+            if st == 1:
+                idx = stack.index(nxt)
+                cycle = tuple(stack[idx:])
+                min_pos = min(range(len(cycle)), key=lambda i: cycle[i])
+                canonical = cycle[min_pos:] + cycle[:min_pos]
+                if canonical not in reported_cycles:
+                    reported_cycles.add(canonical)
+                    chain = " -> ".join([*canonical, canonical[0]])
+                    errors.append(f"circular script import detected: {chain}")
+            elif st == 0:
+                _dfs(nxt)
+        stack.pop()
+        state[node] = 2
+
+    for mod in sorted(graph):
+        if state.get(mod, 0) == 0:
+            _dfs(mod)
+
+    return errors
+
+
+def _iter_targets_by_id(iter_expr: ast.expr) -> bool:
+    if isinstance(iter_expr, ast.Attribute) and iter_expr.attr == "by_id":
+        return True
+    if (
+        isinstance(iter_expr, ast.Call)
+        and isinstance(iter_expr.func, ast.Attribute)
+        and iter_expr.func.attr in {"items", "values", "keys"}
+        and isinstance(iter_expr.func.value, ast.Attribute)
+        and iter_expr.func.value.attr == "by_id"
+    ):
+        return True
+    return False
+
+
+def check_validator_pool_iteration(scripts_dir: Path) -> list[str]:
+    """Prevent validators from iterating IndexedPool.by_id (first-seen-wins skips duplicate/missing-ID items)."""
+    errors: list[str] = []
+    for path in sorted(scripts_dir.glob("validate_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.For, ast.AsyncFor)) and _iter_targets_by_id(node.iter):
+                errors.append(
+                    f"{path.name}:{node.lineno}: validator iterates '.by_id' "
+                    "(first-seen-wins map drops duplicate/missing-ID entries; iterate '.items' instead)"
+                )
+            elif isinstance(node, ast.comprehension) and _iter_targets_by_id(node.iter):
+                lineno = getattr(node.iter, "lineno", 1)
+                errors.append(
+                    f"{path.name}:{lineno}: validator comprehension iterates '.by_id' "
+                    "(first-seen-wins map drops duplicate/missing-ID entries; iterate '.items' instead)"
+                )
+    return errors
+
+
+def _assign_targets_sys_stdin(target: ast.expr) -> bool:
+    if not (isinstance(target, ast.Attribute) and target.attr == "stdin"):
+        return False
+    val = target.value
+    if isinstance(val, ast.Name) and val.id == "sys":
+        return True
+    if isinstance(val, ast.Attribute) and val.attr == "sys":
+        return True
+    return False
+
+
+def check_test_anti_patterns(root: Path) -> list[str]:
+    """Prevent brittle HTML table regex scraping in PDF/golden tests and sys.stdin monkeypatching in validator tests."""
+    errors: list[str] = []
+    tests_dir = root / "tests"
+    if not tests_dir.is_dir():
+        return errors
+
+    re_funcs = {"search", "findall", "finditer", "match", "compile"}
+    for pattern in ("test_pdf_*.py", "test_m*_golden.py"):
+        for path in sorted(tests_dir.glob(pattern)):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute)
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id == "re"
+                    and node.func.attr in re_funcs
+                    and node.args
+                    and isinstance(node.args[0], ast.Constant)
+                    and isinstance(node.args[0].value, str)
+                    and HTML_TABLE_REGEX_RE.search(node.args[0].value)
+                ):
+                    errors.append(
+                        f"{path.relative_to(root)}:{node.lineno}: HTML table regex scraping in test "
+                        "(assert directly against render_pdf.plan_document() instead)"
+                    )
+
+    for path in sorted(tests_dir.glob("test_validation_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                if any(_assign_targets_sys_stdin(t) for t in node.targets):
+                    errors.append(
+                        f"{path.relative_to(root)}:{node.lineno}: sys.stdin monkeypatching in validator test "
+                        "(call evaluate_bundle(..., strict=...) directly instead)"
+                    )
+    return errors
+
+
 def run_all_checks(root: Path = ROOT) -> dict[str, Any]:
     scripts_dir = root / "scripts"
     checks = {
@@ -466,6 +659,9 @@ def run_all_checks(root: Path = ROOT) -> dict[str, Any]:
         "source_id_ref_sync": check_source_id_ref_sync(root),
         "doc_cli_flags": check_doc_cli_flags(root),
         "v2_fixture_formatting": check_v2_fixture_formatting(root),
+        "script_import_dag": check_script_import_dag(scripts_dir),
+        "validator_pool_iteration": check_validator_pool_iteration(scripts_dir),
+        "test_anti_patterns": check_test_anti_patterns(root),
     }
     all_errors = [err for errs in checks.values() for err in errs]
     return {

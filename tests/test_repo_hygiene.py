@@ -32,6 +32,9 @@ class TestRepoHygieneGuardrails(unittest.TestCase):
                 "source_id_ref_sync",
                 "doc_cli_flags",
                 "v2_fixture_formatting",
+                "script_import_dag",
+                "validator_pool_iteration",
+                "test_anti_patterns",
             },
         )
 
@@ -264,6 +267,91 @@ class TestRepoHygieneGuardrails(unittest.TestCase):
 
         pdf_spec = (ROOT / "references" / "pdf-output-spec.md").read_text(encoding="utf-8")
         self.assertIn("scripts/pdf_backend.py", pdf_spec)
+
+    def test_wave1_retro_hygiene_detectors_catch_import_cycles_pool_by_id_and_test_antipatterns(self) -> None:
+        import check_repo_hygiene as hygiene
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            tmp_scripts = tmp_root / "scripts"
+            tmp_tests = tmp_root / "tests"
+            tmp_scripts.mkdir(parents=True)
+            tmp_tests.mkdir(parents=True)
+
+            # 1. Hidden function-local circular import & upward layer import
+            (tmp_scripts / "trip_bundle_v2.py").write_text(
+                "def main():\n    import v1_compat\n    return v1_compat\n",
+                encoding="utf-8",
+            )
+            (tmp_scripts / "cost_compare.py").write_text(
+                "import v1_compat\n",
+                encoding="utf-8",
+            )
+            (tmp_scripts / "v1_compat.py").write_text(
+                "import trip_bundle_v2\n"
+                "def compare_v1():\n"
+                "    from cost_compare import score\n"
+                "    return score\n",
+                encoding="utf-8",
+            )
+            (tmp_scripts / "validate_overseas.py").write_text(
+                "from typing import TYPE_CHECKING\n"
+                "if TYPE_CHECKING:\n"
+                "    from validate_trip_bundle import _ValidationContext\n",
+                encoding="utf-8",
+            )
+            (tmp_scripts / "validate_trip_bundle.py").write_text(
+                "import validate_overseas\n",
+                encoding="utf-8",
+            )
+            dag_errs = hygiene.check_script_import_dag(tmp_scripts)
+            self.assertTrue(any("circular script import detected" in e and "cost_compare" in e for e in dag_errs), dag_errs)
+            self.assertTrue(any("disallowed upward/cross-layer import 'cost_compare'" in e for e in dag_errs), dag_errs)
+            # TYPE_CHECKING guard and trip_bundle_v2:main -> v1_compat CLI delegation must NOT trigger errors
+            self.assertFalse(any("validate_overseas" in e for e in dag_errs), dag_errs)
+            self.assertFalse(any("trip_bundle_v2.py" in e for e in dag_errs), dag_errs)
+
+            # 2. Validator iterating IndexedPool.by_id (for-loop + comprehension) vs safe dict/get usage
+            (tmp_scripts / "validate_sample.py").write_text(
+                "def bad_iter(ctx):\n"
+                "    for tid, tkt in ctx.bundle.tickets.by_id.items():\n"
+                "        pass\n"
+                "    ids = [k for k in ctx.bundle.routes.by_id]\n"
+                "    safe_local = {'a': 1}\n"
+                "    for k, v in safe_local.items():\n"
+                "        pass\n"
+                "    ok_lookup = ctx.bundle.tickets.by_id.get('t1')\n"
+                "    return ids, ok_lookup\n",
+                encoding="utf-8",
+            )
+            pool_errs = hygiene.check_validator_pool_iteration(tmp_scripts)
+            self.assertEqual(len(pool_errs), 2, pool_errs)
+            self.assertTrue(all(".by_id" in e and ".items" in e for e in pool_errs), pool_errs)
+
+            # 3. Test anti-patterns: HTML table regex scraping + sys.stdin monkeypatching
+            (tmp_tests / "test_pdf_bad.py").write_text(
+                "import re\n"
+                "FIXTURE = '<table><tbody><tr><td>ok</td></tr></tbody></table>'\n"
+                "def check(html):\n"
+                "    return re.findall(r'<tbody>(.*?)</tbody>', html, re.S)\n",
+                encoding="utf-8",
+            )
+            (tmp_tests / "test_validation_bad.py").write_text(
+                "import sys\n"
+                "def check(mod):\n"
+                "    mod.sys.stdin = None\n"
+                "    sys.stdin = None\n",
+                encoding="utf-8",
+            )
+            anti_errs = hygiene.check_test_anti_patterns(tmp_root)
+            self.assertEqual(len(anti_errs), 3, anti_errs)
+            self.assertTrue(any("HTML table regex scraping" in e for e in anti_errs), anti_errs)
+            self.assertEqual(sum("sys.stdin monkeypatching" in e for e in anti_errs), 2, anti_errs)
+
+    def test_check_repo_hygiene_sets_dont_write_bytecode(self) -> None:
+        text = (ROOT / "scripts" / "check_repo_hygiene.py").read_text(encoding="utf-8")
+        self.assertIn("sys.dont_write_bytecode = True", text)
+        self.assertIn('os.environ["PYTHONDONTWRITEBYTECODE"] = "1"', text)
 
 
 if __name__ == "__main__":
