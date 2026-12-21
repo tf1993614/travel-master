@@ -24,10 +24,10 @@ from trip_bundle_v2 import (  # noqa: E402
     derive_trip_border_crossing,
     derive_trip_topology,
     infer_rental_vehicle_class,
-    make_money,
     normalize_place,
     validate_currency,
 )
+from v1_compat import convert_v1_vehicle_to_v2  # noqa: E402
 
 
 def load_json(path: str) -> dict[str, Any]:
@@ -123,23 +123,6 @@ def _normalize_v1(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
         "settlement_currency": currency,
     }
     return normalized, meta
-
-
-def _convert_vehicle_for_v2(raw_vehicle: dict[str, Any], currency: str) -> dict[str, Any]:
-    veh: dict[str, Any] = {"id": str(raw_vehicle.get("id") or "default-vehicle")}
-    veh["ownership"] = str(raw_vehicle.get("ownership") or "owned")
-    for key, val in raw_vehicle.items():
-        if key in ("id", "ownership"):
-            continue
-        if key == "fuel_price_cny_per_l":
-            if val not in (None, ""):
-                veh["fuel_price_per_l"] = make_money(val, currency)
-        elif key == "charge_price_cny_per_kwh":
-            if val not in (None, ""):
-                veh["charge_price_per_kwh"] = make_money(val, currency)
-        elif not key.endswith("_cny") and "_cny_" not in key:
-            veh[key] = copy.deepcopy(val)
-    return veh
 
 
 def _normalize_v2(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -293,12 +276,15 @@ def _normalize_v2(raw: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     if isinstance(raw.get("vehicles"), list):
         for veh in raw["vehicles"]:
             if isinstance(veh, dict):
-                v_copy = _convert_vehicle_for_v2(veh, currency)
-                if v_copy.get("ownership") == "rental" and not v_copy.get("vehicle_class"):
-                    v_copy["vehicle_class"] = rental_vehicle_class
-                vehicles.append(v_copy)
+                vehicles.append(
+                    convert_v1_vehicle_to_v2(
+                        veh,
+                        currency,
+                        default_rental_vehicle_class=rental_vehicle_class,
+                    )
+                )
     elif isinstance(raw.get("vehicle"), dict) and raw["vehicle"]:
-        vehicles.append(_convert_vehicle_for_v2(raw["vehicle"], currency))
+        vehicles.append(convert_v1_vehicle_to_v2(raw["vehicle"], currency))
 
     skeleton: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION_V2,

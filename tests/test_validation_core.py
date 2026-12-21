@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import contextlib
 import copy
-import io
 import json
 import tempfile
 import unittest
@@ -1054,38 +1052,36 @@ def run_validator(
     as_json: bool = True,
     use_subprocess: bool = False,
 ) -> tuple[int, dict[str, Any] | None, str, str]:
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "bundle.json"
-        path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
-        argv = [str(path)]
-        if as_json:
-            argv.append("--json")
-        if strict:
-            argv.append("--strict")
-
-        if use_subprocess:
+    if use_subprocess:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bundle.json"
+            path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
+            argv = [str(path)]
+            if as_json:
+                argv.append("--json")
+            if strict:
+                argv.append("--strict")
             proc = run_cli([PY, "scripts/validate_trip_bundle.py", *argv], check=False)
             rc, stdout, stderr = proc.returncode, proc.stdout, proc.stderr
-        else:
-            out_buf = io.StringIO()
-            err_buf = io.StringIO()
-            with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
-                rc = validator_cli.main(argv)
-            stdout, stderr = out_buf.getvalue(), err_buf.getvalue()
-
         parsed = json.loads(stdout) if as_json and stdout.strip() else None
-        if parsed is not None:
-            # Invariant check on every JSON response: canonical warning shape
-            for w in parsed.get("warnings", []):
-                if set(w.keys()) != {"code", "day_index", "severity", "details"}:
-                    raise AssertionError(f"Malformed warning object keys: {w!r}")
-                if w["severity"] not in {"low", "medium", "high"}:
-                    raise AssertionError(f"Invalid warning severity: {w!r}")
-                if not isinstance(w["code"], str) or not w["code"]:
-                    raise AssertionError(f"Invalid warning code: {w!r}")
-                if not isinstance(w["details"], str) or not w["details"]:
-                    raise AssertionError(f"Invalid warning details: {w!r}")
-        return rc, parsed, stdout, stderr
+    else:
+        result = validator_cli.evaluate_bundle(bundle, strict=strict)
+        rc = 0 if result.valid else 1
+        parsed = result.to_dict() if as_json else None
+        stdout, stderr = "", ""
+
+    if parsed is not None:
+        # Invariant check on every JSON response: canonical warning shape
+        for w in parsed.get("warnings", []):
+            if set(w.keys()) != {"code", "day_index", "severity", "details"}:
+                raise AssertionError(f"Malformed warning object keys: {w!r}")
+            if w["severity"] not in {"low", "medium", "high"}:
+                raise AssertionError(f"Invalid warning severity: {w!r}")
+            if not isinstance(w["code"], str) or not w["code"]:
+                raise AssertionError(f"Invalid warning code: {w!r}")
+            if not isinstance(w["details"], str) or not w["details"]:
+                raise AssertionError(f"Invalid warning details: {w!r}")
+    return rc, parsed, stdout, stderr
 
 
 class TestDualLayerContractAndLegacyBlock(unittest.TestCase):
@@ -1113,6 +1109,48 @@ class TestDualLayerContractAndLegacyBlock(unittest.TestCase):
         api_errors, api_warnings = validator_cli.validate_bundle(bundle)
         self.assertEqual(api_errors, [])
         self.assertEqual(api_warnings, [])
+
+    def test_evaluate_bundle_and_validation_result_strict_semantics(self) -> None:
+        clean = make_clean_v2_bundle()
+        res_clean = validator_cli.evaluate_bundle(clean, strict=True)
+        self.assertIsInstance(res_clean, validator_cli.ValidationResult)
+        self.assertTrue(res_clean.valid)
+        self.assertEqual(res_clean.errors, ())
+        self.assertEqual(res_clean.warnings, ())
+        self.assertEqual(res_clean.to_dict(), {"valid": True, "errors": [], "warnings": []})
+
+        with self.assertRaises(AttributeError):
+            res_clean.valid = False  # type: ignore[misc]
+
+        warn_bundle = make_clean_v2_bundle()
+        warn_bundle["daily_plans"][0]["timeline"][0]["time"] = "07:15-08:30"
+        res_non_strict = validator_cli.evaluate_bundle(warn_bundle, strict=False)
+        self.assertTrue(res_non_strict.valid)
+        self.assertEqual(res_non_strict.errors, ())
+        self.assertEqual(len(res_non_strict.warnings), 1)
+        self.assertEqual(res_non_strict.warnings[0]["code"], "buffer_below_recommended")
+
+        res_strict = validator_cli.evaluate_bundle(warn_bundle, strict=True)
+        self.assertFalse(res_strict.valid)
+        self.assertEqual(res_strict.errors, ())
+        self.assertEqual(len(res_strict.warnings), 1)
+        payload = res_strict.to_dict()
+        self.assertFalse(payload["valid"])
+        self.assertEqual(payload["errors"], [])
+        self.assertEqual(len(payload["warnings"]), 1)
+        payload["warnings"][0]["code"] = "mutated"
+        self.assertEqual(res_strict.warnings[0]["code"], "buffer_below_recommended")
+
+        err_bundle = make_clean_v2_bundle()
+        err_bundle["trip"]["title"] = ""
+        res_err = validator_cli.evaluate_bundle(err_bundle, strict=False)
+        self.assertFalse(res_err.valid)
+        self.assertTrue(any("trip.title" in e for e in res_err.errors))
+
+        res_root = validator_cli.evaluate_bundle(["not-a-dict"])  # type: ignore[arg-type]
+        self.assertFalse(res_root.valid)
+        self.assertEqual(res_root.errors, ("trip bundle root must be a JSON object",))
+        self.assertEqual(res_root.warnings, ())
 
     def test_end_to_end_cost_compare_and_energy_plan_merge_passes_strict(self) -> None:
         raw = make_clean_v2_bundle()
@@ -1199,6 +1237,33 @@ class TestDualLayerContractAndLegacyBlock(unittest.TestCase):
             self.assertEqual(errs, [])
             self.assertEqual(warns, [])
             self.assertEqual(v1_snapshot, orig_copy)
+
+    def test_v1_compat_validate_v1_bundle_seam(self) -> None:
+        import cost_compare
+        import v1_compat
+
+        self.assertIn("validate_v1_bundle", v1_compat.__all__)
+        self.assertEqual(v1_compat.__all__, sorted(v1_compat.__all__))
+
+        raw_v1 = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
+        merged_v1 = {**raw_v1, "cost_comparison": cost_compare.compare(raw_v1)}
+        snapshot = copy.deepcopy(merged_v1)
+
+        errs, warns = v1_compat.validate_v1_bundle(merged_v1)
+        self.assertEqual(errs, [])
+        self.assertEqual(warns, [])
+        self.assertEqual(merged_v1, snapshot)
+
+        bad_ticket = copy.deepcopy(merged_v1)
+        bad_ticket["tickets"][0]["source_id"] = "src-amap-route-drive"
+        errs_tkt, warns_tkt = v1_compat.validate_v1_bundle(bad_ticket)
+        self.assertEqual(warns_tkt, [])
+        self.assertTrue(any("12306" in e for e in errs_tkt), errs_tkt)
+
+        res_via_eval = validator_cli.evaluate_bundle(bad_ticket, strict=True)
+        self.assertFalse(res_via_eval.valid)
+        self.assertEqual(list(res_via_eval.errors), errs_tkt)
+        self.assertEqual(list(res_via_eval.warnings), [])
 
     def test_v2_prohibits_legacy_fields_as_hard_errors(self) -> None:
         mutations: list[tuple[str, str, Any]] = [
@@ -1452,6 +1517,50 @@ class TestApplicabilityTopologyAndTemplates(unittest.TestCase):
         self.assertNotEqual(rc5, 0)
         assert data5 is not None
         self.assertTrue(any("travel_regions" in err for err in data5["errors"]), data5["errors"])
+
+    def test_malformed_v2_pools_and_ambiguous_multi_vehicle_omitted_id(self) -> None:
+        # 1. Non-iterable / malformed pools must not crash evaluate_bundle
+        malformed: dict[str, Any] = {
+            "schema_version": "trip_bundle.v2",
+            "trip": {"title": "Broken", "days": "bad-int"},
+            "sources": 123,
+            "risks": 456,
+            "routes": 789,
+            "tickets": 101,
+            "vehicles": 202,
+            "hotels": 303,
+            "transport_options": 404,
+            "daily_plans": 505,
+        }
+        res_bad = validator_cli.evaluate_bundle(malformed, strict=True)
+        self.assertFalse(res_bad.valid)
+        self.assertTrue(any("sources" in err for err in res_bad.errors), res_bad.errors)
+        self.assertTrue(any("transport_options" in err for err in res_bad.errors), res_bad.errors)
+        self.assertTrue(any("daily_plans" in err for err in res_bad.errors), res_bad.errors)
+
+        # 2. Ambiguous multi-vehicle omitted vehicle_id must be rejected cleanly
+        b_ambig = make_clean_v2_bundle()
+        second_rental = copy.deepcopy(b_ambig["vehicles"][0])
+        second_rental["id"] = "veh-sanya-rental-compact"
+        second_rental["vehicle_class"] = "compact"
+        b_ambig["vehicles"].append(second_rental)
+        b_ambig["transport_options"][0]["legs"][1].pop("vehicle_id", None)
+        res_ambig = validator_cli.evaluate_bundle(b_ambig, strict=False)
+        self.assertFalse(res_ambig.valid)
+        self.assertTrue(
+            any("vehicle_id" in err and "leg-fr-drive-d1" in err for err in res_ambig.errors),
+            res_ambig.errors,
+        )
+
+        # 3. Unknown explicit vehicle_id must never fall back to implicit match
+        b_unk = make_clean_v2_bundle()
+        b_unk["transport_options"][0]["legs"][1]["vehicle_id"] = "veh-does-not-exist"
+        res_unk = validator_cli.evaluate_bundle(b_unk, strict=False)
+        self.assertFalse(res_unk.valid)
+        self.assertTrue(
+            any("unknown vehicle_id" in err and "veh-does-not-exist" in err for err in res_unk.errors),
+            res_unk.errors,
+        )
 
     def test_multiday_applicable_option_lodging_coverage_and_incomplete_recommendation_guard(self) -> None:
         # Secondary applicable option has 0 hotels, 0 overnight legs, no exemption -> error
@@ -1832,42 +1941,73 @@ class TestDailyPlanBindingUtcAndBuffers(unittest.TestCase):
         self.assertTrue(any("date progression" in err or "date_line_crossing" in err for err in data_rep["errors"]), data_rep["errors"])
 
         # Genuine trans-Pacific westbound (+2 local days, -07:00 -> +09:00) & eastbound (0 local days, +09:00 -> -07:00)
-        import validate_trip_bundle as vtb
+        # verified strictly through the public evaluate_bundle() seam.
+        def _make_idl_date_chain_bundle(
+            *,
+            outbound_dep: str,
+            outbound_arr: str,
+            return_dep: str,
+            return_arr: str,
+        ) -> dict[str, Any]:
+            b = make_clean_v2_bundle()
+            b["trip"]["start_date"] = "2026-10-01"
+            b["trip"]["end_date"] = "2026-10-03"
+            b["tickets"][0]["depart_at"] = outbound_dep
+            b["tickets"][0]["arrive_at"] = outbound_arr
+            b["tickets"][1]["depart_at"] = return_dep
+            b["tickets"][1]["arrive_at"] = return_arr
 
-        wb_tickets = {
-            "t-wb": {
-                "id": "t-wb",
-                "depart_at": "2026-10-01T23:30:00-07:00",
-                "arrive_at": "2026-10-03T03:00:00+09:00",
-            },
-            "t-eb": {
-                "id": "t-eb",
-                "depart_at": "2026-10-05T17:00:00+09:00",
-                "arrive_at": "2026-10-05T10:30:00-07:00",
-            },
-            "t-dom": {
-                "id": "t-dom",
-                "depart_at": "2026-10-01T08:30:00+08:00",
-                "arrive_at": "2026-10-01T12:35:00+08:00",
-            },
-        }
-        legs_wb = [{"id": "l-wb", "ticket_id": "t-wb"}]
-        legs_eb = [{"id": "l-eb", "ticket_id": "t-eb"}]
-        legs_dom = [{"id": "l-dom", "ticket_id": "t-dom"}]
-        from datetime import date as _date
+            # Day 1 (2026-10-01, America/Los_Angeles) -> Day 2 (2026-10-03, Asia/Tokyo, +2 westbound skip)
+            # -> Day 3 (2026-10-03, America/Los_Angeles, 0 eastbound repeat)
+            b["daily_plans"][0]["date"] = "2026-10-01"
+            b["daily_plans"][0]["timezone"] = "America/Los_Angeles"
+            b["daily_plans"][0]["weather"]["forecast_date"] = "2026-10-01"
 
-        self.assertTrue(
-            vtb._has_verified_date_line_ticket(legs_wb, wb_tickets, _date(2026, 10, 1), _date(2026, 10, 3), 2)
+            b["daily_plans"][1]["date"] = "2026-10-03"
+            b["daily_plans"][1]["timezone"] = "Asia/Tokyo"
+            b["daily_plans"][1]["date_gap_reason"] = "date_line_crossing"
+            b["daily_plans"][1]["weather"]["forecast_date"] = "2026-10-03"
+
+            b["daily_plans"][2]["date"] = "2026-10-03"
+            b["daily_plans"][2]["timezone"] = "America/Los_Angeles"
+            b["daily_plans"][2]["date_repeat_reason"] = "date_line_crossing"
+            b["daily_plans"][2]["weather"]["forecast_date"] = "2026-10-03"
+            return b
+
+        def _date_chain_errors(bundle: dict[str, Any]) -> list[str]:
+            res = validator_cli.evaluate_bundle(bundle)
+            return [e for e in res.errors if "date progression" in e or "date_line_crossing" in e]
+
+        # Valid westbound (+2) and eastbound (0) IDL tickets pass date-chain validation
+        valid_idl = _make_idl_date_chain_bundle(
+            outbound_dep="2026-10-01T23:30:00-07:00",
+            outbound_arr="2026-10-03T03:00:00+09:00",
+            return_dep="2026-10-03T17:00:00+09:00",
+            return_arr="2026-10-03T10:30:00-07:00",
         )
-        self.assertFalse(
-            vtb._has_verified_date_line_ticket(legs_dom, wb_tickets, _date(2026, 10, 1), _date(2026, 10, 3), 2)
+        self.assertEqual(_date_chain_errors(valid_idl), [])
+
+        # Non-IDL outbound flight cannot justify westbound +2 skip (daily_plans[2])
+        non_idl_wb = _make_idl_date_chain_bundle(
+            outbound_dep="2026-10-01T08:30:00+08:00",
+            outbound_arr="2026-10-01T12:35:00+08:00",
+            return_dep="2026-10-03T17:00:00+09:00",
+            return_arr="2026-10-03T10:30:00-07:00",
         )
-        self.assertTrue(
-            vtb._has_verified_date_line_ticket(legs_eb, wb_tickets, _date(2026, 10, 5), _date(2026, 10, 5), 0)
+        wb_errs = _date_chain_errors(non_idl_wb)
+        self.assertTrue(any(e.startswith("daily_plans[2].date") for e in wb_errs), wb_errs)
+        self.assertFalse(any(e.startswith("daily_plans[3].date") for e in wb_errs), wb_errs)
+
+        # Non-IDL return flight cannot justify eastbound 0-day repeat (daily_plans[3])
+        non_idl_eb = _make_idl_date_chain_bundle(
+            outbound_dep="2026-10-01T23:30:00-07:00",
+            outbound_arr="2026-10-03T03:00:00+09:00",
+            return_dep="2026-10-03T08:30:00+08:00",
+            return_arr="2026-10-03T12:35:00+08:00",
         )
-        self.assertFalse(
-            vtb._has_verified_date_line_ticket(legs_dom, wb_tickets, _date(2026, 10, 5), _date(2026, 10, 5), 0)
-        )
+        eb_errs = _date_chain_errors(non_idl_eb)
+        self.assertFalse(any(e.startswith("daily_plans[2].date") for e in eb_errs), eb_errs)
+        self.assertTrue(any(e.startswith("daily_plans[3].date") for e in eb_errs), eb_errs)
 
     def test_self_transfer_120min_hard_floor_and_180min_high_risk_gate(self) -> None:
         def _make_self_transfer_bundle(gap_min: int, include_high_risk: bool) -> dict[str, Any]:
@@ -3409,6 +3549,75 @@ class TestProviderRegistryWeatherAndFareRules(unittest.TestCase):
         )
         rc2, data2, _o, _e = run_validator(b2, strict=True)
         self.assertEqual(rc2, 0, data2)
+
+    def test_duplicate_and_missing_id_tickets_and_pool_anomalies_are_never_skipped(self) -> None:
+        import validate_trip_bundle
+
+        # 1. Duplicate-ID ticket carrying bad timestamp, blacklisted provider, and missing source_id must fail
+        b_dup = make_clean_v2_bundle()
+        first_id = b_dup["tickets"][0]["id"]
+        b_dup["tickets"].append(
+            {
+                "id": first_id,
+                "transport_type": "flight",
+                "provider": "amadeus_self_service",
+                "depart_at": "not-a-timestamp",
+                "arrive_at": "also-bad",
+                # intentionally omits source_id
+            }
+        )
+        res_dup = validate_trip_bundle.evaluate_bundle(b_dup)
+        self.assertFalse(res_dup.valid, "duplicate-ID ticket with errors must fail validation")
+        joined_dup = "\n".join(res_dup.errors)
+        self.assertIn("duplicate", joined_dup.lower())
+        self.assertIn("depart_at", joined_dup)
+        self.assertIn("blacklisted", joined_dup.lower())
+        self.assertIn("source_id is required", joined_dup)
+
+        # 2. Duplicate-ID pure-overseas rail ticket claiming 12306 must be blocked
+        b_dup_12306 = make_clean_v2_bundle()
+        b_dup_12306["tickets"].append(
+            {
+                "id": first_id,
+                "transport_type": "rail",
+                "provider": "12306",
+                "origin_hub": {"name_zh": "巴黎", "jurisdiction": "FR", "timezone": "Europe/Paris"},
+                "destination_hub": {"name_zh": "里昂", "jurisdiction": "FR", "timezone": "Europe/Paris"},
+                "depart_at": "2026-10-01T10:00:00+02:00",
+                "arrive_at": "2026-10-01T12:00:00+02:00",
+                "source_id": b_dup_12306["sources"][0]["id"],
+            }
+        )
+        res_12306 = validate_trip_bundle.evaluate_bundle(b_dup_12306)
+        self.assertFalse(res_12306.valid)
+        self.assertTrue(any("12306" in err for err in res_12306.errors), res_12306.errors)
+
+        # 3. Missing-ID ticket with bad timestamp & blacklisted provider must still be validated
+        b_noid = make_clean_v2_bundle()
+        b_noid["tickets"].append(
+            {
+                "transport_type": "flight",
+                "provider": "amadeus_self_service",
+                "depart_at": "2026-10-01T10:00:00+08:00",
+                "arrive_at": "2026-10-01T09:00:00+08:00",
+            }
+        )
+        res_noid = validate_trip_bundle.evaluate_bundle(b_noid)
+        self.assertFalse(res_noid.valid)
+        joined_noid = "\n".join(res_noid.errors)
+        self.assertIn("blacklisted", joined_noid.lower())
+        self.assertIn("arrive_at must be after depart_at", joined_noid)
+        self.assertIn("missing", joined_noid.lower())
+
+        # 4. Non-string leg.id (e.g. int 456) must be rejected via PoolAnomaly
+        b_int_leg = make_clean_v2_bundle()
+        b_int_leg["transport_options"][0]["legs"][0]["id"] = 456
+        res_int_leg = validate_trip_bundle.evaluate_bundle(b_int_leg)
+        self.assertFalse(res_int_leg.valid)
+        self.assertTrue(
+            any("must be a string" in err and "legs" in err for err in res_int_leg.errors),
+            res_int_leg.errors,
+        )
 
 
 if __name__ == "__main__":

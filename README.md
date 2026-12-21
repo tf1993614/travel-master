@@ -198,7 +198,7 @@ claude mcp list
 ```text
 travel-master/
 ├── SKILL.md                        # 精简主入口路由（<= 110 行，已激活境外/跨境路由）
-├── GLOSSARY.md                     # 16 个核心领域术语单一事实源
+├── GLOSSARY.md                     # 17 个核心领域术语单一事实源
 ├── README.md / README.en.md
 ├── agents/openai.yaml              # Codex Skill 声明（严格保留 amap-maps + 12306 国内基线）
 ├── docs/adr/0001..0006-*.md        # v2 架构决策记录
@@ -219,7 +219,8 @@ travel-master/
 │       └── sample_request_v2.json / sample_mcp_results_v2.json
 ├── references/                     # 11 份核心与按需参考文档（含 overseas-workflow.md & travel-prep-portals.md）
 ├── scripts/
-│   ├── trip_bundle_v2.py           # v2 共享领域核心、v1 内存适配与 upgrade CLI
+│   ├── trip_bundle_v2.py           # v2 索引共享领域核心（TripBundle/OptionView、FX 结算、目录）与 upgrade CLI
+│   ├── v1_compat.py                # 隔离的 v1 内存适配、持久化升级、校验与成本/补能兼容层
 │   ├── provider_registry.py        # 声明式 26 源白名单/黑名单/法定署名与检查 CLI
 │   ├── driving_rules_registry.py   # 境外自驾驾照红线与交规单一事实源（库 + 只读 CLI）
 │   ├── normalize_trip_request.py   # v1/v2 请求规范化与 --inspect-meta
@@ -234,9 +235,10 @@ travel-master/
 │   ├── tripcom_scraper.py          # Trip.com 酒店/航班 v2 离线快照解析器
 │   ├── cost_compare.py             # cost_comparison.v2 四态 13 科目多币种推荐引擎
 │   ├── refuel_charge_planner.py    # energy_plan.v2 跨日累计补能与 3×3 租车预设
-│   ├── validate_trip_bundle.py / validate_overseas.py  # 双层校验器 v2 与境外合规护栏
-│   ├── render_pdf.py               # 双语混合 PDF v2（Page 2b 账本 / Page 4.5 Travel Prep）
-│   ├── check_repo_hygiene.py       # 仓库静态卫生守卫（纯 stdlib / v1 锁定 / 函数长度棘轮）
+│   ├── validate_trip_bundle.py / validate_overseas.py  # 双层校验器 v2 与单上下文境外合规子阶段
+│   ├── render_pdf.py               # 双语混合 PDF v2 文档规划与 HTML 投影（Page 2b 账本 / Page 4.5 Travel Prep）
+│   ├── pdf_backend.py              # 双引擎 PDF 适配器（Chrome / Adobe-GB1-2 simple / 页数校验）
+│   ├── check_repo_hygiene.py       # 仓库静态卫生守卫（纯 stdlib / v1 锁定 / 全局 250 行函数上限）
 │   ├── smoke_live_sources.py       # 独立 opt-in 在线连通性冒烟工具（绝不随 selftest/CI 运行）
 │   └── selftest.py                 # 统一离线测试编排器（--milestone m1|m2|all / --require-chrome）
 ├── templates/                      # travel_plan.html.j2, travel_plan.css

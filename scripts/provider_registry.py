@@ -11,10 +11,109 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections.abc import Mapping, Sequence
 from typing import Any
+from urllib.parse import urlparse
 
 
 VALID_REGIONS = ("mainland_china", "overseas")
+NON_PRICING_TOLL_PROVIDERS = frozenset({"tomtom_maps", "geoapify", "openrouteservice", "mapbox"})
+
+_DISALLOWED_PORTAL_HOSTS = (
+    "github.com",
+    "githubusercontent.com",
+    "gitlab.com",
+    "kaggle.com",
+    "wikipedia.org",
+    "reddit.com",
+    "zhihu.com",
+    "xiaohongshu.com",
+    "mafengwo.cn",
+    "qyer.com",
+    "tripadvisor.com",
+    "lonelyplanet.com",
+    "medium.com",
+    "passportindex.org",
+    "visaindex.com",
+    "example.com",
+    "example.org",
+)
+_OFFICIAL_HOST_PATTERNS = (
+    re.compile(r"(?:^|\.)gov(?:\.[a-z]{2})?$"),
+    re.compile(r"(?:^|\.)go\.[a-z]{2}$"),
+    re.compile(r"(?:^|\.)gouv\.[a-z]{2}$"),
+    re.compile(r"(?:^|\.)govt\.[a-z]{2}$"),
+    re.compile(r"(?:^|\.)gob\.[a-z]{2}$"),
+    re.compile(r"(?:^|\.)gv\.at$"),
+    re.compile(r"(?:^|\.)gc\.ca$"),
+    re.compile(r"(?:^|\.)admin\.ch$"),
+    re.compile(r"(?:^|\.)europa\.eu$"),
+    re.compile(r"(?:^|\.)bund\.de$"),
+    re.compile(r"(?:^|\.)belgium\.be$"),
+    re.compile(r"(?:^|\.)esteri\.it$"),
+    re.compile(r"(?:^|\.)int$"),
+)
+_OFFICIAL_EXACT_OR_SUFFIX_DOMAINS = (
+    "canada.ca",
+    "auswaertiges-amt.de",
+    "service-public.fr",
+    "overheid.nl",
+    "government.nl",
+    "irishimmigration.ie",
+    "dfa.ie",
+    "udi.no",
+    "regjeringen.no",
+    "migrationsverket.se",
+    "government.se",
+    "nyidanmark.dk",
+    "migri.fi",
+    "island.is",
+    "utl.is",
+    "u.ae",
+    "rta.ae",
+    "asfinag.at",
+    "dgt.es",
+    "jaf.or.jp",
+    "safedriving.or.kr",
+    "iatatravelcentre.com",
+    "iata.org",
+    "airchina.com.cn",
+    "airchina.com",
+    "ceair.com",
+    "csair.com",
+    "cathaypacific.com",
+    "ana.co.jp",
+    "jal.co.jp",
+    "singaporeair.com",
+    "united.com",
+    "delta.com",
+    "aa.com",
+    "airfrance.com",
+    "airfrance.fr",
+    "lufthansa.com",
+    "swiss.com",
+    "britishairways.com",
+    "emirates.com",
+    "qatarairways.com",
+    "koreanair.com",
+    "asianaairlines.com",
+    "evaair.com",
+    "china-airlines.com",
+    "qantas.com",
+    "airnewzealand.co.nz",
+    "aircanada.com",
+    "klm.com",
+    "ita-airways.com",
+    "iberia.com",
+    "thaiairways.com",
+    "malaysiaairlines.com",
+    "hainanairlines.com",
+    "xiamenair.com",
+    "shenzhenair.com",
+    "ch.com",
+    "juneyaoair.com",
+    "flyscoot.com",
+)
 
 PROVIDER_REGISTRY: dict[str, dict[str, Any]] = {
     "amap": {
@@ -604,6 +703,33 @@ def required_attribution(raw: str) -> str | None:
     return resolve_provider(raw).get("attribution_required")
 
 
+def is_valid_http_url(raw_url: Any) -> bool:
+    """Return True when raw_url is a syntactically valid http(s) URL with a dotted host."""
+    text = str(raw_url or "").strip()
+    if not text:
+        return False
+    parsed = urlparse(text)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc) and "." in parsed.netloc
+
+
+def is_official_portal_url(raw_url: Any) -> bool:
+    """Return True when URL points to a recognized official government, embassy, immigration, or carrier portal."""
+    text = str(raw_url or "").strip()
+    if not is_valid_http_url(text):
+        return False
+    if resolve_provider(text)["status"] == "blacklisted":
+        return False
+    parsed = urlparse(text)
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not host:
+        return False
+    if any(host == bad or host.endswith("." + bad) for bad in _DISALLOWED_PORTAL_HOSTS):
+        return False
+    if any(pat.search(host) for pat in _OFFICIAL_HOST_PATTERNS):
+        return True
+    return any(host == dom or host.endswith("." + dom) for dom in _OFFICIAL_EXACT_OR_SUFFIX_DOMAINS)
+
+
 def provider_aliases(provider_id: str) -> tuple[str, ...]:
     """Return canonical lowercase terms (id, display_name, aliases) for a registered provider."""
     entry = PROVIDER_REGISTRY.get(provider_id)
@@ -701,6 +827,72 @@ def is_provider_allowed(
 ) -> tuple[bool, str | None]:
     result = check_provider(raw, region=region, capability=capability, jurisdiction=jurisdiction)
     return bool(result["allowed"]), result.get("reason")
+
+
+def resolve_source_provider_id(source: Mapping[str, Any] | None) -> str | None:
+    """Resolve an allowed canonical provider_id from a Source Entry mapping, or None."""
+    if not isinstance(source, Mapping):
+        return None
+    raw = str(source.get("provider_id") or source.get("provider") or "").strip()
+    if not raw:
+        return None
+    res = resolve_provider(raw)
+    return str(res["provider_id"]) if res["status"] == "allowed" else None
+
+
+def source_covers_date(source: Mapping[str, Any] | None, forecast_date: str | None) -> bool:
+    """Return True iff a weather Source Entry explicitly covers forecast_date."""
+    if not isinstance(source, Mapping) or not forecast_date:
+        return False
+    target = str(forecast_date)
+    covered = source.get("covered_dates")
+    if isinstance(covered, (list, tuple)) and target in {str(item) for item in covered}:
+        return True
+    for key in ("forecast_date", "date"):
+        if source.get(key) and str(source.get(key)) == target:
+            return True
+    return False
+
+
+def text_mentions_provider(text_lower: str, target_pid: str) -> bool:
+    """Return True iff lowercase text mentions any >=2-char alias of target_pid."""
+    aliases = provider_aliases(target_pid)
+    return any(alias in text_lower for alias in aliases if len(alias) >= 2)
+
+
+def weather_attempt_matches_failed_provider(
+    attempt: Mapping[str, Any],
+    target_pid: str,
+    day_date_str: str,
+) -> bool:
+    """Return True iff a weather_attempts entry records a failed attempt for target_pid on day_date_str."""
+    raw = str(
+        attempt.get("provider_id")
+        or attempt.get("provider")
+        or attempt.get("tool")
+        or attempt.get("source")
+        or ""
+    ).strip()
+    if not raw:
+        return False
+    attempt_date = attempt.get("date") or attempt.get("forecast_date")
+    if attempt_date and str(attempt_date) != day_date_str:
+        return False
+    status = str(attempt.get("status") or "").strip().lower()
+    if status in {"", "success", "exact", "ok", "complete"}:
+        return False
+    if resolve_provider(raw).get("provider_id") == target_pid:
+        return True
+    return text_mentions_provider(raw.lower(), target_pid)
+
+
+def risk_mentions_provider_groups(
+    risk: Mapping[str, Any],
+    required_provider_groups: Sequence[tuple[str, ...]],
+) -> bool:
+    """Return True iff a Risk Entry's title/details mentions at least one provider from each required group."""
+    text = f"{risk.get('title', '')} {risk.get('details', '')}".lower()
+    return all(any(text_mentions_provider(text, pid) for pid in group) for group in required_provider_groups)
 
 
 def list_providers(

@@ -7,7 +7,6 @@ import argparse
 import fnmatch
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -25,13 +24,7 @@ for _entry in (str(ROOT), str(SCRIPTS_DIR)):
     if _entry not in sys.path:
         sys.path.insert(0, _entry)
 
-
-def find_chrome() -> str | None:
-    return (
-        shutil.which("google-chrome")
-        or shutil.which("chromium")
-        or shutil.which("chromium-browser")
-    )
+from pdf_backend import find_chrome  # noqa: E402
 
 
 def default_jobs() -> int:

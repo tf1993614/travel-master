@@ -5,12 +5,12 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-import shutil
 import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
 
@@ -22,7 +22,11 @@ PY = sys.executable
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from render_pdf import count_pdf_pages  # noqa: E402, F401
+from pdf_backend import (  # noqa: E402, F401
+    build_simple_pdf_bytes,
+    count_pdf_pages,
+    find_chrome,
+)
 
 
 def require_chrome_enabled() -> bool:
@@ -31,14 +35,6 @@ def require_chrome_enabled() -> bool:
 
 def skip_chrome_enabled() -> bool:
     return os.environ.get("TRAVEL_MASTER_SKIP_CHROME", "").strip().lower() in {"1", "true", "yes"}
-
-
-def find_chrome() -> str | None:
-    return (
-        shutil.which("google-chrome")
-        or shutil.which("chromium")
-        or shutil.which("chromium-browser")
-    )
 
 
 def ensure_chrome_or_skip(test_case: unittest.TestCase) -> str:
@@ -125,3 +121,59 @@ def extract_sections(html_text: str) -> list[tuple[str, str, str]]:
 def extract_footers(html_text: str) -> list[str]:
     """Extract continuous page footer text strings (`第 X / Y 页`)."""
     return re.findall(r'<span class="footer-page">([^<]+)</span>', html_text)
+
+
+@dataclass(frozen=True)
+class FakePdfRenderCall:
+    """Recorded invocation against `FakePdfAdapter.render`."""
+
+    html_text: str
+    output: Path
+    html_path: Path | None
+
+
+class FakePdfAdapter:
+    """Reusable in-memory `PdfEnginePort` test double for backend and `publish_pdf` tests."""
+
+    def __init__(
+        self,
+        *,
+        name: str = "fake",
+        error: Exception | None = None,
+        page_count: int | None = None,
+        pdf_bytes: bytes | None = None,
+        write_output: bool = True,
+    ) -> None:
+        self.name = name
+        self.error = error
+        self.page_count = page_count
+        self.pdf_bytes = pdf_bytes
+        self.write_output = write_output
+        self.calls: list[FakePdfRenderCall] = []
+
+    def render(
+        self,
+        html_text: str,
+        output: Path,
+        *,
+        html_path: Path | None = None,
+    ) -> Path:
+        out_path = Path(output)
+        self.calls.append(
+            FakePdfRenderCall(
+                html_text=html_text,
+                output=out_path,
+                html_path=Path(html_path) if html_path is not None else None,
+            )
+        )
+        if self.error is not None:
+            raise self.error
+        if self.write_output:
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            if self.pdf_bytes is not None:
+                payload = self.pdf_bytes
+            else:
+                pages = self.page_count if self.page_count is not None else max(1, len(extract_sections(html_text)))
+                payload = build_simple_pdf_bytes([[f"Fake page {idx}"] for idx in range(1, pages + 1)])
+            out_path.write_bytes(payload)
+        return out_path

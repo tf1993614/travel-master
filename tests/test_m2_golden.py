@@ -33,28 +33,22 @@ DEGRADED_IDL_US_GOLDEN = V2_FIXTURES_DIR / "overseas_degraded_idl_us.json"
 
 def _assert_ledger_reconciles_total(
     test_case: unittest.TestCase,
-    ledger_html: str,
+    bundle: dict[str, Any],
     expected_total: str,
     *,
     currency: str = "CNY",
 ) -> None:
-    first_tbody = re.search(r"<tbody>(.*?)</tbody>", ledger_html, re.S)
-    test_case.assertIsNotNone(first_tbody, "Page 2b ledger missing <tbody>")
-    rows = re.findall(r"<tr([^>]*)>(.*?)</tr>", first_tbody.group(1), re.S)
-    comp_sum = Decimal("0")
-    printed_total: Decimal | None = None
-    pat = r"¥([\d,]+\.\d{2})" if currency == "CNY" else rf"{re.escape(currency)}\s+([\d,]+(?:\.\d+)?)"
-    for attrs, row_inner in rows:
-        vals = re.findall(pat, row_inner)
-        test_case.assertTrue(vals, f"Expected {currency} value in Page 2b ledger row: {row_inner[:120]}")
-        val_dec = Decimal(vals[-1].replace(",", ""))
-        if "row-total" in attrs:
-            printed_total = val_dec
-        else:
-            comp_sum += val_dec
-    test_case.assertIsNotNone(printed_total)
-    test_case.assertEqual(comp_sum, printed_total)
-    test_case.assertEqual(printed_total, Decimal(expected_total))
+    import render_pdf
+
+    doc = render_pdf.plan_document(bundle)
+    test_case.assertIsNotNone(doc.ledger, "Expected PlannedDocument.ledger for multi-currency golden bundle")
+    assert doc.ledger is not None
+    test_case.assertEqual(doc.ledger.settlement_currency, currency)
+    test_case.assertTrue(doc.ledger.rows, "Expected non-empty PlannedDocument.ledger.rows")
+    comp_sum = sum((row.amount for row in doc.ledger.rows), Decimal("0"))
+    test_case.assertEqual(comp_sum, doc.ledger.components_sum)
+    test_case.assertEqual(doc.ledger.components_sum, doc.ledger.total)
+    test_case.assertEqual(doc.ledger.total, Decimal(expected_total))
 
 
 class TestM2GoldenHmtHsrHkMacao(unittest.TestCase):
@@ -143,7 +137,7 @@ class TestM2GoldenHmtHsrHkMacao(unittest.TestCase):
             self.assertIn("HKD", ledger_html)
             self.assertIn("MOP", ledger_html)
             reco_opt = next(o for o in computed_cost["options"] if o["option_id"] == "opt-hsr-ferry")
-            _assert_ledger_reconciles_total(self, ledger_html, reco_opt["total"])
+            _assert_ledger_reconciles_total(self, bundle, reco_opt["total"])
 
             tp_pages = [(pid, body) for pid, cls, body in sections if "travel-prep" in cls]
             self.assertEqual(len(tp_pages), 1)
@@ -247,7 +241,7 @@ class TestM2GoldenJapanRedlineTokyoOsaka(unittest.TestCase):
 
             ledger_html = next(body for pid, _, body in sections if pid == "costs-ledger")
             self.assertNotRegex(ledger_html, r"JPY\s+[\d,]+\.\d{2}")
-            _assert_ledger_reconciles_total(self, ledger_html, reco_opt["total"])
+            _assert_ledger_reconciles_total(self, bundle, reco_opt["total"])
 
             day1_html = next(body for pid, _, body in sections if pid == "day-1")
             self.assertIn("MU575", day1_html)
@@ -355,7 +349,7 @@ class TestM2GoldenSchengenOpenJawDrive(unittest.TestCase):
             ledger_html = next(body for pid, _, body in sections if pid == "costs-ledger")
             self.assertIn("EUR", ledger_html)
             self.assertIn("CHF", ledger_html)
-            _assert_ledger_reconciles_total(self, ledger_html, reco_opt["total"])
+            _assert_ledger_reconciles_total(self, bundle, reco_opt["total"])
 
             tp_pages = [(pid, body) for pid, cls, body in sections if "travel-prep" in cls]
             self.assertEqual([pid for pid, _ in tp_pages], ["travel-prep-1", "travel-prep-2"])

@@ -191,7 +191,7 @@ Prompt Claude Code: `Use the travel-master skill in this repository. Read SKILL.
 ```text
 travel-master/
 ├── SKILL.md                        # Slim entry router (<= 110 lines, overseas routing active)
-├── GLOSSARY.md                     # 16 canonical domain terms
+├── GLOSSARY.md                     # 17 canonical domain terms
 ├── README.md / README.en.md
 ├── agents/openai.yaml              # Domestic baseline (strictly amap-maps + 12306)
 ├── docs/adr/0001..0006-*.md        # v2 Architecture Decision Records
@@ -212,7 +212,8 @@ travel-master/
 │       └── sample_request_v2.json / sample_mcp_results_v2.json
 ├── references/                     # 11 core & on-demand docs (incl. overseas-workflow.md & travel-prep-portals.md)
 ├── scripts/
-│   ├── trip_bundle_v2.py           # Shared v2 domain core, v1 adapter & upgrade CLI
+│   ├── trip_bundle_v2.py           # Indexed v2 domain core (TripBundle/OptionView, FX, catalogs) & upgrade CLI
+│   ├── v1_compat.py                # Quarantined v1 adapter, upgrade, validation, costing & energy
 │   ├── provider_registry.py        # Declarative 26-provider allowlist/blacklist/attributions CLI
 │   ├── driving_rules_registry.py   # Single-source overseas driving rules registry (lib + CLI)
 │   ├── normalize_trip_request.py   # v1/v2 request normalizer & --inspect-meta
@@ -227,9 +228,10 @@ travel-master/
 │   ├── tripcom_scraper.py          # Offline Trip.com hotel/flight v2 snapshot parser
 │   ├── cost_compare.py             # cost_comparison.v2 4-state 13-component multi-currency engine
 │   ├── refuel_charge_planner.py    # energy_plan.v2 cumulative energy & 3x3 rental presets
-│   ├── validate_trip_bundle.py / validate_overseas.py  # Dual-layer validator & overseas guardrails
-│   ├── render_pdf.py               # Bilingual hybrid PDF v2 (Page 2b ledger / Page 4.5 Travel Prep)
-│   ├── check_repo_hygiene.py       # Static repo guardrails (stdlib / v1 locks / function ratchet)
+│   ├── validate_trip_bundle.py / validate_overseas.py  # Dual-layer validator & single-context overseas phases
+│   ├── render_pdf.py               # Bilingual hybrid PDF v2 planner & HTML projection (Page 2b ledger / Page 4.5 Travel Prep)
+│   ├── pdf_backend.py              # Dual-adapter PDF engine port (Chrome / Adobe-GB1-2 simple / page counter)
+│   ├── check_repo_hygiene.py       # Static repo guardrails (stdlib / v1 locks / universal 250-line cap)
 │   ├── smoke_live_sources.py       # Opt-in live connectivity smoke CLI (never run by selftest/CI)
 │   └── selftest.py                 # Unified offline test runner (--milestone m1|m2|all / --require-chrome)
 ├── templates/                      # travel_plan.html.j2, travel_plan.css

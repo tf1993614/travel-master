@@ -190,6 +190,50 @@ class TestProviderRegistryCLI(unittest.TestCase):
         self.assertEqual(data["allowed"], False)
         self.assertIsNone(data["provider_id"])
 
+    def test_non_pricing_toll_providers_and_portal_url_predicates(self) -> None:
+        import provider_registry as pr
+
+        # Non-pricing toll providers must remain registered map providers
+        self.assertEqual(
+            pr.NON_PRICING_TOLL_PROVIDERS,
+            frozenset({"tomtom_maps", "geoapify", "openrouteservice", "mapbox"}),
+        )
+        for pid in pr.NON_PRICING_TOLL_PROVIDERS:
+            self.assertIn(pid, pr.PROVIDER_REGISTRY)
+
+        # HTTP URL validity
+        self.assertTrue(pr.is_valid_http_url("https://www.nia.gov.cn/"))
+        self.assertTrue(pr.is_valid_http_url("http://cs.mfa.gov.cn/path"))
+        self.assertFalse(pr.is_valid_http_url(""))
+        self.assertFalse(pr.is_valid_http_url(None))
+        self.assertFalse(pr.is_valid_http_url("ftp://example.gov/file"))
+        self.assertFalse(pr.is_valid_http_url("https://localhost/foo"))
+
+        # Official portal domain acceptance (gov/embassy/immigration/transport/carrier)
+        for good_url in (
+            "https://cs.mfa.gov.cn/",
+            "https://www.mofa.go.jp/j_info/visit/visa/index.html",
+            "https://france-visas.gouv.fr/",
+            "https://www.asfinag.at/en/toll/vignette/",
+            "https://www.iatatravelcentre.com/",
+            "https://www.ana.co.jp/en/jp/",
+        ):
+            with self.subTest(good_url=good_url):
+                self.assertTrue(pr.is_official_portal_url(good_url))
+
+        # Disallowed third-party blogs, wikis, static visa datasets, blacklisted URLs, and random hosts
+        for bad_url in (
+            "https://en.wikipedia.org/wiki/Visa_requirements",
+            "https://www.passportindex.org/passport/china/",
+            "https://github.com/ilyankou/passport-index-dataset",
+            "https://www.reddit.com/r/travel/",
+            "https://www.example.com/visa",
+            "https://random-travel-blog.net/visa-free",
+            "not-a-url",
+        ):
+            with self.subTest(bad_url=bad_url):
+                self.assertFalse(pr.is_official_portal_url(bad_url))
+
 
 class TestTripBundleV2Core(unittest.TestCase):
     def test_place_travel_region_border_crossing_and_topology(self) -> None:
@@ -434,16 +478,16 @@ class TestTripBundleV2Core(unittest.TestCase):
         self.assertEqual(v2.SELF_TRANSFER_HIGH_RISK_THRESHOLD_MIN, 180)
 
     def test_v1_in_memory_adapter_non_destructive_and_upgrade_cli(self) -> None:
-        import trip_bundle_v2 as v2
+        import v1_compat
 
         raw_v1 = json.loads((FIXTURES_DIR / "sample_mcp_bundle.json").read_text(encoding="utf-8"))
         snapshot = copy.deepcopy(raw_v1)
 
-        adapted = v2.adapt_bundle_v1_to_v2(raw_v1)
+        adapted = v1_compat.adapt_bundle_v1_to_v2(raw_v1)
         # Input must remain untouched
         self.assertEqual(raw_v1, snapshot)
         self.assertEqual(adapted["schema_version"], "trip_bundle.v2")
-        self.assertEqual(v2.find_legacy_fields_in_v2(adapted), [])
+        self.assertEqual(v1_compat.find_legacy_fields_in_v2(adapted), [])
 
         # Persistent upgrade CLI produces clean v2 JSON with zero legacy fields
         with tempfile.TemporaryDirectory() as tmp:
@@ -461,7 +505,7 @@ class TestTripBundleV2Core(unittest.TestCase):
             )
             upgraded = json.loads(out_path.read_text(encoding="utf-8"))
             self.assertEqual(upgraded["schema_version"], "trip_bundle.v2")
-            self.assertEqual(v2.find_legacy_fields_in_v2(upgraded), [])
+            self.assertEqual(v1_compat.find_legacy_fields_in_v2(upgraded), [])
             self.assertNotIn("vehicle", upgraded)
             self.assertEqual(upgraded["trip"]["origin"]["jurisdiction"], "CN")
             self.assertEqual(upgraded["trip"]["origin"]["timezone"], "Asia/Shanghai")
@@ -478,7 +522,7 @@ class TestTripBundleV2Core(unittest.TestCase):
 
 class TestNormalizeTripRequestV2(unittest.TestCase):
     def test_structured_v2_request_produces_clean_skeleton_and_inspect_meta(self) -> None:
-        import trip_bundle_v2 as v2
+        import v1_compat
 
         with tempfile.TemporaryDirectory() as tmp:
             out_path = Path(tmp) / "normalized_v2.json"
@@ -498,7 +542,7 @@ class TestNormalizeTripRequestV2(unittest.TestCase):
 
             # Clean v2 skeleton on disk: no transient meta fields, no legacy v1 fields
             self.assertEqual(skeleton["schema_version"], "trip_bundle.v2")
-            self.assertEqual(v2.find_legacy_fields_in_v2(skeleton), [])
+            self.assertEqual(v1_compat.find_legacy_fields_in_v2(skeleton), [])
             for forbidden_transient in ("_meta", "meta", "derived", "recommended_profile", "mcp_profile"):
                 self.assertNotIn(forbidden_transient, skeleton)
 
